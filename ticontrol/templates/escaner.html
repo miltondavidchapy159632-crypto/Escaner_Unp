@@ -70,8 +70,9 @@
             </div>
             <p class="small text-muted text-center mt-2 mb-1" id="cameraStatus" aria-live="polite">Toque “Activar cámara” o use la simulación.</p>
             <p class="small text-muted text-center mb-3">
-              La cámara requiere <code>http://localhost</code> o HTTPS. Si el navegador no decodifica,
-              use el lector USB o el ingreso manual.
+              El escáner usa <code>BarcodeDetector</code> o ZXing según el navegador. La cámara
+              requiere <code>http://localhost</code> o HTTPS. Si no decodifica, use el lector USB
+              o el ingreso manual.
             </p>
             <div class="d-grid gap-2 d-sm-flex justify-content-sm-center">
               <button class="btn btn-dark" id="btnCamara"><i class="bi bi-camera-video me-1"></i>Activar cámara</button>
@@ -105,6 +106,8 @@
                 <i class="bi bi-hdd-stack me-1"></i>Ver en inventario</a>
               <a class="btn btn-sm btn-outline-warning" id="btnRegistrarMantenimiento" href="mantenimiento.html">
                 <i class="bi bi-tools me-1"></i>Registrar mantenimiento</a>
+              <button class="btn btn-sm btn-outline-dark" id="btnImprimirEtiqueta" disabled>
+                <i class="bi bi-printer me-1"></i>Imprimir etiqueta</button>
               <button class="btn btn-sm btn-secondary ms-sm-auto" id="btnNuevoEscaneo">
                 <i class="bi bi-arrow-repeat me-1"></i>Nuevo escaneo</button>
             </div>
@@ -134,8 +137,11 @@
   </div>
 
   <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+  <script src="{% static 'vendor/jsbarcode/JsBarcode.all.min.js' %}"></script>
+  <script src="{% static 'vendor/zxing/zxing-library.min.js' %}"></script>
   {{ ti_user|json_script:"ti-user-data" }}
   <script src="{% static 'js/core/utils.js' %}"></script>
+  <script src="{% static 'js/core/labels.js' %}"></script>
   <script src="{% static 'js/core/api.js' %}"></script>
   <script src="{% static 'js/data/api-store.js' %}"></script>
   <script src="{% static 'js/core/session.js' %}"></script>

@@ -1,7 +1,7 @@
 # Plan de mejora — Sistema de Control de Equipos Informáticos (TI)
 
 > **Fecha:** 26/10/2026<br>
-> **Estado actual:** Fases 0, 1 y 2 completadas. El frontend y el backend están unificados en `ticontrol/`: Django sirve las cinco pantallas, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 2 incluye 39 pruebas, documentación OpenAPI en `/api/docs/` y un flujo E2E con dos navegadores. Las fases 3 y 4 quedan enfocadas en etiquetas, endurecimiento de producción y despliegue.<br>
+> **Estado actual:** Fases 0, 1, 2 y 3 completadas. El frontend y el backend están unificados en `ticontrol/`: Django sirve las cinco pantallas, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 3 añade etiquetas Code128, respaldo ZXing y 3 pruebas E2E con GitHub Actions. La Fase 4 queda enfocada en endurecimiento de producción y despliegue.<br>
 > **Objetivo:** convertir la maqueta en un sistema completo Django + PostgreSQL, defendible en la universidad y desplegable.
 
 ---
@@ -49,10 +49,10 @@ La maqueta es una buena base visual, pero **el sistema como tal todavía no exis
 | 6. Riesgo de XSS | **Corregido en el frontend**: escape de HTML en tablas y fichas; Django debe validar al recibir datos |
 | 7. Fechas en UTC | **Corregido**: helper `TI.utils.hoyLocal()` y formato local |
 | 8. Feedback del login invisible | **Corregido**: `.invalid-feedback` dentro del `input-group` con `has-validation` |
-| 9. Escaneo real ausente | **Parcial**: `BarcodeDetector` cuando el navegador lo soporta; lector USB e ingreso manual como alternativas |
+| 9. Escaneo real ausente | **Completado en Fase 3**: `BarcodeDetector` con respaldo ZXing, lector USB e ingreso manual |
 | 10. Dependencias solo por CDN | **Corregido**: Bootstrap, Icons, jQuery y DataTables locales en `assets/vendor/` |
 | 11. Sin control de versiones | **Corregido**: repositorio Git, `.gitignore` y README de ejecución |
-| 12. Sin pruebas | **Parcial**: prueba Node del repositorio demo + checklist manual; faltan pruebas Django y E2E |
+| 12. Sin pruebas | **Completado**: 39 pruebas Django, 3 E2E de Playwright y CI con PostgreSQL |
 
 **Conclusión:** la Fase 0 deja una demo defendible y reproducible, pero sigue siendo una demostración. La persistencia real, la autenticación y las restricciones concurrentes se implementan en la Fase 1/2.
 
@@ -85,6 +85,19 @@ La maqueta es una buena base visual, pero **el sistema como tal todavía no exis
 | Pruebas | **Completado**: 39 pruebas en verde; E2E con dos contextos de navegador validado en Edge headless. |
 
 **Conclusión:** la demo ya es un sistema integrado: dos navegadores ven los mismos datos de PostgreSQL, la autorización se aplica en Django y las reglas críticas están cubiertas por pruebas.
+
+### 1.7 Estado tras la Fase 3 (26/10/2026)
+
+| Elemento | Estado |
+|---|---|
+| Etiquetas Code128 | **Completado**: JsBarcode 3.11.6 local, etiqueta de 78 × 46 mm desde la tabla, la ficha y el escáner, con hoja de impresión aislada. |
+| Escaneo extendido | **Completado**: `BarcodeDetector` y respaldo automático a ZXing 0.21.3, conservando cámara, lector USB e ingreso manual. |
+| Legibilidad de etiquetas | **Completado**: el E2E decodifica con ZXing el SVG generado por JsBarcode. |
+| Pruebas E2E | **Completado**: 3 pruebas Playwright en `tests/e2e/` con dos sesiones, permisos, flujo operativo, etiqueta y cámara sintética. |
+| Integración continua | **Completado**: GitHub Actions ejecuta 39 pruebas Django con PostgreSQL y el E2E con Chromium. |
+| Dependencias locales | **Completado**: Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing se sirven desde `static/vendor/`. |
+
+**Conclusión:** la Fase 3 cierra los pendientes de etiquetas, compatibilidad de escaneo y automatización; el sistema queda listo para la Fase 4 de despliegue y endurecimiento.
 
 ---
 
@@ -425,25 +438,35 @@ logout.
 
 **Criterio de aceptación:** dos navegadores ven los mismos datos; el técnico recibe 403 al intentar crear un equipo; un código duplicado devuelve 400; el escáner devuelve 404 para un código inexistente. **Validado el 26/10/2026.**
 
-### Fase 3 — Etiquetas, escaneo extendido y calidad (3–4 días)
+### Fase 3 — Etiquetas, escaneo extendido y calidad (3–4 días) — COMPLETADA
 
 - [x] Asignación/devolución con transacción y bloqueo. *(Adelantado en Fase 2.)*
 - [x] Índice único parcial y pruebas de doble asignación. *(Fases 1 y 2.)*
 - [x] Mantenimiento + cambio de estado atómico. *(Adelantado en Fase 2.)*
 - [x] Reglas de baja con asignación activa. *(Adelantado en Fase 2.)*
 - [x] Endpoint de métricas para el dashboard. *(Adelantado en Fase 2.)*
-- [ ] Escaneo real con ZXing/Quagga si se requiere además de `BarcodeDetector`.
-- [ ] Generación e impresión de etiquetas Code128 con JsBarcode.
-- [ ] Pruebas E2E automatizadas dentro del repositorio y CI.
+- [x] Escaneo real con ZXing cuando `BarcodeDetector` no está disponible.
+- [x] Generación e impresión de etiquetas Code128 con JsBarcode.
+- [x] Pruebas E2E automatizadas dentro del repositorio y CI.
+
+**Resultado (26/10/2026):** JsBarcode 3.11.6 y ZXing 0.21.3 se sirven localmente.
+La tabla y la ficha de equipos, además del escáner, generan una etiqueta Code128
+de 78 × 46 mm y la aíslan en la vista de impresión. El escáner usa
+`BarcodeDetector` y cae automáticamente a ZXing sin perder el stream de cámara,
+el lector USB ni el ingreso manual. Se añadieron **3 pruebas E2E de Playwright**
+que validan dos sesiones, permisos, flujo operativo, decodificación real de la
+etiqueta generada y respaldo ZXing con una cámara sintética. El workflow de
+GitHub Actions ejecuta la suite Django con PostgreSQL de servicio y después el
+E2E con Chromium.
 
 **Criterio de aceptación:** la etiqueta impresa se puede leer; el escáner amplía
 la compatibilidad de navegadores sin romper el ingreso manual; el flujo crítico
-se ejecuta también en integración continua.
+se ejecuta también en integración continua. **Validado el 26/10/2026.**
 
 ### Fase 4 — Calidad, despliegue y documentación (2–3 días)
 
-- [ ] Tests de Django para reglas críticas.
-- [ ] GitHub Actions con PostgreSQL de servicio.
+- [x] Tests de Django para reglas críticas. *(Adelantado en Fase 2.)*
+- [x] GitHub Actions con PostgreSQL de servicio. *(Adelantado en Fase 3.)*
 - [ ] Despliegue en Render (`render.yaml`, Gunicorn, WhiteNoise, variables de entorno).
 - [ ] Respaldo y restauración de prueba con `pg_dump`/`pg_restore`.
 - [ ] Manual actualizado con capturas reales y guion de exposición.
@@ -465,8 +488,8 @@ se ejecuta también en integración continua.
 
 **Extras (no bloquean la aprobación):**
 
-- Escaneo real con cámara.
-- Etiquetas Code128 imprimibles.
+- Escaneo real con cámara. *(Implementado en Fase 3.)*
+- Etiquetas Code128 imprimibles. *(Implementado en Fase 3.)*
 - Auditoría detallada.
 - Gráficos del dashboard.
 - Exportar CSV/PDF.
@@ -532,8 +555,8 @@ se ejecuta también en integración continua.
 4. [x] Implementar la Fase 2: DRF, autenticación por sesión, serializers, permisos y endpoints.
 5. [x] Conectar Equipos, Login, Asignaciones, Mantenimiento y Escáner a la API real.
 6. [x] Agregar pruebas de API y E2E; validar OpenAPI y los criterios de aceptación.
-7. [ ] Fase 3: etiquetas Code128, escaneo extendido y CI.
+7. [x] Fase 3: etiquetas Code128, escaneo extendido y CI.
 8. [ ] Fase 4: despliegue HTTPS, respaldos y manual final con capturas.
 
-**Siguiente decisión:** avanzar con la Fase 3 (etiquetas y pruebas automatizadas en
-CI) o preparar directamente el despliegue de la Fase 4 sobre la base ya integrada.
+**Siguiente decisión:** preparar el despliegue de la Fase 4 sobre la base ya
+integrada: Render/Gunicorn/WhiteNoise, respaldos y checklist de producción.

@@ -1,13 +1,13 @@
-# Control TI — Django + PostgreSQL (Fase 2)
+# Control TI — Django + PostgreSQL (Fases 2–3)
 
 Aplicación completa del Sistema de Control de Equipos Informáticos. Django
 sirve las cinco pantallas, expone la API JSON con Django REST Framework y
-persiste todo en PostgreSQL. El frontend y el backend ya comparten la misma
-sesión y la misma base de datos.
+persiste todo en PostgreSQL. El frontend y el backend comparten la misma
+sesión y la misma base de datos; las etiquetas Code128 se generan localmente.
 
-> **Estado:** Fase 2 completada (26/10/2026). No quedan repositorios de datos
+> **Estado:** Fase 3 completada (26/10/2026). No quedan repositorios de datos
 > en `localStorage` ni una aplicación frontend separada. La fuente de verdad es
-> PostgreSQL.
+> PostgreSQL y el flujo crítico se valida con Playwright y GitHub Actions.
 
 ## 1. Inicio rápido con Docker
 
@@ -196,14 +196,14 @@ ticontrol/
 ├── static/
 │   ├── css/
 │   ├── js/
-│   │   ├── core/             # api.js, session.js y utils.js
+│   │   ├── core/             # api.js, session.js, labels.js y utils.js
 │   │   ├── data/             # api-store.js (interfaz TI.data sobre la API)
 │   │   ├── login.js
 │   │   ├── equipos.js
 │   │   ├── asignaciones.js
 │   │   ├── mantenimiento.js
 │   │   └── escaner.js
-│   └── vendor/               # Bootstrap, Icons, jQuery y DataTables locales
+│   └── vendor/               # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
 ├── database/
 │   ├── schema.sql            # DDL exportado
 │   ├── seed.sql              # datos demo exportados
@@ -283,16 +283,31 @@ También se verificó con `drf-spectacular` que el esquema OpenAPI no tiene
 errores y que `/api/docs/`, `/api/schema/` y los assets locales de Swagger
 responden `200`.
 
-En el flujo E2E con dos contextos de Edge headless se comprobó:
+Las pruebas E2E de Playwright están en `../tests/e2e/` y se ejecutan desde la
+raíz del repositorio. En Windows usan Edge instalado; en Linux/CI requieren
+Chromium:
 
-1. Protección de páginas y login de administrador/técnico.
-2. El técnico no ve acciones de administrador.
+```powershell
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+El E2E comprueba:
+
+1. Protección de páginas, login de administrador/técnico y logout real.
+2. El técnico no ve acciones de administrador y la API le responde `403`.
 3. El administrador crea un equipo y el otro navegador lo ve al recargar.
 4. Un código duplicado devuelve `400` y el mensaje aparece en el modal.
 5. Asignación, devolución y actualización del estado por mantenimiento.
 6. El escáner devuelve ficha para un código existente y `404` para uno
    inexistente.
-7. Logout real y nueva protección de la página.
+7. La etiqueta Code128 se imprime y ZXing decodifica el SVG generado.
+8. ZXing se activa automáticamente cuando `BarcodeDetector` no existe.
+
+El workflow `.github/workflows/ci.yml` ejecuta las pruebas Django y el E2E en
+cada push y pull request. Después de una ejecución local conviene restaurar la
+demo con `docker compose run --rm web python manage.py seed_demo --reset`.
 
 ## 11. Notas de despliegue
 

@@ -7,11 +7,11 @@
 | **Proyecto** | Sistema de Control de Equipos Informáticos (TI) |
 | **Asignatura** | Ingeniería de Software |
 | **Módulo** | Diseño de Interfaz de Usuario e integración con la API |
-| **Stack frontend** | HTML5 semántico · CSS3 · JavaScript (Vanilla JS) · Bootstrap 5.3.3 · Bootstrap Icons 1.11.3 · jQuery 3.7.1 · DataTables 2.1.8 (copias locales) |
+| **Stack frontend** | HTML5 semántico · CSS3 · JavaScript (Vanilla JS) · Bootstrap 5.3.3 · Bootstrap Icons 1.11.3 · jQuery 3.7.1 · DataTables 2.1.8 · JsBarcode 3.11.6 · ZXing 0.21.3 (copias locales) |
 | **Backend** | Python + Django 5.2 · Django REST Framework 3.18 · PostgreSQL 16 · Docker Compose |
 | **Documentación API** | OpenAPI 3.0.3 con drf-spectacular en `/api/docs/` |
 | **Archivos entregados** | `ticontrol/templates/*.html`, `ticontrol/static/css/`, `ticontrol/static/js/`, `ticontrol/static/vendor/` y `ticontrol/apps/api/` |
-| **Versión del manual** | 2.0 — Octubre 2026 (actualización Fase 2) |
+| **Versión del manual** | 3.0 — Octubre 2026 (actualización Fase 3) |
 
 ---
 
@@ -23,16 +23,16 @@ plantillas servidas por Django y consumen la misma API JSON. La sesión, los
 permisos, las validaciones y la persistencia viven en el servidor; el navegador
 no guarda usuarios ni registros en `localStorage`.
 
-**Alcance cubierto en la Fase 2:** autenticación con sesión de Django y cookie
+**Alcance cubierto en la Fase 3:** autenticación con sesión de Django y cookie
 `HttpOnly`, CSRF en todas las escrituras, autorización por roles, inventario con
 alta y edición, asignaciones con devolución, mantenimiento que actualiza el
-estado del equipo, escáner con ficha completa, dashboard, estados de carga y
-errores, documentación OpenAPI y pruebas de aceptación.
+estado del equipo, escáner con ficha completa y respaldo ZXing, etiquetas
+Code128 imprimibles, dashboard, estados de carga y errores, documentación
+OpenAPI, pruebas de aceptación y E2E automatizado en GitHub Actions.
 
 **Fuera de alcance:** endurecimiento de producción (HTTPS, backups, usuario de
-base de datos con privilegios mínimos), etiquetas Code128 imprimibles y
-automatización del E2E en integración continua. La demo usa datos sintéticos y
-credenciales académicas.
+base de datos con privilegios mínimos) y capturas definitivas del manual. La
+demo usa datos sintéticos y credenciales académicas.
 
 ---
 
@@ -51,9 +51,15 @@ credenciales académicas.
 - **Bootstrap Icons 1.11.3 (local):** iconografía con fuentes incluidas.
 - **jQuery 3.7.1 + DataTables 2.1.8 (locales):** búsqueda, ordenamiento,
   paginación e información de registros en español.
+- **JsBarcode 3.11.6 (local):** genera el símbolo Code128 de las etiquetas en
+  SVG, sin enviar el código a un servicio externo.
+- **ZXing 0.21.3 (local):** decodifica la cámara cuando `BarcodeDetector` no
+  está disponible y también se usa en el E2E para comprobar que la etiqueta
+  impresa se puede leer.
 - **JavaScript Vanilla:** `core/api.js` centraliza `fetch`, CSRF, errores y
   loader; `core/session.js` lee el usuario renderizado por Django;
-  `data/api-store.js` conserva la interfaz asíncrona `TI.data` sobre la API.
+  `core/labels.js` genera e imprime la etiqueta; `data/api-store.js` conserva
+  la interfaz asíncrona `TI.data` sobre la API.
 
 ### 2.2 Flujo de datos
 
@@ -139,6 +145,8 @@ o editar equipos.
 - Modal de alta/edición con código, tipo, marca, modelo, serie, fecha,
   estado, ubicación y observaciones.
 - Ficha con datos del equipo, asignación activa e historial de mantenimiento.
+- Botón de impresora en cada fila y en la ficha para generar una etiqueta
+  Code128 con el código de inventario.
 - El botón *Nuevo equipo* y la edición están ocultos para el técnico.
 
 **Lógica real.**
@@ -150,6 +158,9 @@ o editar equipos.
 - `PATCH /api/equipos/<codigo>/` guarda la edición.
 - El botón queda deshabilitado hasta que la pantalla termina de cargar y
   conectar sus eventos, evitando formularios abiertos con catálogos vacíos.
+- `TI.labels.print()` construye la etiqueta con JsBarcode y abre el diálogo de
+  impresión del navegador. La hoja de estilos oculta la interfaz y deja visible
+  solo la etiqueta de 78 × 46 mm.
 - Todos los datos insertados en la tabla se escapan antes de renderizarse.
 
 > **[INSERTAR CAPTURA — 3.2a]** *Vista del inventario con métricas y tabla.*
@@ -231,6 +242,7 @@ con un lector USB.
 - Campo de ingreso manual que también acepta un lector USB (Enter).
 - Ficha con código, tipo, marca/modelo, serie, adquisición, estado, ubicación,
   responsable activo e historial de mantenimiento.
+- Botón *Imprimir etiqueta* para generar el Code128 del equipo encontrado.
 - Enlaces a Inventario y a Mantenimiento con el código preseleccionado.
 
 **Lógica real.**
@@ -238,7 +250,12 @@ con un lector USB.
 - `GET /api/escaner/<codigo>/` devuelve la ficha completa para un código
   existente y `404` si no existe.
 - La cámara se procesa en el dispositivo con `BarcodeDetector` cuando el
-  navegador lo soporta; si no, se usan lector USB o ingreso manual.
+  navegador lo soporta. Si la API no existe o no se puede construir, el mismo
+  flujo usa ZXing con un lienzo local y mantiene el stream de la cámara.
+- El lector USB y el ingreso manual siguen funcionando con o sin cámara. Todos
+  los códigos se normalizan antes de consultar la API.
+- La etiqueta reutiliza el módulo `core/labels.js`, por lo que el código
+  impreso y el código escaneado son exactamente el mismo.
 - Códigos demo: `TI-LAP-001` (operativo y asignado), `TI-LAP-002` (en
   reparación) y `TI-IMP-005` (dado de baja).
 
@@ -278,6 +295,8 @@ Tiempo estimado: 12–15 minutos. La demo debe ejecutarse desde
       crea un duplicado.
 - [ ] Recargar la pantalla en el otro navegador: el equipo nuevo aparece.
 - [ ] Abrir la ficha de `TI-LAP-001`: muestra responsable e historial.
+- [ ] Pulsar el ícono de impresora de una fila: se abre la vista previa de la
+      etiqueta Code128 sin el resto de la interfaz.
 - [ ] Como técnico, confirmar que no aparecen *Nuevo equipo* ni editar.
 
 ### 4.4 Asignaciones
@@ -307,14 +326,17 @@ Tiempo estimado: 12–15 minutos. La demo debe ejecutarse desde
 - [ ] Usar *Ver en inventario*: abre la ficha correspondiente.
 - [ ] Usar *Registrar mantenimiento*: abre el modal con el equipo
       preseleccionado.
+- [ ] Pulsar *Imprimir etiqueta*: se abre el diálogo con el Code128 y los datos
+      del equipo; el código se puede volver a escanear.
 - [ ] Si hay cámara y permisos, activar la vista previa; en Edge/Chrome se
-      intenta decodificar con `BarcodeDetector`.
+      intenta decodificar con `BarcodeDetector` y, si no está disponible, con
+      ZXing.
 
 ### 4.7 Responsive y dependencias locales
 
 - [ ] Reducir el ancho: el sidebar pasa a Offcanvas y las tablas se desplazan.
 - [ ] Desconectar internet después de cargar: estilos, iconos, DataTables,
-      sesión y API local siguen funcionando.
+      JsBarcode, ZXing, sesión y API local siguen funcionando.
 - [ ] Confirmar que `/api/docs/` conserva Swagger UI: sus assets son locales.
 
 ### 4.8 Persistencia real
@@ -331,6 +353,15 @@ docker compose run --rm web python manage.py seed_demo --reset
 - [ ] Confirmar que no hay usuarios ni datos de negocio en `localStorage` o
       `sessionStorage`.
 
+### 4.9 Pruebas automatizadas
+
+- [ ] Ejecutar `npm ci` y `npm run test:e2e` desde la raíz del repositorio.
+- [ ] Confirmar las tres pruebas: flujo integral con dos sesiones, etiqueta
+      Code128 decodificada y respaldo ZXing sin `BarcodeDetector`.
+- [ ] Verificar que GitHub Actions ejecuta la suite Django y el E2E en cada
+      push o pull request.
+- [ ] Restaurar la demo con `seed_demo --reset` después de una ejecución local.
+
 ---
 
 ## 5. Anexos
@@ -346,11 +377,12 @@ ticontrol/
 │   ├── mantenimiento.html    # Mantenimiento
 │   └── escaner.html          # Escáner
 ├── static/
-│   ├── css/styles.css        # Variables, login, sidebar/offcanvas y escáner
-│   ├── vendor/               # Bootstrap, Icons, jQuery y DataTables locales
+│   ├── css/styles.css        # Variables, login, sidebar/offcanvas, escáner y etiqueta
+│   ├── vendor/               # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
 │   └── js/
 │       ├── core/
 │       │   ├── api.js        # fetch, CSRF, errores, loading y 401
+│       │   ├── labels.js     # etiqueta Code128 y vista de impresión
 │       │   ├── session.js    # usuario del servidor, roles y logout
 │       │   └── utils.js      # fechas, escape HTML y helpers de UI
 │       ├── data/
@@ -376,6 +408,9 @@ ticontrol/
     ├── seed.sql
     └── queries.sql
 ```
+
+La automatización E2E vive en la raíz del repositorio: `tests/e2e/`,
+`playwright.config.cjs` y `.github/workflows/ci.yml`.
 
 ### Anexo B — Endpoints reales
 

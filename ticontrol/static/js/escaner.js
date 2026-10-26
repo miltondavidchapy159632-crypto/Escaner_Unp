@@ -1,9 +1,10 @@
 /**
- * Sistema de Control TI — escaner.js (Fase 2)
+ * Sistema de Control TI — escaner.js (Fase 3)
  * ----------------------------------------------------------------------------
  * - Consulta la ficha real en la API de Django (equipo + responsable + historial).
- * - Usa BarcodeDetector cuando el navegador lo soporta; si no, mantiene cámara
- *   como vista previa y deja lector USB / ingreso manual.
+ * - Usa BarcodeDetector cuando el navegador lo soporta y ZXing como respaldo
+ *   local cuando no está disponible. Mantiene lector USB e ingreso manual.
+ * - Genera etiquetas Code128 con JsBarcode desde la ficha encontrada.
  * - Los enlaces "Ver en inventario" y "Registrar mantenimiento" llevan el código
  *   para que las otras pantallas abran directamente la ficha correspondiente.
  * ----------------------------------------------------------------------------
@@ -29,16 +30,62 @@
   const fichaBody = document.getElementById('fichaBody');
   const btnVerInventario = document.getElementById('btnVerInventario');
   const btnRegistrarMantenimiento = document.getElementById('btnRegistrarMantenimiento');
+  const btnImprimirEtiqueta = document.getElementById('btnImprimirEtiqueta');
   const codigoManual = document.getElementById('codigoManual');
 
   let stream = null;
   let camaraActiva = false;
   let detector = null;
+  let zxingReader = null;
+  let zxingCanvas = null;
+  let motor = 'none';
   let scanTimer = null;
   let ultimoCodigo = '';
   let buscando = false;
+  let fichaActual = null;
 
-  const soportaDetector = 'BarcodeDetector' in window;
+  const soportaDetector = typeof window.BarcodeDetector === 'function';
+  const soportaZXing = Boolean(
+    window.ZXing &&
+      window.ZXing.MultiFormatReader &&
+      window.ZXing.BinaryBitmap &&
+      window.ZXing.HTMLCanvasElementLuminanceSource
+  );
+
+  /**
+   * Elige el motor de decodificación disponible. BarcodeDetector es nativo y
+   * rápido; ZXing cubre navegadores que aún no lo implementan.
+   */
+  function prepararLector() {
+    if (soportaDetector) {
+      try {
+        detector = new window.BarcodeDetector({
+          formats: ['code_128', 'code_39', 'ean_13', 'qr_code'],
+        });
+        motor = 'barcode-detector';
+        viewport.dataset.scanEngine = motor;
+        status.textContent = 'Cámara activa. Escaneo con BarcodeDetector.';
+        iniciarDeteccion();
+        return;
+      } catch (err) {
+        console.warn('BarcodeDetector no disponible:', err);
+        detector = null;
+      }
+    }
+
+    if (soportaZXing) {
+      motor = 'zxing';
+      viewport.dataset.scanEngine = motor;
+      status.textContent = 'Cámara activa. Escaneo con ZXing (compatibilidad ampliada).';
+      iniciarDeteccion();
+      return;
+    }
+
+    motor = 'none';
+    viewport.dataset.scanEngine = motor;
+    status.textContent =
+      'Cámara activa. Este navegador no decodifica automáticamente; use el lector USB o el ingreso manual.';
+  }
 
   btnCamara.addEventListener('click', async () => {
     if (camaraActiva) {
@@ -78,6 +125,8 @@
 
   document.getElementById('btnNuevoEscaneo').addEventListener('click', () => {
     ficha.classList.add('d-none');
+    fichaActual = null;
+    btnImprimirEtiqueta.disabled = true;
     codigoManual.value = '';
     TI.ui.hideAlert(alertBox);
     ultimoCodigo = '';
@@ -85,7 +134,19 @@
       ? 'Cámara activa. Apunte al siguiente código.'
       : 'Toque “Activar cámara” o use el lector USB / ingreso manual.';
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (camaraActiva && detector) iniciarDeteccion();
+    if (camaraActiva && motor !== 'none') iniciarDeteccion();
+  });
+
+  btnImprimirEtiqueta.addEventListener('click', () => {
+    if (!fichaActual) {
+      TI.ui.showAlert(alertBox, 'Escanee un equipo antes de imprimir su etiqueta.', 'warning');
+      return;
+    }
+    try {
+      TI.labels.print(fichaActual);
+    } catch (err) {
+      TI.ui.showAlert(alertBox, err.message, 'danger', { timeout: 0 });
+    }
   });
 
   window.addEventListener('beforeunload', () => {
@@ -121,33 +182,16 @@
       placeholder.classList.add('d-none');
       camaraActiva = true;
       btnCamara.innerHTML = '<i class="bi bi-camera-video-off me-1"></i>Detener cámara';
-
-      if (soportaDetector) {
-        try {
-          detector = new window.BarcodeDetector({
-            formats: ['code_128', 'code_39', 'ean_13', 'qr_code'],
-          });
-          status.textContent = 'Cámara activa. Apunte al código de barras.';
-          iniciarDeteccion();
-        } catch (err) {
-          console.warn('BarcodeDetector no disponible:', err);
-          detector = null;
-          status.textContent =
-            'Cámara activa. Este navegador no decodifica automáticamente; use el lector USB o el ingreso manual.';
-        }
-      } else {
-        status.textContent =
-          'Cámara activa. Este navegador no decodifica automáticamente; use el lector USB o el ingreso manual.';
-      }
+      prepararLector();
     } catch (err) {
       console.warn(err);
+      detenerCamara();
+      status.textContent = 'Cámara no disponible en este dispositivo/navegador.';
       TI.ui.showAlert(
         alertBox,
         'No se pudo acceder a la cámara. Use el lector USB o el ingreso manual.',
         'warning'
       );
-      status.textContent = 'Cámara no disponible en este dispositivo/navegador.';
-      detenerCamara();
     }
   }
 
@@ -159,6 +203,10 @@
     }
     camaraActiva = false;
     detector = null;
+    zxingReader = null;
+    zxingCanvas = null;
+    motor = 'none';
+    viewport.dataset.scanEngine = motor;
     video.srcObject = null;
     video.classList.add('d-none');
     placeholder.classList.remove('d-none');
@@ -168,11 +216,22 @@
 
   function iniciarDeteccion() {
     detenerDeteccion();
-    if (!detector || !camaraActiva) return;
+    if (!camaraActiva || motor === 'none') return;
     ultimoCodigo = '';
+    viewport.classList.add('scanning');
+
+    if (motor === 'barcode-detector') {
+      detectarConBarcodeDetector();
+    } else if (motor === 'zxing') {
+      detectarConZXing();
+    }
+  }
+
+  function detectarConBarcodeDetector() {
+    if (!detector || !camaraActiva || motor !== 'barcode-detector') return;
 
     const detectar = async () => {
-      if (!detector || !camaraActiva) return;
+      if (!detector || !camaraActiva || motor !== 'barcode-detector') return;
       try {
         const codigos = await detector.detect(video);
         if (codigos && codigos.length) {
@@ -195,11 +254,92 @@
     detectar();
   }
 
+  function detectarConZXing() {
+    if (!soportaZXing || !camaraActiva || motor !== 'zxing') return;
+
+    try {
+      const hints = new Map();
+      hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+        window.ZXing.BarcodeFormat.CODE_128,
+        window.ZXing.BarcodeFormat.CODE_39,
+        window.ZXing.BarcodeFormat.EAN_13,
+        window.ZXing.BarcodeFormat.QR_CODE,
+      ]);
+      hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+
+      zxingReader = new window.ZXing.MultiFormatReader();
+      zxingReader.setHints(hints);
+      zxingCanvas = document.createElement('canvas');
+      zxingCanvas.className = 'd-none';
+      document.body.appendChild(zxingCanvas);
+    } catch (err) {
+      console.warn('ZXing no se pudo inicializar:', err);
+      motor = 'none';
+      viewport.dataset.scanEngine = motor;
+      status.textContent =
+        'Cámara activa. No se pudo iniciar ZXing; use el lector USB o el ingreso manual.';
+      detenerDeteccion();
+      return;
+    }
+
+    const detectar = () => {
+      if (!zxingReader || !camaraActiva || motor !== 'zxing') return;
+
+      try {
+        if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+          const maxWidth = 960;
+          const escala = Math.min(1, maxWidth / video.videoWidth);
+          zxingCanvas.width = Math.max(1, Math.round(video.videoWidth * escala));
+          zxingCanvas.height = Math.max(1, Math.round(video.videoHeight * escala));
+
+          const ctx = zxingCanvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) throw new Error('No se pudo crear el lienzo de decodificación.');
+          ctx.drawImage(video, 0, 0, zxingCanvas.width, zxingCanvas.height);
+
+          const luminancia = new window.ZXing.HTMLCanvasElementLuminanceSource(zxingCanvas);
+          const bitmap = new window.ZXing.BinaryBitmap(
+            new window.ZXing.HybridBinarizer(luminancia)
+          );
+          const resultado = zxingReader.decodeWithState(bitmap);
+          const codigo = TI.utils.normalizeCode(resultado && resultado.getText());
+          if (codigo && codigo !== ultimoCodigo) {
+            ultimoCodigo = codigo;
+            beep();
+            vibrar();
+            detenerDeteccion();
+            buscarEquipo(codigo);
+            return;
+          }
+        }
+      } catch (err) {
+        // NotFoundException es normal mientras el código no está enfocado.
+        const esperadas = [
+          window.ZXing.NotFoundException,
+          window.ZXing.ChecksumException,
+          window.ZXing.FormatException,
+        ].filter(Boolean);
+        if (!esperadas.some((tipo) => err instanceof tipo)) {
+          console.warn('ZXing:', err);
+        }
+      }
+
+      scanTimer = window.setTimeout(detectar, 350);
+    };
+
+    detectar();
+  }
+
   function detenerDeteccion() {
     if (scanTimer) {
       window.clearTimeout(scanTimer);
       scanTimer = null;
     }
+    zxingReader = null;
+    if (zxingCanvas && zxingCanvas.parentNode) {
+      zxingCanvas.parentNode.removeChild(zxingCanvas);
+    }
+    zxingCanvas = null;
+    viewport.classList.remove('scanning');
   }
 
   // ---------- Consulta ----------
@@ -265,11 +405,15 @@
         ? `mantenimiento.html?equipo=${encodeURIComponent(eq.codigo)}`
         : '#';
 
+      fichaActual = eq;
+      btnImprimirEtiqueta.disabled = false;
       ficha.classList.remove('d-none');
       ficha.scrollIntoView({ behavior: 'smooth', block: 'start' });
       status.textContent = `Equipo ${eq.codigo} encontrado.`;
     } catch (err) {
       ficha.classList.add('d-none');
+      fichaActual = null;
+      btnImprimirEtiqueta.disabled = true;
       TI.ui.showAlert(alertBox, err.message, 'danger');
       status.textContent = 'Código no encontrado. Intente de nuevo.';
     } finally {

@@ -234,6 +234,9 @@
         </div>
         <div class="modal-body" id="detalleBody"></div>
         <div class="modal-footer">
+          <button type="button" class="btn btn-outline-primary" id="btnImprimirEtiqueta" disabled>
+            <i class="bi bi-printer me-1"></i>Imprimir etiqueta
+          </button>
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
         </div>
       </div>
@@ -244,8 +247,10 @@
   <script src="{% static 'vendor/jquery/jquery.min.js' %}"></script>
   <script src="{% static 'vendor/datatables/dataTables.min.js' %}"></script>
   <script src="{% static 'vendor/datatables/dataTables.bootstrap5.min.js' %}"></script>
+  <script src="{% static 'vendor/jsbarcode/JsBarcode.all.min.js' %}"></script>
   {{ ti_user|json_script:"ti-user-data" }}
   <script src="{% static 'js/core/utils.js' %}"></script>
+  <script src="{% static 'js/core/labels.js' %}"></script>
   <script src="{% static 'js/core/api.js' %}"></script>
   <script src="{% static 'js/data/api-store.js' %}"></script>
   <script src="{% static 'js/core/session.js' %}"></script>

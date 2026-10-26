@@ -268,3 +268,119 @@ body {
   from { top: 14%; }
   to { top: 84%; }
 }
+
+/* ---------- Etiqueta Code128 imprimible (Fase 3) ---------- */
+.asset-label-print {
+  display: none;
+}
+
+.asset-label {
+  box-sizing: border-box;
+  width: 78mm;
+  min-height: 46mm;
+  padding: 3mm;
+  border: 1px solid #000;
+  background: #fff;
+  color: #000;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.asset-label-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3mm;
+  padding-bottom: 1.5mm;
+  border-bottom: 0.4mm solid #000;
+}
+
+.asset-label-brand {
+  font-size: 10pt;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.asset-label-kind {
+  font-size: 6.5pt;
+  text-transform: uppercase;
+}
+
+.asset-label-code {
+  margin: 1.5mm 0 0.5mm;
+  font-size: 13pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.asset-label-barcode {
+  display: block;
+  width: 100%;
+  max-height: 20mm;
+  margin: 0 auto;
+}
+
+.asset-label-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6mm 3mm;
+  margin: 1mm 0 0;
+  font-size: 6.5pt;
+  line-height: 1.25;
+}
+
+.asset-label-meta div {
+  min-width: 0;
+}
+
+.asset-label-meta dt {
+  float: left;
+  margin-right: 1mm;
+  font-weight: 700;
+}
+
+.asset-label-meta dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-label-foot {
+  margin-top: 1.5mm;
+  padding-top: 1mm;
+  border-top: 0.25mm solid #000;
+  font-size: 5.5pt;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+@media print {
+  @page {
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body > *:not(#etiquetaImpresion) {
+    display: none !important;
+  }
+
+  #etiquetaImpresion {
+    display: block !important;
+  }
+
+  .asset-label {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

@@ -21,10 +21,12 @@
   const modalDetalle = new bootstrap.Modal(document.getElementById('modalDetalle'));
   const tituloModal = document.getElementById('modalEquipoTitulo');
   const btnNuevo = document.getElementById('btnNuevo');
+  const btnImprimirEtiqueta = document.getElementById('btnImprimirEtiqueta');
 
   let equipos = [];
   let tabla = null;
   let editandoCodigo = null;
+  let fichaActual = null;
 
   init().catch((err) => {
     console.error(err);
@@ -87,9 +89,13 @@
     const codigo = esc(row.codigo);
     const ver = `<button class="btn btn-sm btn-outline-info btn-ver" data-codigo="${codigo}" title="Ver ficha">
         <i class="bi bi-eye"></i></button>`;
-    if (!esAdmin) return ver;
+    const etiqueta = ` <button class="btn btn-sm btn-outline-primary btn-etiqueta"
+        data-codigo="${codigo}" title="Imprimir etiqueta Code128">
+        <i class="bi bi-printer"></i></button>`;
+    if (!esAdmin) return ver + etiqueta;
     return (
       ver +
+      etiqueta +
       ` <button class="btn btn-sm btn-outline-warning btn-editar" data-codigo="${codigo}" title="Editar">
          <i class="bi bi-pencil"></i></button>`
     );
@@ -103,11 +109,14 @@
 
     btnNuevo.addEventListener('click', prepararNuevo);
     form.addEventListener('submit', guardar);
+    btnImprimirEtiqueta.addEventListener('click', () => imprimirEtiqueta(fichaActual));
 
     document.querySelector('#tablaEquipos tbody').addEventListener('click', (event) => {
       const btnVer = event.target.closest('.btn-ver');
+      const btnEtiqueta = event.target.closest('.btn-etiqueta');
       const btnEditar = event.target.closest('.btn-editar');
       if (btnVer) verFicha(btnVer.dataset.codigo);
+      if (btnEtiqueta) imprimirDesdeCodigo(btnEtiqueta.dataset.codigo);
       if (btnEditar) abrirEdicion(btnEditar.dataset.codigo);
     });
   }
@@ -192,6 +201,8 @@
            </ul>`
         : '<p class="text-muted mb-0">Sin mantenimientos registrados.</p>';
 
+      fichaActual = eq;
+      btnImprimirEtiqueta.disabled = false;
       document.getElementById('detalleBody').innerHTML = `
         <dl class="row mb-3">
           <dt class="col-5">Código</dt><dd class="col-7"><strong>${esc(eq.codigo)}</strong></dd>
@@ -208,6 +219,31 @@
         <h3 class="h6"><i class="bi bi-clock-history me-1"></i>Historial de mantenimiento</h3>
         ${historialHtml}`;
       modalDetalle.show();
+    } catch (err) {
+      fichaActual = null;
+      btnImprimirEtiqueta.disabled = true;
+      TI.ui.showAlert('pageAlert', err.message, 'danger', { timeout: 0 });
+    }
+  }
+
+  async function imprimirDesdeCodigo(codigo) {
+    try {
+      const equipo = await TI.data.getEquipo(codigo);
+      imprimirEtiqueta(equipo);
+    } catch (err) {
+      TI.ui.showAlert('pageAlert', `No se pudo preparar la etiqueta: ${err.message}`, 'danger', {
+        timeout: 0,
+      });
+    }
+  }
+
+  function imprimirEtiqueta(equipo) {
+    if (!equipo) {
+      TI.ui.showAlert('pageAlert', 'Abra la ficha de un equipo antes de imprimir su etiqueta.', 'warning');
+      return;
+    }
+    try {
+      TI.labels.print(equipo);
     } catch (err) {
       TI.ui.showAlert('pageAlert', err.message, 'danger', { timeout: 0 });
     }

@@ -5,8 +5,10 @@ cinco pantallas de la interfaz están integradas con una API Django REST
 Framework y una base de datos PostgreSQL; ya no existe un frontend separado ni
 persistencia de datos en el navegador.
 
-> **Estado:** Fases 0, 1 y 2 completadas (26/10/2026). La demo funciona de
-> forma local con Docker y los datos son compartidos entre navegadores.
+> **Estado:** Fases 0, 1, 2 y 3 completadas (26/10/2026). La demo funciona de
+> forma local con Docker, los datos son compartidos entre navegadores y las
+> etiquetas Code128 se imprimen desde la propia interfaz. El flujo crítico se
+> ejecuta con Playwright y GitHub Actions.
 > Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) para la hoja de ruta completa.
 
 ---
@@ -35,10 +37,10 @@ PostgreSQL 16
   cuando no hay sesión y `403` cuando el rol no autoriza la operación.
 - El escáner consulta la ficha completa del equipo en la API. Un código
   inexistente devuelve `404`.
-- Bootstrap 5.3.3, Bootstrap Icons 1.11.3, jQuery 3.7.1, DataTables 2.1.8 y
-  Swagger UI se sirven localmente desde `ticontrol/static/vendor/` y
-  `drf-spectacular-sidecar`. Una vez levantado el entorno, la interfaz y la
-  documentación funcionan sin internet.
+- Bootstrap 5.3.3, Bootstrap Icons 1.11.3, jQuery 3.7.1, DataTables 2.1.8,
+  JsBarcode 3.11.6, ZXing 0.21.3 y Swagger UI se sirven localmente desde
+  `ticontrol/static/vendor/` y `drf-spectacular-sidecar`. Una vez levantado el
+  entorno, la interfaz, las etiquetas y la documentación funcionan sin internet.
 
 ## 2. Funcionalidad
 
@@ -46,14 +48,19 @@ PostgreSQL 16
   sesión extendida a 30 días, cierre de sesión y redirección segura a la
   pantalla solicitada.
 - **Equipos:** inventario con métricas, búsqueda, filtro por estado, alta,
-  edición y ficha técnica con responsable e historial.
+  edición y ficha técnica con responsable e historial. La ficha y la tabla
+  permiten imprimir una etiqueta Code128 con el código del equipo.
+- **Etiquetas:** JsBarcode genera el código de barras localmente y la vista de
+  impresión aísla la etiqueta del resto de la interfaz. El código impreso se
+  puede leer con el escáner del sistema.
 - **Asignaciones:** vínculo equipo-empleado con fecha de devolución prevista,
   validación de disponibilidad, devolución e historial.
 - **Mantenimiento:** revisiones y reparaciones que actualizan el estado del
   equipo en una transacción. El técnico autenticado solo puede registrarse a
   sí mismo; el administrador puede elegir el técnico responsable.
-- **Escáner:** cámara con `BarcodeDetector` cuando el navegador lo soporta,
-  lector USB, ingreso manual y ficha completa del equipo.
+- **Escáner:** cámara con `BarcodeDetector` y respaldo automático a ZXing cuando
+  el navegador no implementa la API nativa. Conserva el lector USB, el ingreso
+  manual, la ficha completa y la impresión de etiquetas.
 - **Roles:** el administrador gestiona equipos, asignaciones y devoluciones;
   el técnico puede consultar y registrar mantenimiento. La autorización real
   se aplica en el servidor.
@@ -151,7 +158,7 @@ recargar la pantalla del otro.
 ```powershell
 cd ticontrol
 
-# Suite completa: modelos, API, permisos, CSRF y aceptación de Fase 2
+# Suite completa: modelos, API, permisos, CSRF y aceptación del backend
 docker compose run --rm web python manage.py test
 
 # Validar el esquema OpenAPI
@@ -161,16 +168,34 @@ docker compose exec web python manage.py spectacular --file /tmp/schema.yml --va
 docker compose exec web python manage.py makemigrations --check --dry-run
 ```
 
-La suite actual tiene **39 pruebas en verde**. Incluye login/logout, CSRF,
+La suite de Django tiene **39 pruebas en verde**. Incluye login/logout, CSRF,
 protección de páginas, consistencia entre dos clientes, `403` del técnico,
 código duplicado `400`, escáner `404`, asignación/devolución, mantenimiento,
 estadísticas y documentación.
 
-También se validó un flujo E2E con Edge headless y Playwright en dos contextos
-de navegador: administrador y técnico, alta de equipo, duplicado, asignación,
-devolución, mantenimiento, escáner y logout. El resultado fue correcto y sin
-errores de página; los únicos errores HTTP fueron los `400` y `404`
-deliberados del flujo.
+Las **3 pruebas E2E** viven en `tests/e2e/` y usan Playwright. Cubren dos
+sesiones independientes (administrador y técnico), alta y duplicado, permisos
+reales, asignación, devolución, mantenimiento, escáner, etiqueta Code128
+decodificada por ZXing y respaldo ZXing con una cámara sintética:
+
+```powershell
+npm ci
+npx playwright install chromium   # en Linux; en Windows se usa Edge por defecto
+npm run test:e2e
+```
+
+El servidor demo debe estar activo en `http://127.0.0.1:8000` o Playwright
+puede iniciarlo si Python y la base de datos están disponibles. Para dejar la
+demo limpia después de las pruebas:
+
+```powershell
+cd ticontrol
+docker compose run --rm web python manage.py seed_demo --reset
+```
+
+El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta la
+suite Django con PostgreSQL de servicio y, después, las pruebas E2E con
+Chromium en cada push y pull request.
 
 ## 7. Estructura
 
@@ -178,6 +203,10 @@ deliberados del flujo.
 EScam-UNP/
 ├── README.md
 ├── PLAN-MEJORAS.md
+├── package.json               # Playwright E2E
+├── playwright.config.cjs
+├── tests/e2e/                 # flujo integral, etiqueta y ZXing
+├── .github/workflows/ci.yml   # Django + PostgreSQL + Playwright
 ├── DOCUMENTOS/
 │   └── MANUAL-Frontend-TI.md
 └── ticontrol/
@@ -194,10 +223,10 @@ EScam-UNP/
     ├── static/
     │   ├── css/
     │   ├── js/
-    │   │   ├── core/           # API, sesión y utilidades
+    │   │   ├── core/           # API, sesión, etiquetas y utilidades
     │   │   ├── data/           # adaptador TI.data -> API
     │   │   └── ...             # lógica de cada pantalla
-    │   └── vendor/             # Bootstrap, Icons, jQuery y DataTables locales
+    │   └── vendor/             # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
     ├── database/               # schema.sql, seed.sql y queries.sql
     ├── Dockerfile
     ├── compose.yaml
@@ -216,7 +245,7 @@ EScam-UNP/
 
 ## 9. Siguiente fase
 
-La Fase 3/4 queda orientada a etiquetas Code128 imprimibles, escaneo real con
-ZXing/Quagga si se requiere, despliegue con HTTPS, respaldos y automatización
-de pruebas en CI. La base funcional y la integración frontend-backend de la
-Fase 2 ya están completas.
+La Fase 4 queda orientada a despliegue con HTTPS (Render/Gunicorn/WhiteNoise),
+respaldos y restauración, endurecimiento de seguridad y capturas reales para el
+manual. La funcionalidad, las etiquetas, el escaneo extendido y la automatización
+E2E/CI de la Fase 3 ya están completos.
