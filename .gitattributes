@@ -1,0 +1,17 @@
+# Normalizar texto para que el proyecto sea consistente en Windows/Linux
+* text=auto eol=lf
+
+# Binarios
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.docx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+
+# Scripts de Windows (si se agregan en el futuro)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

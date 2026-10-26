@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Sistema de Control de Equipos Informáticos (TI) - Inicio de sesión" />
+  <meta name="theme-color" content="#0d6efd" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <title>TI Control | Iniciar sesión</title>
+
+  <!-- Librerías locales: la demo funciona sin internet -->
+  <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet" />
+  <link href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet" />
+  <!-- Estilos propios compartidos por las 5 pantallas -->
+  <link href="assets/css/styles.css" rel="stylesheet" />
+</head>
+<body class="login-body">
+
+  <main class="login-wrapper">
+    <div class="card login-card shadow-lg">
+      <div class="card-body p-4 p-md-5">
+
+        <!-- Encabezado -->
+        <div class="text-center mb-4">
+          <span class="login-logo" aria-hidden="true"><i class="bi bi-hdd-network"></i></span>
+          <h1 class="h4 mt-3 mb-1">Sistema de Control TI</h1>
+          <p class="text-muted small mb-0">Gestión de equipos informáticos · Iniciar sesión</p>
+        </div>
+
+        <!-- Alerta de error/éxito (oculta por defecto, la controla login.js) -->
+        <div id="loginAlert" class="alert d-none" role="alert" aria-live="polite"></div>
+
+        <!-- Formulario -->
+        <form id="loginForm" novalidate>
+          <div class="mb-3">
+            <label for="username" class="form-label">Usuario</label>
+            <div class="input-group has-validation">
+              <span class="input-group-text"><i class="bi bi-person"></i></span>
+              <input type="text" class="form-control" id="username" name="username"
+                     placeholder="ej. admin" autocomplete="username" required minlength="3" />
+              <div class="invalid-feedback">Ingrese un usuario válido (mínimo 3 caracteres).</div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="password" class="form-label">Contraseña</label>
+            <div class="input-group has-validation">
+              <span class="input-group-text"><i class="bi bi-lock"></i></span>
+              <input type="password" class="form-control" id="password" name="password"
+                     placeholder="••••••••" autocomplete="current-password" required minlength="4" />
+              <button class="btn btn-outline-secondary" type="button" id="togglePassword"
+                      aria-label="Mostrar u ocultar contraseña">
+                <i class="bi bi-eye"></i>
+              </button>
+              <div class="invalid-feedback">Ingrese su contraseña (mínimo 4 caracteres).</div>
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="remember" />
+              <label class="form-check-label small" for="remember">Recordarme</label>
+            </div>
+            <span class="small text-muted" title="Disponible cuando se conecte el backend">
+              ¿Olvidó su contraseña?
+            </span>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100" id="loginBtn">
+            <span id="loginBtnText"><i class="bi bi-box-arrow-in-right me-1"></i>Ingresar</span>
+            <span id="loginSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <!-- Usuarios de demostración (solo maqueta; se elimina al conectar Django) -->
+        <div class="demo-hint mt-4">
+          <p class="small text-muted mb-1"><i class="bi bi-info-circle me-1"></i>Modo demostración:</p>
+          <p class="small text-muted mb-0"><code>admin / admin123</code> · <code>tecnico / tec123</code></p>
+          <p class="small text-muted mb-0 mt-1">Los cambios se guardan en este navegador.</p>
+        </div>
+
+      </div>
+    </div>
+    <p class="text-center small text-muted mt-3 mb-0">© 2026 Control TI · Arquitectura 3 capas: HTML/JS → Django → PostgreSQL</p>
+  </main>
+
+  <!-- Librerías y lógica local -->
+  <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="assets/js/core/utils.js"></script>
+  <script src="assets/js/data/mock-data.js"></script>
+  <script src="assets/js/core/session.js"></script>
+  <script src="assets/js/login.js"></script>
+</body>
+</html>

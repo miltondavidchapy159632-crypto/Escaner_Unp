@@ -1,0 +1,476 @@
+# Plan de mejora — Sistema de Control de Equipos Informáticos (TI)
+
+> **Fecha:** 26/10/2026<br>
+> **Estado actual:** Fase 0 completada. El frontend ya tiene sesión demo con roles, datos compartidos persistentes en `localStorage`, reglas de negocio básicas, dependencias locales y una prueba automatizada del repositorio demo. El backend real (Django + PostgreSQL) corresponde a la Fase 1.<br>
+> **Objetivo:** convertir la maqueta en un sistema completo Django + PostgreSQL, defendible en la universidad y desplegable.
+
+---
+
+## 1. Diagnóstico del proyecto actual
+
+### 1.1 Lo que ya está bien
+
+- Las 5 pantallas están maquetadas y son coherentes: login, equipos, asignaciones, mantenimiento y escáner.
+- Se usan Bootstrap 5, Bootstrap Icons y DataTables; el diseño es responsive y se ve profesional.
+- Ya están identificados los endpoints futuros y las reglas de negocio principales.
+- El escáner tiene una base correcta: cámara con `getUserMedia`, ingreso manual y simulación.
+- La documentación del proyecto (arquitectura, diagramas, ERD y comunicaciones) es bastante completa.
+
+### 1.2 Brechas críticas
+
+| # | Hallazgo | Evidencia | Impacto | Corrección |
+|---|---|---|---|---|
+| 1 | El login no redirige | `assets/js/login.js`: la línea `window.location.href = 'equipos.html'` está comentada | Después de iniciar sesión el usuario se queda en el login; la demo no avanza | Descomentar/implementar la redirección y probar el flujo completo |
+| 2 | No hay protección de rutas | `equipos.js`, `asignaciones.js`, etc. usan por defecto `rol: "administrador"` si no hay sesión | Se puede abrir una pantalla interna sin autenticarse y ver acciones de administrador | Redirigir a `index.html` si no hay sesión; validar siempre en el backend |
+| 3 | Los datos están duplicados y no son consistentes entre pantallas | Cada JS tiene su propio `MOCK_EQUIPOS`, `MOCK_ASIGNACIONES`, etc. | Un equipo creado en Equipos no aparece en Asignaciones; el escáner solo conoce 3 equipos | Una sola fuente de datos: API real o, mientras tanto, un módulo `mock-data.js` compartido |
+| 4 | El mantenimiento no actualiza el estado del equipo | `mantenimiento.js`: solo muestra el mensaje “Estado actualizado” | El inventario y el historial quedan desincronizados | Guardar intervención + cambio de estado en una transacción del backend |
+| 5 | `fechaPrevista` se captura pero se descarta | `asignaciones.js`: el formulario la pide, pero el objeto guardado no la incluye | Se pierde la fecha de devolución prevista | Agregar `fecha_devolucion_prevista` al modelo y a la API |
+| 6 | Riesgo de XSS al insertar datos con `innerHTML` | `equipos.js`, `asignaciones.js`, `mantenimiento.js`, `escaner.js` | Si un usuario guarda HTML malicioso, se ejecuta en el navegador de otro | Escapar HTML o construir el DOM con `textContent`; el backend también debe validar |
+| 7 | Fechas calculadas en UTC | `new Date().toISOString().split('T')[0]` en varios archivos | En Perú (UTC-5), después de las 19:00 el “hoy” pasa al día siguiente | Helper de fecha local (`getFullYear`, `getMonth`, `getDate`) |
+| 8 | Los mensajes de validación del login no se ven | El `.invalid-feedback` está fuera del `.input-group` | Al enviar vacío solo se ven bordes rojos, sin texto explicativo | Mover el feedback dentro del `input-group` o usar validación personalizada |
+| 9 | El escaneo real no está implementado | `escaner.js` solo simula la lectura | No se puede demostrar el escaneo con cámara | Integrar ZXing/Quagga o priorizar el lector USB + ingreso manual |
+| 10 | Dependencias solo por CDN | Los 5 HTML cargan Bootstrap/DataTables desde jsDelivr | Si el laboratorio no tiene internet, la interfaz se rompe | Copiar las librerías a `assets/vendor/` o usar un build local |
+| 11 | No hay control de versiones | La carpeta no es un repositorio Git | Se pierden cambios y no hay historial para la entrega | `git init`, `.gitignore`, README y commits por fase |
+| 12 | No hay pruebas | No existen tests de frontend ni de backend | Los errores se detectan recién en la exposición | Tests de Django para reglas críticas + checklist manual del frontend |
+
+### 1.3 Conclusión del diagnóstico
+
+La maqueta es una buena base visual, pero **el sistema como tal todavía no existe**: no persiste datos, no autentica de verdad y no aplica las reglas de negocio en el servidor. La mejora principal no es “más CSS”, sino **construir la capa Django + PostgreSQL** y conectar el frontend a ella.
+
+### 1.4 Estado tras la Fase 0 (26/10/2026)
+
+| Brecha del diagnóstico | Estado |
+|---|---|
+| 1. Login no redirige | **Corregido**: login → `equipos.html`, con spinner y mensaje de bienvenida |
+| 2. Sin protección de rutas | **Mitigado en el frontend**: `guard.js` redirige al login; la autorización real queda para Django |
+| 3. Datos duplicados/inconsistentes | **Corregido en la demo**: `mock-data.js` + `demo-store.js` como fuente única con persistencia local |
+| 4. Mantenimiento no actualizaba el estado | **Corregido en la demo**: la intervención y el cambio de estado se guardan juntos |
+| 5. `fechaPrevista` se descartaba | **Corregido**: se guarda, se muestra en tabla/detalle y se valida |
+| 6. Riesgo de XSS | **Corregido en el frontend**: escape de HTML en tablas y fichas; Django debe validar al recibir datos |
+| 7. Fechas en UTC | **Corregido**: helper `TI.utils.hoyLocal()` y formato local |
+| 8. Feedback del login invisible | **Corregido**: `.invalid-feedback` dentro del `input-group` con `has-validation` |
+| 9. Escaneo real ausente | **Parcial**: `BarcodeDetector` cuando el navegador lo soporta; lector USB e ingreso manual como alternativas |
+| 10. Dependencias solo por CDN | **Corregido**: Bootstrap, Icons, jQuery y DataTables locales en `assets/vendor/` |
+| 11. Sin control de versiones | **Corregido**: repositorio Git, `.gitignore` y README de ejecución |
+| 12. Sin pruebas | **Parcial**: prueba Node del repositorio demo + checklist manual; faltan pruebas Django y E2E |
+
+**Conclusión:** la Fase 0 deja una demo defendible y reproducible, pero sigue siendo una demostración. La persistencia real, la autenticación y las restricciones concurrentes se implementan en la Fase 1/2.
+
+---
+
+## 2. Base de datos: ¿SQL o Docker?
+
+### 2.1 La pregunta mezcla dos conceptos
+
+- **SQL** es el lenguaje para consultar y definir datos.
+- **PostgreSQL** es el motor de base de datos que entiende SQL.
+- **Docker** es una herramienta para ejecutar el motor en un contenedor.
+
+No se elige “SQL o Docker”. Se elige **PostgreSQL** como motor y luego se decide **cómo ejecutarlo**: instalado en Windows, en Docker o en un servicio administrado en la nube.
+
+### 2.2 Recomendación concreta
+
+| Entorno | Qué usar | Por qué |
+|---|---|---|
+| Desarrollo local | **PostgreSQL 16 en Docker Compose** | Misma versión para todo el equipo, instalación limpia, volumen persistente y reinicio fácil |
+| Producción / entrega | **PostgreSQL administrado en Render** | Respaldos, HTTPS, conexión interna y menos administración |
+| Entrega académica | **`schema.sql`, `seed.sql`, `queries.sql` + migraciones Django** | El profesor ve el diseño SQL; Docker solo lo ejecuta |
+| Alternativa sin Docker | PostgreSQL 16 instalado en Windows | Si el laboratorio no permite Docker o WSL2 |
+| No recomendado | SQLite para la entrega final | No representa la concurrencia ni las restricciones de PostgreSQL; el documento ya define PostgreSQL |
+| No recomendado | MySQL o SQL Server | Cambia lo documentado y no aporta ventajas para este proyecto |
+
+**En una frase:** haz las dos cosas: **PostgreSQL (SQL)** como base de datos y **Docker** para levantarla localmente. En producción usa PostgreSQL administrado, no un contenedor con volumen efímero.
+
+### 2.3 Por qué PostgreSQL
+
+- Permite **índices únicos parciales**, ideales para “una sola asignación activa por equipo”.
+- Tiene **CHECK constraints** para validar fechas y estados.
+- Maneja bien **transacciones y bloqueo de filas** (`select_for_update`) para evitar dobles asignaciones.
+- Es el motor que ya indica el documento del proyecto.
+- Django lo soporta de forma nativa.
+- Render, Railway, Neon y Supabase ofrecen PostgreSQL administrado.
+
+### 2.4 Entregables de base de datos para la universidad
+
+```text
+database/
+├── schema.sql      # DDL generado con pg_dump --schema-only
+├── seed.sql        # datos de demostración
+└── queries.sql     # consultas de ejemplo para el informe
+```
+
+No mantengas dos esquemas a mano. La fuente de verdad deben ser las **migraciones de Django**; luego exportas el DDL con:
+
+```bash
+pg_dump --schema-only --no-owner --no-privileges "$DATABASE_URL" > database/schema.sql
+```
+
+Si el profesor exige SQL escrito manualmente, puedes entregar el `schema.sql` igualmente: es SQL real y coincide con la base que corre en Docker.
+
+### 2.5 Comandos de referencia
+
+```bash
+# 1. Iniciar Docker Desktop en Windows (si no está abierto)
+# 2. Levantar PostgreSQL
+docker compose up -d db
+
+# 3. Verificar
+docker compose ps
+docker compose exec db psql -U ticontrol -d ticontrol -c "\dt"
+
+# 4. Migrar y cargar datos
+python manage.py migrate
+python manage.py seed_demo
+
+# 5. Ejecutar Django
+python manage.py runserver
+```
+
+> En esta máquina Docker está instalado (Docker 29.9.1 y Compose v5.6.0), pero el daemon no está iniciado. Hay que abrir Docker Desktop antes de usar `docker compose`.
+
+---
+
+## 3. Arquitectura objetivo
+
+```text
+Navegador (HTML + CSS + JS + Bootstrap)
+   │  HTTPS · fetch JSON · cookie de sesión HttpOnly · CSRF
+   ▼
+Django 5 + Django REST Framework
+   │  validaciones, permisos, transacciones, ORM
+   ▼
+PostgreSQL 16
+   (Docker local / Render administrado en producción)
+```
+
+### 3.1 Decisiones de arquitectura
+
+- **Servir el frontend desde Django** para que sea el mismo origen. Así funcionan las cookies de sesión y el CSRF sin CORS.
+- **Autenticación por sesión**, no JWT en `localStorage`. Es más segura para este caso y coincide con el documento de comunicaciones.
+- **Django REST Framework** para la API JSON que ya espera el frontend.
+- **Plantillas Django** para el layout compartido (`base.html`, sidebar, topbar). Elimina el HTML repetido en las 5 pantallas.
+- **WhiteNoise** para estáticos en producción y **Gunicorn** como servidor WSGI.
+- **PostgreSQL administrado** en Render; el contenedor local es solo para desarrollo/demo.
+
+### 3.2 Estructura propuesta
+
+```text
+ticontrol/
+├── manage.py
+├── config/
+│   ├── settings.py
+│   ├── urls.py
+│   └── wsgi.py
+├── apps/
+│   ├── usuarios/
+│   ├── inventario/
+│   ├── asignaciones/
+│   └── mantenimiento/
+├── templates/
+│   ├── base.html
+│   ├── login.html
+│   ├── equipos.html
+│   ├── asignaciones.html
+│   ├── mantenimiento.html
+│   └── escaner.html
+├── static/
+│   ├── css/styles.css
+│   ├── js/api.js
+│   ├── js/auth.js
+│   ├── js/equipos.js
+│   └── vendor/
+├── database/
+│   ├── schema.sql
+│   ├── seed.sql
+│   └── queries.sql
+├── tests/
+├── compose.yaml
+├── Dockerfile
+├── requirements.txt
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+---
+
+## 4. Modelo de datos propuesto
+
+### 4.1 Tablas principales
+
+| Tabla | Campos clave | Reglas |
+|---|---|---|
+| `usuarios` | `id`, `username`, `email`, `password`, `rol`, `is_active`, timestamps | Usar `AbstractUser`; rol `ADMIN` o `TECNICO`; contraseñas hasheadas por Django |
+| `areas` | `id`, `nombre`, `activo` | `nombre` único; normaliza el campo `area` que hoy es texto libre |
+| `empleados` | `id`, `nombres`, `apellidos`, `documento`, `cargo`, `area_id`, `email`, `activo`, timestamps | `documento` único; `area_id` FK; no borrar si tiene asignaciones |
+| `equipos` | `id`, `codigo_identificacion`, `tipo`, `marca`, `modelo`, `numero_serie`, `fecha_adquisicion`, `estado`, `ubicacion`, `observaciones`, timestamps | Código único y en mayúsculas; serie única cuando no esté vacía; estado con `choices` |
+| `asignaciones` | `id`, `equipo_id`, `empleado_id`, `fecha_entrega`, `fecha_devolucion_prevista`, `fecha_devolucion`, `observaciones_entrega`, `observaciones_devolucion`, `registrado_por_id`, timestamps | `fecha_devolucion` nula = activa; una sola activa por equipo; fechas coherentes |
+| `mantenimientos` | `id`, `equipo_id`, `tecnico_id`, `registrado_por_id`, `fecha`, `tipo`, `descripcion`, `observaciones`, `resultado`, `estado_anterior`, `estado_nuevo`, timestamps | Técnico debe ser usuario con rol técnico; actualiza estado en transacción |
+| `auditoria` (opcional) | `id`, `usuario_id`, `accion`, `entidad`, `entidad_id`, `detalle`, `fecha`, `ip` | Registra cambios relevantes; no guarda contraseñas ni secretos |
+
+> Las tablas de Django (`auth_user`, `django_session`, `django_admin_log`, etc.) existen, pero no se documentan como parte de las 5 entidades del proyecto.
+
+### 4.2 Cambios respecto al ERD actual
+
+1. **Agregar `fecha_devolucion_prevista`** a `ASIGNACIONES`. El frontend ya la pide y hoy se pierde.
+2. **Separar observaciones** de entrega y devolución. Hoy se concatenan con `" | "` en el JS.
+3. **Normalizar `EMPLEADOS.area`** en una tabla `AREAS`.
+4. **Agregar `ubicacion` a `EQUIPOS`**, porque el documento habla de controlar la ubicación.
+5. **Relacionar `MANTENIMIENTOS.id_usuario` con un usuario real**, no con un nombre de texto. El formulario debe poblar los técnicos desde usuarios con rol `TECNICO`.
+6. **Agregar timestamps** (`creado_en`, `actualizado_en`) y campos de auditoría.
+7. **Usar `PROTECT`** en las FK de equipos/empleados para no borrar historial.
+8. **Definir los estados como códigos estables** (`OPERATIVO`, `EN_REPARACION`, `DADO_DE_BAJA`) y mostrar las etiquetas en la interfaz.
+
+### 4.3 Restricciones SQL clave
+
+```sql
+-- Una sola asignación activa por equipo.
+-- Un UniqueConstraint simple sobre equipo_id impediría el historial;
+-- por eso se usa un índice único parcial.
+CREATE UNIQUE INDEX uq_asignacion_activa_por_equipo
+ON asignaciones (equipo_id)
+WHERE fecha_devolucion IS NULL;
+
+-- La devolución no puede ser anterior a la entrega.
+ALTER TABLE asignaciones
+ADD CONSTRAINT chk_asignacion_fechas
+CHECK (
+    fecha_devolucion IS NULL
+    OR fecha_devolucion >= fecha_entrega
+);
+
+-- La devolución prevista no puede ser anterior a la entrega.
+ALTER TABLE asignaciones
+ADD CONSTRAINT chk_asignacion_prevista
+CHECK (
+    fecha_devolucion_prevista IS NULL
+    OR fecha_devolucion_prevista >= fecha_entrega
+);
+```
+
+En Django, la primera restricción se expresa con:
+
+```python
+models.UniqueConstraint(
+    fields=["equipo"],
+    condition=Q(fecha_devolucion__isnull=True),
+    name="uq_asignacion_activa_por_equipo",
+)
+```
+
+### 4.4 Reglas de negocio que deben vivir en el backend
+
+1. Código de equipo único; normalizar a mayúsculas.
+2. Solo se asigna un equipo en estado `OPERATIVO`.
+3. Un equipo no puede tener dos asignaciones activas.
+4. `fecha_devolucion >= fecha_entrega` y `fecha_devolucion_prevista >= fecha_entrega`.
+5. Al devolver, el equipo vuelve a estar disponible **solo si su estado es `OPERATIVO`**.
+6. Registrar mantenimiento y cambiar el estado del equipo debe ser **atómico**.
+7. No se puede dar de baja un equipo con asignación activa; primero se registra la devolución.
+8. El técnico puede consultar equipos y registrar mantenimientos; no puede crear/editar equipos ni asignar.
+9. El administrador puede gestionar todo.
+10. No se elimina historial: se usa `DADO_DE_BAJA` o `activo=False`.
+
+> La regla 7 es una decisión de diseño. Si el equipo se da de baja mientras está asignado, hay que definir si se cierra la asignación automáticamente o se exige la devolución. Recomendación: exigir devolución y dejar el cierre automático para una fase posterior.
+
+---
+
+## 5. API propuesta
+
+| Método | Endpoint | Permiso | Descripción |
+|---|---|---|---|
+| POST | `/api/auth/login/` | Público | Inicia sesión con usuario y contraseña |
+| POST | `/api/auth/logout/` | Autenticado | Cierra la sesión |
+| GET | `/api/auth/me/` | Autenticado | Devuelve usuario y rol |
+| GET/POST | `/api/equipos/` | Admin / lectura técnica | Lista y crea equipos |
+| GET/PATCH/PUT | `/api/equipos/{codigo}/` | Admin / lectura técnica | Ficha, edición |
+| GET | `/api/equipos/?disponible=true&estado=...&search=...` | Autenticado | Filtros de inventario |
+| GET | `/api/equipos/{codigo}/ficha/` | Autenticado | Equipo + responsable activo + historial |
+| GET/POST | `/api/empleados/` | Admin / lectura técnica | Responsables |
+| GET | `/api/areas/` | Autenticado | Catálogo de áreas |
+| GET/POST | `/api/asignaciones/` | Admin / lectura técnica | Historial y nueva asignación |
+| POST | `/api/asignaciones/{id}/devolver/` | Admin | Registrar devolución |
+| GET/POST | `/api/mantenimientos/` | Admin y técnico | Historial y registro |
+| GET | `/api/dashboard/stats/` | Autenticado | Métricas de las tarjetas |
+| GET | `/api/docs/` | Autenticado | OpenAPI/Swagger con drf-spectacular |
+
+### 5.1 Detalles de implementación
+
+- `SessionAuthentication` + CSRF; no JWT en `localStorage`.
+- Permisos con clases de DRF: `IsAdminOrReadOnly`, `IsAdmin`, `IsAuthenticated`.
+- `select_related` y `prefetch_related` para evitar consultas N+1.
+- Paginación simple (20–50 registros) y filtros con `django-filter`.
+- Errores JSON consistentes: `{"detail": "...", "campo": ["..."]}`.
+- Documentar la API con OpenAPI; sirve para el informe y para conectar el frontend.
+
+### 5.2 Transacciones críticas
+
+**Asignar:**
+
+```python
+with transaction.atomic():
+    equipo = Equipo.objects.select_for_update().get(pk=equipo_id)
+    if equipo.estado != Equipo.Estado.OPERATIVO:
+        raise ValidationError("El equipo no está operativo.")
+    if Asignacion.objects.filter(equipo=equipo, fecha_devolucion__isnull=True).exists():
+        raise ValidationError("El equipo ya tiene una asignación activa.")
+    Asignacion.objects.create(...)
+```
+
+**Registrar mantenimiento:**
+
+```python
+with transaction.atomic():
+    equipo = Equipo.objects.select_for_update().get(pk=equipo_id)
+    Mantenimiento.objects.create(equipo=equipo, ...)
+    equipo.estado = resultado
+    equipo.save(update_fields=["estado", "actualizado_en"])
+```
+
+El índice único parcial es la última barrera: si dos peticiones compiten, una falla con `IntegrityError` y se responde `409 Conflict`.
+
+---
+
+## 6. Plan de mejora por fases
+
+### Fase 0 — Correcciones y orden del proyecto (1–2 días) — completada
+
+- [x] `git init`, `.gitignore`, README con instrucciones.
+- [x] Redirección del login y guardia de sesión en todas las pantallas.
+- [x] Cerrar sesión limpiando `sessionStorage`, `localStorage` y opción *Recordarme*.
+- [x] Corregir el feedback del login.
+- [x] Helper de fecha local.
+- [x] Escapar HTML en tablas y modales.
+- [x] Centralizar datos en `TI.data` (repositorio demo sobre `localStorage`, interfaz asíncrona para la API).
+- [x] Guardar `fechaPrevista` y corregir la lógica de equipos disponibles (estado + asignación).
+- [x] Copiar Bootstrap, Icons, jQuery y DataTables a `assets/vendor/` para la demo sin internet.
+- [x] Lectura real con `BarcodeDetector` cuando está disponible, con alternativas USB/manual explícitas.
+- [x] Prueba Node del repositorio demo y smoke test E2E con Edge headless.
+
+**Criterio de aceptación:** la demo se completa sin errores de consola: login → equipos → asignar → devolver → mantenimiento → escáner → cerrar sesión. **Validado el 26/10/2026** con `node Interfax/tests/demo-store.test.cjs` y el smoke test E2E (escritorio, roles, persistencia, enlaces profundos y modo offline de dependencias).
+
+### Fase 1 — PostgreSQL + Django base (3–5 días)
+
+- [ ] `compose.yaml` con PostgreSQL 16, volumen, healthcheck y `.env`.
+- [ ] Proyecto Django con `AUTH_USER_MODEL` personalizado.
+- [ ] Modelos, migraciones, admin y comando `seed_demo`.
+- [ ] Exportar `database/schema.sql`.
+- [ ] Verificar persistencia tras reiniciar el contenedor.
+
+**Criterio de aceptación:** `docker compose up -d db`, `migrate`, `seed_demo`, `runserver`; el admin de Django muestra los datos y sobreviven a un reinicio.
+
+### Fase 2 — API + conexión del frontend (4–6 días)
+
+- [ ] DRF, autenticación por sesión, CSRF, permisos y serializers.
+- [ ] Endpoints de equipos, empleados, asignaciones, mantenimientos y escáner.
+- [ ] Reemplazar los mocks por `fetch` empezando por Login y Equipos.
+- [ ] Estados de carga, errores de servidor y mensajes de validación.
+- [ ] OpenAPI en `/api/docs/`.
+
+**Criterio de aceptación:** dos navegadores ven los mismos datos; el técnico recibe 403 al intentar crear un equipo; un código duplicado devuelve 400; el escáner devuelve 404 para un código inexistente.
+
+### Fase 3 — Reglas de negocio, escáner y etiquetas (3–4 días)
+
+- [ ] Asignación/devolución con transacción y bloqueo.
+- [ ] Índice único parcial y pruebas de doble asignación.
+- [ ] Mantenimiento + cambio de estado atómico.
+- [ ] Reglas de baja con asignación activa.
+- [ ] Escaneo real con ZXing/Quagga y lectura USB.
+- [ ] Generación e impresión de etiquetas Code128 con JsBarcode.
+- [ ] Endpoint de métricas para el dashboard.
+
+**Criterio de aceptación:** no se puede asignar dos veces el mismo equipo; el mantenimiento cambia el estado; el escáner encuentra el equipo; la etiqueta impresa se puede leer.
+
+### Fase 4 — Calidad, despliegue y documentación (2–3 días)
+
+- [ ] Tests de Django para reglas críticas.
+- [ ] GitHub Actions con PostgreSQL de servicio.
+- [ ] Despliegue en Render (`render.yaml`, Gunicorn, WhiteNoise, variables de entorno).
+- [ ] Respaldo y restauración de prueba con `pg_dump`/`pg_restore`.
+- [ ] Manual actualizado con capturas reales y guion de exposición.
+- [ ] Checklist de seguridad y de aceptación.
+
+**Criterio de aceptación:** URL HTTPS pública, tests en verde, respaldo restaurado en un entorno de prueba y manual actualizado.
+
+### 6.1 MVP vs. extras
+
+**MVP para aprobar el curso:**
+
+- Login con sesión real.
+- CRUD de equipos.
+- Asignar y devolver con reglas.
+- Registrar mantenimiento y actualizar estado.
+- Consultar por código (USB/manual; cámara si alcanza el tiempo).
+- PostgreSQL + Docker local + Render.
+- Tests de las reglas críticas.
+
+**Extras (no bloquean la aprobación):**
+
+- Escaneo real con cámara.
+- Etiquetas Code128 imprimibles.
+- Auditoría detallada.
+- Gráficos del dashboard.
+- Exportar CSV/PDF.
+- Asignación directa a áreas.
+- Notificaciones por correo.
+
+---
+
+## 7. Seguridad y calidad
+
+- [ ] Contraseñas con el hasher de Django y validadores de contraseña.
+- [ ] CSRF en todos los POST/PUT/PATCH/DELETE.
+- [ ] Cookie de sesión `HttpOnly`, `Secure` en producción y `SameSite=Lax`.
+- [ ] HTTPS y `SECURE_PROXY_SSL_HEADER` en Render.
+- [ ] Permisos verificados en el servidor, no solo botones ocultos.
+- [ ] Validación de datos en serializers y modelos.
+- [ ] ORM de Django; evitar SQL crudo.
+- [ ] Escapar HTML en el frontend.
+- [ ] Secretos en `.env`, nunca en Git.
+- [ ] Usuario de base de datos con privilegios mínimos.
+- [ ] Respaldo diario y prueba de restauración.
+- [ ] No usar datos reales de estudiantes; solo datos sintéticos.
+- [ ] Eliminar las credenciales demo en producción.
+
+---
+
+## 8. Pruebas mínimas
+
+1. Login correcto, incorrecto e inactivo.
+2. Admin crea equipo; técnico recibe 403.
+3. Código de equipo duplicado devuelve 400.
+4. Asignar equipo operativo devuelve 201.
+5. Asignar dos veces el mismo equipo devuelve 400/409.
+6. Devolución anterior a la entrega devuelve 400.
+7. Devolución libera el equipo correctamente.
+8. Mantenimiento actualiza el estado en la misma transacción.
+9. Si falla el guardado del mantenimiento, no cambia el estado.
+10. Escáner devuelve 200 para un código existente y 404 para uno inexistente.
+11. El técnico no puede crear/editar equipos ni asignar.
+12. La sesión vencida devuelve 401/403 y el frontend redirige al login.
+
+---
+
+## 9. Riesgos y decisiones pendientes
+
+| Riesgo / decisión | Recomendación |
+|---|---|
+| Docker Desktop no arranca en el laboratorio | Tener PostgreSQL nativo o una base en la nube como respaldo; el código no cambia |
+| Render free tier se suspende o la base expira | Verificar el plan antes de la exposición; tener demo local con Docker |
+| ¿Asignar a empleado o a área? | MVP: empleado. Extra: `area` opcional en asignaciones para equipos compartidos |
+| ¿Se puede registrar mantenimiento de un equipo asignado? | Sí, pero el equipo no queda disponible hasta que esté operativo y se devuelva |
+| ¿Qué pasa si se da de baja un equipo asignado? | Exigir devolución primero; documentar la regla |
+| El escaneo con cámara consume tiempo | Priorizar lector USB + ingreso manual; cámara como extra |
+| Plazo corto | Priorizar Fases 0, 1 y 2; dejar cámara/etiquetas para el final |
+
+---
+
+## 10. Próximos pasos recomendados
+
+1. Crear el repositorio Git y commitear la maqueta actual.
+2. Implementar la Fase 0 (arreglos rápidos) para tener una demo estable.
+3. Crear el esqueleto Django + `compose.yaml` + PostgreSQL.
+4. Conectar primero Equipos y Login; luego Asignaciones, Mantenimiento y Escáner.
+5. Agregar tests y desplegar en Render.
+
+**Siguiente decisión:** empezar por la Fase 0 (frontend) o por la Fase 1 (Django + PostgreSQL + Docker). Si el equipo es de varias personas, se pueden hacer en paralelo.

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Sistema de Control TI - Asignación de equipos a responsables" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <title>TI Control | Asignaciones</title>
+
+  <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet" />
+  <link href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="assets/vendor/datatables/dataTables.bootstrap5.min.css" rel="stylesheet" />
+  <link href="assets/css/styles.css" rel="stylesheet" />
+  <!-- Guardia de sesión: redirige al login antes de pintar la pantalla -->
+  <script src="assets/js/core/guard.js"></script>
+</head>
+<body>
+
+  <div class="app-shell">
+    <!-- ===== Sidebar escritorio (en Django: bloque de base.html) ===== -->
+    <aside class="app-sidebar d-none d-lg-flex" aria-label="Navegación principal">
+      <div class="brand"><i class="bi bi-hdd-network me-2"></i>Control TI</div>
+      <nav class="nav flex-column mt-3">
+        <a class="nav-link" href="equipos.html"><i class="bi bi-hdd-stack me-2"></i>Equipos</a>
+        <a class="nav-link active" href="asignaciones.html"><i class="bi bi-arrow-left-right me-2"></i>Asignaciones</a>
+        <a class="nav-link" href="mantenimiento.html"><i class="bi bi-tools me-2"></i>Mantenimiento</a>
+        <a class="nav-link" href="escaner.html"><i class="bi bi-upc-scan me-2"></i>Escáner</a>
+      </nav>
+      <div class="mt-auto p-3 border-top border-secondary">
+        <a class="nav-link" href="index.html" data-logout><i class="bi bi-box-arrow-left me-2"></i>Cerrar sesión</a>
+      </div>
+    </aside>
+
+    <div class="app-main">
+      <nav class="app-topbar navbar navbar-light px-3 py-2" aria-label="Barra superior">
+        <button class="btn btn-outline-secondary d-lg-none" type="button"
+                data-bs-toggle="offcanvas" data-bs-target="#sidebarMobile" aria-label="Abrir menú">
+          <i class="bi bi-list"></i>
+        </button>
+        <span class="navbar-brand mb-0 h6 ms-2 ms-lg-0">Asignaciones</span>
+        <div class="ms-auto d-flex align-items-center gap-2">
+          <span class="badge text-bg-warning" title="Datos locales de demostración">Demo</span>
+          <span class="user-chip small">
+            <span class="avatar"><i class="bi bi-person"></i></span>
+            <span id="userName">usuario</span>
+            <span id="userRol" class="badge text-bg-primary">rol</span>
+          </span>
+        </div>
+      </nav>
+
+      <main class="container-fluid p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h1 class="h4 mb-0">Asignación de equipos</h1>
+            <p class="text-muted small mb-0">Vincular equipos disponibles con su responsable</p>
+          </div>
+          <button class="btn btn-primary d-none" id="btnNueva" data-admin-only
+                  data-bs-toggle="modal" data-bs-target="#modalAsignacion">
+            <i class="bi bi-plus-circle me-1"></i>Nueva asignación
+          </button>
+        </div>
+
+        <div id="pageAlert" class="alert d-none" role="alert"></div>
+
+        <!-- Tarjetas resumen -->
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-xl-3">
+            <div class="content-card shadow-sm p-3 d-flex align-items-center gap-3">
+              <span class="stat-icon bg-success-subtle text-success"><i class="bi bi-laptop"></i></span>
+              <div><div class="h5 mb-0" id="statDisponibles">0</div><small class="text-muted">Disponibles</small></div>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="content-card shadow-sm p-3 d-flex align-items-center gap-3">
+              <span class="stat-icon bg-primary-subtle text-primary"><i class="bi bi-person-check"></i></span>
+              <div><div class="h5 mb-0" id="statAsignados">0</div><small class="text-muted">Asignados</small></div>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="content-card shadow-sm p-3 d-flex align-items-center gap-3">
+              <span class="stat-icon bg-warning-subtle text-warning"><i class="bi bi-clock-history"></i></span>
+              <div><div class="h5 mb-0" id="statActivas">0</div><small class="text-muted">Asignaciones activas</small></div>
+            </div>
+          </div>
+          <div class="col-6 col-xl-3">
+            <div class="content-card shadow-sm p-3 d-flex align-items-center gap-3">
+              <span class="stat-icon bg-secondary-subtle text-secondary"><i class="bi bi-archive"></i></span>
+              <div><div class="h5 mb-0" id="statDevueltas">0</div><small class="text-muted">Devueltas (historial)</small></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabla -->
+        <section class="content-card shadow-sm p-3" aria-label="Historial de asignaciones">
+          <div class="row g-2 align-items-end mb-2">
+            <div class="col-12 col-md-4">
+              <label for="filtroAsignacion" class="form-label small mb-1">Filtrar por estado</label>
+              <select id="filtroAsignacion" class="form-select form-select-sm">
+                <option value="">Todas</option>
+                <option>Activa</option>
+                <option>Devuelta</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table id="tablaAsignaciones" class="table table-striped table-hover align-middle">
+              <thead class="table-dark">
+                <tr>
+                  <th>Equipo</th>
+                  <th>Responsable</th>
+                  <th>Entrega</th>
+                  <th>Devolución prevista</th>
+                  <th>Devolución</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ===== Sidebar móvil ===== -->
+  <div class="offcanvas offcanvas-start text-bg-dark" tabindex="-1" id="sidebarMobile" aria-label="Menú móvil">
+    <div class="offcanvas-header border-bottom border-secondary">
+      <h2 class="offcanvas-title h6 mb-0"><i class="bi bi-hdd-network me-2"></i>Control TI</h2>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+    <div class="offcanvas-body d-flex flex-column px-0">
+      <nav class="nav flex-column">
+        <a class="nav-link" href="equipos.html"><i class="bi bi-hdd-stack me-2"></i>Equipos</a>
+        <a class="nav-link active" href="asignaciones.html"><i class="bi bi-arrow-left-right me-2"></i>Asignaciones</a>
+        <a class="nav-link" href="mantenimiento.html"><i class="bi bi-tools me-2"></i>Mantenimiento</a>
+        <a class="nav-link" href="escaner.html"><i class="bi bi-upc-scan me-2"></i>Escáner</a>
+      </nav>
+      <div class="mt-auto px-3">
+        <a class="nav-link" href="index.html" data-logout><i class="bi bi-box-arrow-left me-2"></i>Cerrar sesión</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Modal nueva asignación ===== -->
+  <div class="modal fade" id="modalAsignacion" tabindex="-1" aria-labelledby="modalAsignacionTitulo" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form id="formAsignacion" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="modalAsignacionTitulo">Nueva asignación</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div id="modalAsignacionAlert" class="alert d-none" role="alert"></div>
+            <div class="mb-3">
+              <label for="equipo" class="form-label">Equipo disponible *</label>
+              <select class="form-select" id="equipo" required></select>
+              <div class="form-text">Solo aparecen equipos operativos sin asignación activa. Los equipos en reparación o dados de baja no se pueden asignar.</div>
+              <div class="invalid-feedback">Seleccione un equipo disponible.</div>
+            </div>
+            <div class="mb-3">
+              <label for="empleado" class="form-label">Responsable *</label>
+              <select class="form-select" id="empleado" required></select>
+              <div class="invalid-feedback">Seleccione el responsable del equipo.</div>
+            </div>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="fechaEntrega" class="form-label">Fecha de entrega *</label>
+                <input type="date" class="form-control" id="fechaEntrega" required />
+                <div class="invalid-feedback">Seleccione la fecha de entrega.</div>
+              </div>
+              <div class="col-md-6">
+                <label for="fechaPrevista" class="form-label">Devolución prevista</label>
+                <input type="date" class="form-control" id="fechaPrevista" />
+              </div>
+            </div>
+            <div class="mt-3">
+              <label for="obsEntrega" class="form-label">Observaciones</label>
+              <textarea class="form-control" id="obsEntrega" rows="2" placeholder="Estado del equipo al entregar, accesorios incluidos…"></textarea>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Guardar asignación</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Modal devolución ===== -->
+  <div class="modal fade" id="modalDevolucion" tabindex="-1" aria-labelledby="modalDevolucionTitulo" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form id="formDevolucion" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="modalDevolucionTitulo">Registrar devolución</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div id="modalDevolucionAlert" class="alert d-none" role="alert"></div>
+            <p class="mb-3" id="devolucionInfo"></p>
+            <div class="mb-3">
+              <label for="fechaDevolucion" class="form-label">Fecha de devolución *</label>
+              <input type="date" class="form-control" id="fechaDevolucion" required />
+              <div class="invalid-feedback">Debe ser igual o posterior a la fecha de entrega.</div>
+            </div>
+            <div>
+              <label for="obsDevolucion" class="form-label">Observaciones</label>
+              <textarea class="form-control" id="obsDevolucion" rows="2" placeholder="Condiciones del equipo al devolver…"></textarea>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-success"><i class="bi bi-check-circle me-1"></i>Confirmar devolución</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Modal detalle ===== -->
+  <div class="modal fade" id="modalDetalle" tabindex="-1" aria-labelledby="modalDetalleTitulo" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="modalDetalleTitulo">Detalle de asignación</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body" id="detalleBody"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendor/jquery/jquery.min.js"></script>
+  <script src="assets/vendor/datatables/dataTables.min.js"></script>
+  <script src="assets/vendor/datatables/dataTables.bootstrap5.min.js"></script>
+  <script src="assets/js/core/utils.js"></script>
+  <script src="assets/js/data/mock-data.js"></script>
+  <script src="assets/js/data/demo-store.js"></script>
+  <script src="assets/js/core/session.js"></script>
+  <script src="assets/js/asignaciones.js"></script>
+</body>
+</html>
