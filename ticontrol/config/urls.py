@@ -1,17 +1,46 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularRedocView,
+    SpectacularSwaggerView,
+)
 
-from .views import health, home
+from .views import (
+    asignaciones_page,
+    equipos_page,
+    escaner_page,
+    health,
+    login_page,
+    mantenimiento_page,
+)
 
 admin.site.site_header = "Control TI"
 admin.site.site_title = "Control TI"
 admin.site.index_title = "Administración del sistema"
 
 urlpatterns = [
-    path("", home, name="home"),
+    path("", login_page, name="home"),
+    path("index.html", login_page, name="login-page"),
+    path("equipos.html", equipos_page, name="equipos-page"),
+    path("asignaciones.html", asignaciones_page, name="asignaciones-page"),
+    path("mantenimiento.html", mantenimiento_page, name="mantenimiento-page"),
+    path("escaner.html", escaner_page, name="escaner-page"),
     path("health/", health, name="health"),
+    path("api/schema/", SpectacularAPIView.as_view(), name="api-schema"),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="api-schema"),
+        name="api-docs",
+    ),
+    path(
+        "api/redoc/",
+        SpectacularRedocView.as_view(url_name="api-schema"),
+        name="api-redoc",
+    ),
+    path("api/", include("apps.api.urls")),
     path("admin/", admin.site.urls),
 ]
 

@@ -1,7 +1,7 @@
 # Plan de mejora — Sistema de Control de Equipos Informáticos (TI)
 
 > **Fecha:** 26/10/2026<br>
-> **Estado actual:** Fases 0 y 1 completadas. El frontend demo tiene sesión por roles, datos persistentes en `localStorage`, reglas de negocio y dependencias locales. El backend Django 5.2 + PostgreSQL 16 ya tiene modelos, migraciones, admin, `seed_demo`, Docker Compose, SQL exportado y 20 pruebas. La Fase 2 (API DRF + conexión del frontend) es la siguiente.<br>
+> **Estado actual:** Fases 0, 1 y 2 completadas. El frontend y el backend están unificados en `ticontrol/`: Django sirve las cinco pantallas, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 2 incluye 39 pruebas, documentación OpenAPI en `/api/docs/` y un flujo E2E con dos navegadores. Las fases 3 y 4 quedan enfocadas en etiquetas, endurecimiento de producción y despliegue.<br>
 > **Objetivo:** convertir la maqueta en un sistema completo Django + PostgreSQL, defendible en la universidad y desplegable.
 
 ---
@@ -67,10 +67,24 @@ La maqueta es una buena base visual, pero **el sistema como tal todavía no exis
 | Datos de demostración | **Completado**: `seed_demo` idempotente y `seed_demo --reset`; 4 usuarios, 5 áreas, 5 empleados, 8 equipos, 5 asignaciones y 6 mantenimientos. |
 | Restricciones SQL | **Completado**: código único y en mayúsculas, serie única no vacía, una asignación activa por equipo y fechas coherentes. |
 | Artefactos SQL | **Completado**: `database/schema.sql`, `database/seed.sql` y `database/queries.sql`; script reproducible `scripts/export_sql.py` y restauración verificada en una base temporal. |
-| Pruebas y persistencia | **Completado**: 20 pruebas Django en verde y datos conservados al reiniciar el contenedor de PostgreSQL. |
-| API JSON y conexión del frontend | **Pendiente**: Fase 2. |
+| Pruebas y persistencia | **Completado**: 20 pruebas Django en Fase 1; la suite acumulada de la Fase 2 tiene 39. Datos conservados al reiniciar el contenedor de PostgreSQL. |
+| API JSON y conexión del frontend | **Completado en la Fase 2**: DRF, sesión, CSRF, permisos, serializers, endpoints, OpenAPI y frontend servido por Django. |
 
-**Conclusión:** el sistema ya tiene una base de datos real, protegida por restricciones y administrable, sobre la cual se puede construir la API sin rehacer el modelo.
+**Conclusión:** el sistema ya tiene una base de datos real, protegida por restricciones y administrable, sobre la cual se construyó la API y se conectó el frontend sin rehacer el modelo.
+
+### 1.6 Estado tras la Fase 2 (26/10/2026)
+
+| Elemento | Estado |
+|---|---|
+| Frontend unificado | **Completado**: las cinco pantallas viven en `ticontrol/templates/` y los assets en `ticontrol/static/`; ya no existe `Interfax/`. |
+| Autenticación real | **Completado**: login/logout por sesión de Django con cookie `HttpOnly`; el navegador no guarda usuarios ni datos en `localStorage`. |
+| CSRF y permisos | **Completado**: escrituras protegidas por CSRF; `401` sin sesión y `403` para operaciones de administrador ejecutadas por un técnico. |
+| API y reglas de negocio | **Completado**: DRF, serializers, validación de códigos duplicados, asignación activa única, devolución transaccional y mantenimiento que actualiza el estado del equipo. |
+| Escáner y dashboard | **Completado**: `GET /api/escaner/<codigo>/` devuelve la ficha o `404`; `GET /api/estadisticas/` alimenta las métricas. |
+| Documentación | **Completado**: OpenAPI 3.0.3 en `/api/schema/`, Swagger UI offline en `/api/docs/` y Redoc en `/api/redoc/`. |
+| Pruebas | **Completado**: 39 pruebas en verde; E2E con dos contextos de navegador validado en Edge headless. |
+
+**Conclusión:** la demo ya es un sistema integrado: dos navegadores ven los mismos datos de PostgreSQL, la autorización se aplica en Django y las reglas críticas están cubiertas por pruebas.
 
 ---
 
@@ -164,7 +178,7 @@ PostgreSQL 16
 - **Servir el frontend desde Django** para que sea el mismo origen. Así funcionan las cookies de sesión y el CSRF sin CORS.
 - **Autenticación por sesión**, no JWT en `localStorage`. Es más segura para este caso y coincide con el documento de comunicaciones.
 - **Django REST Framework** para la API JSON que ya espera el frontend.
-- **Plantillas Django** para el layout compartido (`base.html`, sidebar, topbar). Elimina el HTML repetido en las 5 pantallas.
+- **Plantillas Django** servidas por vistas protegidas; las cinco pantallas mantienen el mismo layout visual y comparten los assets estáticos.
 - **WhiteNoise** para estáticos en producción y **Gunicorn** como servidor WSGI.
 - **PostgreSQL administrado** en Render; el contenedor local es solo para desarrollo/demo.
 
@@ -211,10 +225,10 @@ ticontrol/
 └── README.md
 ```
 
-> La Fase 1 implementa `manage.py`, `config/`, `apps/`, `database/`,
-> `scripts/`, `compose.yaml`, `Dockerfile` y `requirements.txt`. Las carpetas
-> `templates/` y `static/` se incorporan en la Fase 2, al conectar el frontend
-> con la API.
+> La implementación final conserva los nombres de pantalla de la Fase 0
+> (`index.html`, `equipos.html`, etc.) en `ticontrol/templates/`; no se creó un
+> `base.html`. Las carpetas `templates/` y `static/` ya están integradas en la
+> Fase 2.
 
 ---
 
@@ -371,7 +385,7 @@ El índice único parcial es la última barrera: si dos peticiones compiten, una
 - [x] Lectura real con `BarcodeDetector` cuando está disponible, con alternativas USB/manual explícitas.
 - [x] Prueba Node del repositorio demo y smoke test E2E con Edge headless.
 
-**Criterio de aceptación:** la demo se completa sin errores de consola: login → equipos → asignar → devolver → mantenimiento → escáner → cerrar sesión. **Validado el 26/10/2026** con `node Interfax/tests/demo-store.test.cjs` y el smoke test E2E (escritorio, roles, persistencia, enlaces profundos y modo offline de dependencias).
+**Criterio de aceptación:** la demo se completa sin errores de consola: login → equipos → asignar → devolver → mantenimiento → escáner → cerrar sesión. **Validado el 26/10/2026** con la prueba Node del repositorio demo de la Fase 0 (retirado al integrar la API) y el smoke test E2E (escritorio, roles, persistencia, enlaces profundos y modo offline de dependencias).
 
 ### Fase 1 — PostgreSQL + Django base (3–5 días) — COMPLETADA
 
@@ -392,27 +406,39 @@ mantenimientos). Las 20 pruebas de Django finalizaron en verde con
 `runserver`; el admin de Django muestra los datos y sobreviven a un reinicio.
 **Validado el 26/10/2026.**
 
-### Fase 2 — API + conexión del frontend (4–6 días)
+### Fase 2 — API + conexión del frontend (4–6 días) — COMPLETADA
 
-- [ ] DRF, autenticación por sesión, CSRF, permisos y serializers.
-- [ ] Endpoints de equipos, empleados, asignaciones, mantenimientos y escáner.
-- [ ] Reemplazar los mocks por `fetch` empezando por Login y Equipos.
-- [ ] Estados de carga, errores de servidor y mensajes de validación.
-- [ ] OpenAPI en `/api/docs/`.
+- [x] DRF, autenticación por sesión, CSRF, permisos y serializers.
+- [x] Endpoints de equipos, empleados, asignaciones, mantenimientos, escáner y estadísticas.
+- [x] Reemplazar los mocks y `localStorage` por `fetch()` y sesión de Django en las cinco pantallas.
+- [x] Estados de carga, errores de servidor y mensajes de validación en los modales y alertas.
+- [x] OpenAPI en `/api/schema/` y Swagger UI offline en `/api/docs/`.
+- [x] Mover las plantillas y los assets al proyecto Django; eliminar la aplicación `Interfax/`.
 
-**Criterio de aceptación:** dos navegadores ven los mismos datos; el técnico recibe 403 al intentar crear un equipo; un código duplicado devuelve 400; el escáner devuelve 404 para un código inexistente.
+**Resultado (26/10/2026):** frontend servido por Django en las mismas URLs, API con
+sesión y CSRF, permisos reales por rol, serializers con mensajes en español,
+escáner con ficha completa, dashboard y documentación OpenAPI. La suite de
+**39 pruebas** está en verde y el E2E con dos contextos de Edge headless
+(administrador y técnico) validó alta de equipo, duplicado `400`, consistencia
+entre navegadores, asignación, devolución, mantenimiento, escáner `404` y
+logout.
 
-### Fase 3 — Reglas de negocio, escáner y etiquetas (3–4 días)
+**Criterio de aceptación:** dos navegadores ven los mismos datos; el técnico recibe 403 al intentar crear un equipo; un código duplicado devuelve 400; el escáner devuelve 404 para un código inexistente. **Validado el 26/10/2026.**
 
-- [ ] Asignación/devolución con transacción y bloqueo.
-- [ ] Índice único parcial y pruebas de doble asignación.
-- [ ] Mantenimiento + cambio de estado atómico.
-- [ ] Reglas de baja con asignación activa.
-- [ ] Escaneo real con ZXing/Quagga y lectura USB.
+### Fase 3 — Etiquetas, escaneo extendido y calidad (3–4 días)
+
+- [x] Asignación/devolución con transacción y bloqueo. *(Adelantado en Fase 2.)*
+- [x] Índice único parcial y pruebas de doble asignación. *(Fases 1 y 2.)*
+- [x] Mantenimiento + cambio de estado atómico. *(Adelantado en Fase 2.)*
+- [x] Reglas de baja con asignación activa. *(Adelantado en Fase 2.)*
+- [x] Endpoint de métricas para el dashboard. *(Adelantado en Fase 2.)*
+- [ ] Escaneo real con ZXing/Quagga si se requiere además de `BarcodeDetector`.
 - [ ] Generación e impresión de etiquetas Code128 con JsBarcode.
-- [ ] Endpoint de métricas para el dashboard.
+- [ ] Pruebas E2E automatizadas dentro del repositorio y CI.
 
-**Criterio de aceptación:** no se puede asignar dos veces el mismo equipo; el mantenimiento cambia el estado; el escáner encuentra el equipo; la etiqueta impresa se puede leer.
+**Criterio de aceptación:** la etiqueta impresa se puede leer; el escáner amplía
+la compatibilidad de navegadores sin romper el ingreso manual; el flujo crítico
+se ejecuta también en integración continua.
 
 ### Fase 4 — Calidad, despliegue y documentación (2–3 días)
 
@@ -452,11 +478,11 @@ mantenimientos). Las 20 pruebas de Django finalizaron en verde con
 ## 7. Seguridad y calidad
 
 - [x] Contraseñas con el hasher de Django y validadores de contraseña.
-- [x] CSRF en los formularios del admin; la API queda para la Fase 2.
+- [x] CSRF en el admin y en la API; el login también exige token.
 - [x] Cookie de sesión `HttpOnly` y `SameSite=Lax`; `Secure`/HSTS se activan en producción (Fase 4).
 - [ ] HTTPS y `SECURE_PROXY_SSL_HEADER` en Render.
-- [ ] Permisos de la aplicación verificados en la API (Fase 2); el admin ya aplica permisos de Django.
-- [x] Validación de datos en modelos y restricciones SQL; serializers en Fase 2.
+- [x] Permisos de la aplicación verificados en la API (Fase 2); el admin ya aplica permisos de Django.
+- [x] Validación de datos en modelos, restricciones SQL y serializers.
 - [x] ORM de Django; evitar SQL crudo.
 - [x] Escapar HTML en el frontend.
 - [x] Secretos en `.env`, nunca en Git.
@@ -503,8 +529,11 @@ mantenimientos). Las 20 pruebas de Django finalizaron en verde con
 1. [x] Crear el repositorio Git y commitear la maqueta actual.
 2. [x] Implementar la Fase 0 (frontend estable con datos compartidos).
 3. [x] Crear el esqueleto Django + `compose.yaml` + PostgreSQL.
-4. Implementar la Fase 2: DRF, autenticación por sesión, serializers, permisos y endpoints.
-5. Conectar primero Equipos y Login; luego Asignaciones, Mantenimiento y Escáner.
-6. Agregar tests de API/E2E y desplegar en Render (Fases 3 y 4).
+4. [x] Implementar la Fase 2: DRF, autenticación por sesión, serializers, permisos y endpoints.
+5. [x] Conectar Equipos, Login, Asignaciones, Mantenimiento y Escáner a la API real.
+6. [x] Agregar pruebas de API y E2E; validar OpenAPI y los criterios de aceptación.
+7. [ ] Fase 3: etiquetas Code128, escaneo extendido y CI.
+8. [ ] Fase 4: despliegue HTTPS, respaldos y manual final con capturas.
 
-**Siguiente decisión:** continuar con la Fase 2 (API DRF + conexión del frontend) sobre el modelo y las restricciones ya validados en PostgreSQL.
+**Siguiente decisión:** avanzar con la Fase 3 (etiquetas y pruebas automatizadas en
+CI) o preparar directamente el despliegue de la Fase 4 sobre la base ya integrada.

@@ -1,4 +1,4 @@
-# Artefactos SQL — Fase 1
+# Artefactos SQL — Base de datos
 
 Estos archivos son una **fotografía** de la base PostgreSQL 16 para revisión,
 entrega académica y respaldo. La fuente de verdad del esquema son las

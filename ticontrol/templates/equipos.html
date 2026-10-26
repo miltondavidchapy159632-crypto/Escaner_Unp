@@ -1,19 +1,18 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Sistema de Control TI - Gestión de equipos (inventario)" />
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml" />
   <title>TI Control | Equipos</title>
 
   <!-- Librerías locales: la demo funciona sin internet -->
-  <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet" />
-  <link href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet" />
-  <link href="assets/vendor/datatables/dataTables.bootstrap5.min.css" rel="stylesheet" />
-  <link href="assets/css/styles.css" rel="stylesheet" />
-  <!-- Guardia de sesión: redirige al login antes de pintar la pantalla -->
-  <script src="assets/js/core/guard.js"></script>
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet" />
+  <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet" />
+  <link href="{% static 'vendor/datatables/dataTables.bootstrap5.min.css' %}" rel="stylesheet" />
+  <link href="{% static 'css/styles.css' %}" rel="stylesheet" />
 </head>
 <body>
 
@@ -41,7 +40,7 @@
         </button>
         <span class="navbar-brand mb-0 h6 ms-2 ms-lg-0">Gestión de equipos</span>
         <div class="ms-auto d-flex align-items-center gap-2">
-          <span class="badge text-bg-warning" title="Datos locales de demostración">Demo</span>
+          <span class="badge text-bg-success" title="Datos compartidos desde PostgreSQL">PostgreSQL</span>
           <span class="user-chip small">
             <span class="avatar"><i class="bi bi-person"></i></span>
             <span id="userName">usuario</span>
@@ -56,7 +55,7 @@
             <h1 class="h4 mb-0">Inventario de equipos</h1>
             <p class="text-muted small mb-0">Registro, consulta y estado del parque informático</p>
           </div>
-          <button class="btn btn-primary d-none" id="btnNuevo" data-admin-only
+          <button class="btn btn-primary d-none" id="btnNuevo" data-admin-only disabled
                   data-bs-toggle="modal" data-bs-target="#modalEquipo">
             <i class="bi bi-plus-circle me-1"></i>Nuevo equipo
           </button>
@@ -241,14 +240,15 @@
     </div>
   </div>
 
-  <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-  <script src="assets/vendor/jquery/jquery.min.js"></script>
-  <script src="assets/vendor/datatables/dataTables.min.js"></script>
-  <script src="assets/vendor/datatables/dataTables.bootstrap5.min.js"></script>
-  <script src="assets/js/core/utils.js"></script>
-  <script src="assets/js/data/mock-data.js"></script>
-  <script src="assets/js/data/demo-store.js"></script>
-  <script src="assets/js/core/session.js"></script>
-  <script src="assets/js/equipos.js"></script>
+  <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+  <script src="{% static 'vendor/jquery/jquery.min.js' %}"></script>
+  <script src="{% static 'vendor/datatables/dataTables.min.js' %}"></script>
+  <script src="{% static 'vendor/datatables/dataTables.bootstrap5.min.js' %}"></script>
+  {{ ti_user|json_script:"ti-user-data" }}
+  <script src="{% static 'js/core/utils.js' %}"></script>
+  <script src="{% static 'js/core/api.js' %}"></script>
+  <script src="{% static 'js/data/api-store.js' %}"></script>
+  <script src="{% static 'js/core/session.js' %}"></script>
+  <script src="{% static 'js/equipos.js' %}"></script>
 </body>
 </html>

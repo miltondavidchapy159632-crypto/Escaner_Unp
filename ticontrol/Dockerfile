@@ -1,4 +1,4 @@
-# Imagen de desarrollo para la Fase 1. En producción se usará Gunicorn,
+# Imagen de desarrollo para la Fase 2. En producción se usará Gunicorn,
 # WhiteNoise y un usuario sin privilegios (Fase 4).
 FROM python:3.13-slim
 

@@ -74,13 +74,11 @@ class AdminSmokeTests(TestCase):
             rol=Usuario.Rol.ADMIN,
         )
 
-    def test_home_redirige_al_admin(self):
+    def test_home_muestra_el_login_del_sistema(self):
         response = self.client.get(reverse("home"))
-        self.assertRedirects(
-            response,
-            reverse("admin:index"),
-            fetch_redirect_response=False,
-        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sistema de Control TI")
+        self.assertContains(response, "Iniciar sesión")
 
     def test_health_responde_ok(self):
         response = self.client.get(reverse("health"))

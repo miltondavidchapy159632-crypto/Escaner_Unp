@@ -1,5 +1,5 @@
 /**
- * Sistema de Control TI — utilidades compartidas (Fase 0)
+ * Sistema de Control TI — utilidades compartidas (Fase 2)
  * ----------------------------------------------------------------------------
  * Centraliza helpers usados por todas las pantallas:
  *  - Fechas en horario local (evita el desfase de toISOString en UTC-5).

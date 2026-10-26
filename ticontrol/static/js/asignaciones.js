@@ -1,9 +1,8 @@
 /**
- * Sistema de Control TI — asignaciones.js (Fase 0)
+ * Sistema de Control TI — asignaciones.js (Fase 2)
  * ----------------------------------------------------------------------------
- * Conectado a TI.data (repositorio demo persistente). Incluye la fecha de
- * devolución prevista, evita dobles asignaciones y separa las observaciones de
- * entrega y devolución.
+ * Conectado a la API mediante TI.data. Incluye la fecha de devolución prevista,
+ * evita dobles asignaciones y separa las observaciones de entrega y devolución.
  * ----------------------------------------------------------------------------
  */
 
@@ -27,6 +26,7 @@
   const inputEntrega = document.getElementById('fechaEntrega');
   const inputPrevista = document.getElementById('fechaPrevista');
   const inputDevolucion = document.getElementById('fechaDevolucion');
+  const btnNueva = document.getElementById('btnNueva');
 
   let asignaciones = [];
   let tabla = null;
@@ -40,9 +40,10 @@
   });
 
   async function init() {
+    conectarEventos();
     await cargarCatalogos();
     await cargarTabla();
-    conectarEventos();
+    btnNueva.disabled = false;
   }
 
   async function cargarCatalogos() {
@@ -140,10 +141,11 @@
 
   function conectarEventos() {
     document.getElementById('filtroAsignacion').addEventListener('change', (event) => {
+      if (!tabla) return;
       tabla.column(5).search(event.target.value).draw();
     });
 
-    document.getElementById('btnNueva').addEventListener('click', prepararNueva);
+    btnNueva.addEventListener('click', prepararNueva);
     formAsignacion.addEventListener('submit', crearAsignacion);
     formDevolucion.addEventListener('submit', registrarDevolucion);
 
@@ -299,12 +301,12 @@
             a.obsDevolucion || '—'
           )}</dd>
           <dt class="col-5">Registrado por</dt><dd class="col-7">${esc(
-            TI.data.nombreUsuario(a.registradoPor)
+            a.registradoPorNombre || TI.data.nombreUsuario(a.registradoPor)
           )}</dd>
           ${
             a.devueltoPor
               ? `<dt class="col-5">Devuelto por</dt><dd class="col-7">${esc(
-                  TI.data.nombreUsuario(a.devueltoPor)
+                  a.devueltoPorNombre || TI.data.nombreUsuario(a.devueltoPor)
                 )}</dd>`
               : ''
           }

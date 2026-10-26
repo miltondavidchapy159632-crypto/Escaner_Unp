@@ -1,7 +1,7 @@
 /**
- * Sistema de Control TI — escaner.js (Fase 0)
+ * Sistema de Control TI — escaner.js (Fase 2)
  * ----------------------------------------------------------------------------
- * - Consulta la ficha real del repositorio demo (equipo + responsable + historial).
+ * - Consulta la ficha real en la API de Django (equipo + responsable + historial).
  * - Usa BarcodeDetector cuando el navegador lo soporta; si no, mantiene cámara
  *   como vista previa y deja lector USB / ingreso manual.
  * - Los enlaces "Ver en inventario" y "Registrar mantenimiento" llevan el código

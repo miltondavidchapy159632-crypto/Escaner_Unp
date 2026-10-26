@@ -1,8 +1,8 @@
 /**
- * Sistema de Control TI — mantenimiento.js (Fase 0)
+ * Sistema de Control TI — mantenimiento.js (Fase 2)
  * ----------------------------------------------------------------------------
- * Conectado a TI.data. Registrar una intervención actualiza también el estado
- * del equipo en el inventario (comportamiento que antes solo se simulaba).
+ * Conectado a la API mediante TI.data. Registrar una intervención actualiza
+ * también el estado del equipo en el inventario.
  * ----------------------------------------------------------------------------
  */
 
@@ -20,6 +20,7 @@
   const selectEquipo = document.getElementById('equipo');
   const selectTecnico = document.getElementById('tecnico');
   const inputFecha = document.getElementById('fecha');
+  const btnNuevo = document.getElementById('btnNuevo');
 
   let tabla = null;
   let mantenimientos = [];
@@ -32,9 +33,10 @@
   });
 
   async function init() {
+    conectarEventos();
     await cargarCatalogos();
     await cargarTabla();
-    conectarEventos();
+    btnNuevo.disabled = false;
 
     const params = new URLSearchParams(window.location.search);
     const equipo = TI.utils.normalizeCode(params.get('equipo'));
@@ -76,6 +78,13 @@
       tecnicos
         .map((t) => `<option value="${esc(t.username)}">${esc(t.nombre)}</option>`)
         .join('');
+
+    if (sesion.rol === 'tecnico') {
+      // El backend también fuerza este valor; el bloqueo evita una selección
+      // que sería sobrescrita silenciosamente al guardar.
+      selectTecnico.disabled = true;
+      selectTecnico.title = 'El técnico se asigna automáticamente según la sesión.';
+    }
   }
 
   async function cargarTabla() {
@@ -126,13 +135,15 @@
 
   function conectarEventos() {
     document.getElementById('filtroTipo').addEventListener('change', (event) => {
+      if (!tabla) return;
       tabla.column(3).search(event.target.value).draw();
     });
     document.getElementById('filtroResultado').addEventListener('change', (event) => {
+      if (!tabla) return;
       tabla.column(5).search(event.target.value).draw();
     });
 
-    document.getElementById('btnNuevo').addEventListener('click', prepararNuevo);
+    btnNuevo.addEventListener('click', prepararNuevo);
     form.addEventListener('submit', registrar);
 
     document.querySelector('#tablaMantenimientos tbody').addEventListener('click', (event) => {
@@ -209,7 +220,7 @@
           )}</dd>
           <dt class="col-5">Estado final</dt><dd class="col-7">${TI.ui.estadoBadge(m.estadoNuevo)}</dd>
           <dt class="col-5">Registrado por</dt><dd class="col-7">${esc(
-            TI.data.nombreUsuario(m.registradoPor)
+            m.registradoPorNombre || TI.data.nombreUsuario(m.registradoPor)
           )}</dd>
         </dl>`;
       modalDetalle.show();

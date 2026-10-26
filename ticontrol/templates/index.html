@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -5,14 +6,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Sistema de Control de Equipos Informáticos (TI) - Inicio de sesión" />
   <meta name="theme-color" content="#0d6efd" />
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml" />
   <title>TI Control | Iniciar sesión</title>
 
   <!-- Librerías locales: la demo funciona sin internet -->
-  <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet" />
-  <link href="assets/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet" />
+  <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet" />
   <!-- Estilos propios compartidos por las 5 pantallas -->
-  <link href="assets/css/styles.css" rel="stylesheet" />
+  <link href="{% static 'css/styles.css' %}" rel="stylesheet" />
 </head>
 <body class="login-body">
 
@@ -72,11 +73,11 @@
           </button>
         </form>
 
-        <!-- Usuarios de demostración (solo maqueta; se elimina al conectar Django) -->
+        <!-- Credenciales de demostración del seed_demo -->
         <div class="demo-hint mt-4">
-          <p class="small text-muted mb-1"><i class="bi bi-info-circle me-1"></i>Modo demostración:</p>
+          <p class="small text-muted mb-1"><i class="bi bi-database-check me-1"></i>Sistema conectado a Django + PostgreSQL:</p>
           <p class="small text-muted mb-0"><code>admin / admin123</code> · <code>tecnico / tec123</code></p>
-          <p class="small text-muted mb-0 mt-1">Los cambios se guardan en este navegador.</p>
+          <p class="small text-muted mb-0 mt-1">Los cambios son compartidos entre navegadores y quedan en la base de datos.</p>
         </div>
 
       </div>
@@ -85,10 +86,12 @@
   </main>
 
   <!-- Librerías y lógica local -->
-  <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-  <script src="assets/js/core/utils.js"></script>
-  <script src="assets/js/data/mock-data.js"></script>
-  <script src="assets/js/core/session.js"></script>
-  <script src="assets/js/login.js"></script>
+  <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+  {{ ti_user|json_script:"ti-user-data" }}
+  <script src="{% static 'js/core/utils.js' %}"></script>
+  <script src="{% static 'js/core/api.js' %}"></script>
+  <script src="{% static 'js/data/api-store.js' %}"></script>
+  <script src="{% static 'js/core/session.js' %}"></script>
+  <script src="{% static 'js/login.js' %}"></script>
 </body>
 </html>

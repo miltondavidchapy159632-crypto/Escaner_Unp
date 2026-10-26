@@ -1,0 +1,131 @@
+/**
+ * Sistema de Control TI — repositorio de datos conectado a Django (Fase 2)
+ * ----------------------------------------------------------------------------
+ * Mantiene exactamente la interfaz asíncrona que usaban las pantallas de la
+ * Fase 0 (TI.data), pero ahora cada operación se ejecuta contra la API real.
+ * La fuente de verdad es PostgreSQL; el navegador no persiste datos.
+ * ----------------------------------------------------------------------------
+ */
+
+(function (window) {
+  'use strict';
+
+  const TI = window.TI;
+  const api = TI.api;
+
+  function codigoUrl(codigo) {
+    return encodeURIComponent(TI.utils.normalizeCode(codigo));
+  }
+
+  function idUrl(id) {
+    return encodeURIComponent(Number(id));
+  }
+
+  const data = {
+    mode: 'api',
+
+    // ---------- Catálogos ----------
+    listEquipos() {
+      return api.get('/equipos/');
+    },
+
+    getEquipo(codigo) {
+      return api.get(`/equipos/${codigoUrl(codigo)}/`);
+    },
+
+    listEmpleados() {
+      return api.get('/empleados/');
+    },
+
+    listAreas() {
+      return api.get('/areas/');
+    },
+
+    listTecnicos() {
+      return api.get('/tecnicos/');
+    },
+
+    // ---------- Equipos ----------
+    createEquipo(payload) {
+      return api.post('/equipos/', payload);
+    },
+
+    updateEquipo(codigo, payload) {
+      return api.patch(`/equipos/${codigoUrl(codigo)}/`, payload);
+    },
+
+    // ---------- Asignaciones ----------
+    listAsignaciones() {
+      return api.get('/asignaciones/');
+    },
+
+    getAsignacion(id) {
+      return api.get(`/asignaciones/${idUrl(id)}/`);
+    },
+
+    equiposDisponibles() {
+      return api.get('/equipos/disponibles/');
+    },
+
+    createAsignacion(payload) {
+      const body = Object.assign({}, payload, {
+        fechaPrevista: payload.fechaPrevista || null,
+      });
+      return api.post('/asignaciones/', body);
+    },
+
+    devolverAsignacion(id, payload) {
+      return api.post(`/asignaciones/${idUrl(id)}/devolver/`, payload);
+    },
+
+    // ---------- Mantenimientos ----------
+    listMantenimientos() {
+      return api.get('/mantenimientos/');
+    },
+
+    getMantenimiento(id) {
+      return api.get(`/mantenimientos/${idUrl(id)}/`);
+    },
+
+    createMantenimiento(payload) {
+      return api.post('/mantenimientos/', payload);
+    },
+
+    // ---------- Ficha completa / escáner ----------
+    getFichaEquipo(codigo) {
+      return api.get(`/escaner/${codigoUrl(codigo)}/`);
+    },
+
+    // ---------- Estadísticas ----------
+    stats() {
+      return api.get('/estadisticas/');
+    },
+
+    // ---------- Utilidades de presentación ----------
+    nombreEmpleado() {
+      return '—';
+    },
+
+    detalleEmpleado() {
+      return '—';
+    },
+
+    nombreUsuario(username) {
+      return username || '—';
+    },
+
+    descripcionEquipo() {
+      return '—';
+    },
+
+    reset() {
+      return Promise.reject(
+        new Error(
+          'Los datos ahora están en PostgreSQL. Use "python manage.py seed_demo --reset" para reiniciar la demo.'
+        )
+      );
+    },
+  };
+
+  TI.data = data;
+})(window);

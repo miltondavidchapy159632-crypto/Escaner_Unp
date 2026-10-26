@@ -1,9 +1,8 @@
 /**
- * Sistema de Control TI — login.js (Fase 0)
+ * Sistema de Control TI — inicio de sesión con Django (Fase 2)
  * ----------------------------------------------------------------------------
- * Usa la sesión de demostración compartida (TI.auth). Al conectar Django, solo
- * hay que reemplazar TI.auth.login() por POST /api/auth/login/ y TI.auth.save()
- * por la sesión real del servidor.
+ * Envía las credenciales a POST /api/auth/login/. Django crea la sesión y
+ * devuelve el usuario; el navegador no almacena la contraseña ni el usuario.
  * ----------------------------------------------------------------------------
  */
 
@@ -48,8 +47,7 @@
     setLoading(true);
 
     try {
-      const user = await TI.auth.login(username, password);
-      TI.auth.save(user, rememberInput.checked);
+      const user = await TI.auth.login(username, password, rememberInput.checked);
       redirigiendo = true;
       TI.ui.showAlert(
         'loginAlert',
@@ -57,9 +55,15 @@
         'success',
         { timeout: 0, scroll: false }
       );
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get('next');
+      const destino =
+        next && next.startsWith('/') && !next.startsWith('//')
+          ? next
+          : 'equipos.html';
       window.setTimeout(() => {
-        window.location.href = 'equipos.html';
-      }, 650);
+        window.location.assign(destino);
+      }, 400);
     } catch (err) {
       TI.ui.showAlert('loginAlert', err.message || 'No se pudo iniciar sesión.', 'danger', {
         timeout: 0,

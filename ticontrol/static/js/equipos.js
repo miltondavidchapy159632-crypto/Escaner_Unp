@@ -1,9 +1,8 @@
 /**
- * Sistema de Control TI — equipos.js (Fase 0)
+ * Sistema de Control TI — equipos.js (Fase 2)
  * ----------------------------------------------------------------------------
- * Inventario conectado al repositorio demo persistente (TI.data). La interfaz
- * es async para que en la Fase 2 solo cambie la implementación de TI.data por
- * llamadas fetch() a Django.
+ * Inventario conectado a la API de Django a través de TI.data. La interfaz
+ * conserva su contrato asíncrono y delega la persistencia en PostgreSQL.
  * ----------------------------------------------------------------------------
  */
 
@@ -35,8 +34,9 @@
   });
 
   async function init() {
-    await cargarTabla();
     conectarEventos();
+    await cargarTabla();
+    btnNuevo.disabled = false;
 
     const params = new URLSearchParams(window.location.search);
     const codigo = params.get('codigo');
@@ -97,6 +97,7 @@
 
   function conectarEventos() {
     document.getElementById('filtroEstado').addEventListener('change', (event) => {
+      if (!tabla) return;
       tabla.column(6).search(event.target.value).draw();
     });
 

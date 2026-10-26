@@ -1,108 +1,97 @@
 # Sistema de Control de Equipos Informáticos (TI)
 
-Proyecto de la asignatura **Ingeniería de Software**. Las fases 0 y 1 están
-completadas: el frontend funcional con datos de demostración y el backend
-Django + PostgreSQL con modelos, migraciones, admin y datos semilla.
+Sistema web para la gestión del parque informático de una universidad. Las
+cinco pantallas de la interfaz están integradas con una API Django REST
+Framework y una base de datos PostgreSQL; ya no existe un frontend separado ni
+persistencia de datos en el navegador.
 
-> **Estado:** Fase 0 y Fase 1 completadas. La Fase 2 conecta el frontend con
-> la API real. Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md).
->
-> El frontend de `Interfax/` y el backend de `ticontrol/` todavía usan
-> almacenes distintos: `localStorage` y PostgreSQL. La integración se hará en
-> la Fase 2; mientras tanto, ambos se pueden demostrar por separado.
+> **Estado:** Fases 0, 1 y 2 completadas (26/10/2026). La demo funciona de
+> forma local con Docker y los datos son compartidos entre navegadores.
+> Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) para la hoja de ruta completa.
 
 ---
 
-## 1. Qué incluye el proyecto
+## 1. Arquitectura
 
-### Fase 0 — frontend funcional
-
-- Login con redirección real a `equipos.html`, opción **Recordarme**, cierre
-  de sesión y guardia de sesión en las pantallas protegidas.
-- Inventario con alta, edición, ficha técnica, búsqueda, filtro por estado y
-  persistencia local.
-- Asignaciones con **fecha de devolución prevista**, validación de
-  disponibilidad, devolución e historial.
-- Mantenimiento que **actualiza el estado del equipo** al registrar la
-  intervención.
-- Escáner que consulta la ficha real del equipo, usa `BarcodeDetector` cuando
-  el navegador lo permite y deja como alternativas el lector USB y el ingreso
-  manual.
-- Datos compartidos entre pantallas mediante `TI.data` (repositorio demo sobre
-  `localStorage`).
-- Fechas calculadas en horario local y escape de HTML para evitar XSS.
-- Bootstrap 5, Bootstrap Icons, jQuery y DataTables servidos localmente desde
-  `Interfax/assets/vendor/` (funciona sin internet).
-
-### Fase 1 — backend Django + PostgreSQL
-
-- PostgreSQL 16 en Docker Compose con volumen persistente y healthcheck.
-- Usuario personalizado `Usuario` con roles `ADMIN` y `TECNICO`.
-- Modelos `Area`, `Empleado`, `Equipo`, `Asignacion` y `Mantenimiento`.
-- Migraciones de Django como fuente de verdad del esquema.
-- Admin de Django con búsqueda, filtros y autocompletado.
-- Comando `seed_demo` idempotente y opción `--reset`.
-- Restricciones SQL: código de equipo único y en mayúsculas, serie única
-  cuando no está vacía y **una sola asignación activa por equipo** mediante
-  índice único parcial.
-- Exportación reproducible de `database/schema.sql`, `database/seed.sql` y
-  consultas de ejemplo en `database/queries.sql`.
-- 20 pruebas de backend y verificación de persistencia tras reiniciar el
-  contenedor de PostgreSQL.
-
----
-
-## 2. Ejecutar el frontend demo
-
-No abrir los HTML con doble clic (`file://`): el almacenamiento y la cámara se
-comportan de forma inconsistente. Usar un servidor local.
-
-```powershell
-cd Interfax
-python -m http.server 8000
+```text
+Navegador
+  HTML + Bootstrap 5 + JavaScript
+  fetch() JSON + cookie de sesión + token CSRF
+        |
+        v
+Django 5.2 + Django REST Framework
+  Autenticación, permisos, serializers y reglas de negocio
+        |
+        v
+PostgreSQL 16
+  Fuente de verdad de usuarios, equipos, asignaciones y mantenimiento
 ```
 
-Abrir: **http://localhost:8000**
+- Las páginas HTML son plantillas servidas por Django y protegidas con
+  `login_required`.
+- La sesión real vive en una cookie `HttpOnly` de Django. El frontend no
+  guarda usuarios, contraseñas ni registros en `localStorage`.
+- Las operaciones de escritura exigen el token CSRF; la API responde `401`
+  cuando no hay sesión y `403` cuando el rol no autoriza la operación.
+- El escáner consulta la ficha completa del equipo en la API. Un código
+  inexistente devuelve `404`.
+- Bootstrap 5.3.3, Bootstrap Icons 1.11.3, jQuery 3.7.1, DataTables 2.1.8 y
+  Swagger UI se sirven localmente desde `ticontrol/static/vendor/` y
+  `drf-spectacular-sidecar`. Una vez levantado el entorno, la interfaz y la
+  documentación funcionan sin internet.
 
-También sirve la extensión **Live Server** de VS Code o cualquier servidor
-estático. La cámara requiere `localhost` o HTTPS.
+## 2. Funcionalidad
 
-### Credenciales de la demo frontend
+- **Login y sesión:** autenticación contra Django, opción *Recordarme* con
+  sesión extendida a 30 días, cierre de sesión y redirección segura a la
+  pantalla solicitada.
+- **Equipos:** inventario con métricas, búsqueda, filtro por estado, alta,
+  edición y ficha técnica con responsable e historial.
+- **Asignaciones:** vínculo equipo-empleado con fecha de devolución prevista,
+  validación de disponibilidad, devolución e historial.
+- **Mantenimiento:** revisiones y reparaciones que actualizan el estado del
+  equipo en una transacción. El técnico autenticado solo puede registrarse a
+  sí mismo; el administrador puede elegir el técnico responsable.
+- **Escáner:** cámara con `BarcodeDetector` cuando el navegador lo soporta,
+  lector USB, ingreso manual y ficha completa del equipo.
+- **Roles:** el administrador gestiona equipos, asignaciones y devoluciones;
+  el técnico puede consultar y registrar mantenimiento. La autorización real
+  se aplica en el servidor.
+- **Documentación:** OpenAPI interactivo en `/api/docs/`, esquema en
+  `/api/schema/` y Redoc en `/api/redoc/`.
 
-| Usuario | Contraseña | Rol |
-|---|---|---|
-| `admin` | `admin123` | Administrador |
-| `tecnico` | `tec123` | Técnico |
-| `psanchez` | `tec123` | Técnico |
-| `rdiaz` | `tec123` | Técnico |
+## 3. Inicio rápido con Docker
 
-> Si el backend está usando el puerto 8000, ejecutar el frontend en otro
-> puerto, por ejemplo `python -m http.server 8001`, y abrir
-> **http://localhost:8001**.
-
----
-
-## 3. Ejecutar el backend Django + PostgreSQL
-
-Requisitos: Docker Desktop con Docker Compose. El backend está en `ticontrol/`;
-el detalle completo está en [`ticontrol/README.md`](ticontrol/README.md).
+Requisitos: Docker Desktop con Docker Compose.
 
 ```powershell
 cd ticontrol
 Copy-Item .env.example .env
-# Editar .env y cambiar DJANGO_SECRET_KEY
+# Editar .env y cambiar DJANGO_SECRET_KEY si no es una demo local
+
 docker compose up -d db
 docker compose run --rm web python manage.py migrate
 docker compose run --rm web python manage.py seed_demo
 docker compose up -d web
 ```
 
-Abrir:
+Abrir **http://localhost:8000/**. El detalle del backend y las alternativas de
+ejecución están en [`ticontrol/README.md`](ticontrol/README.md).
 
-- Admin: **http://localhost:8000/admin/**
-- Health check: **http://localhost:8000/health/**
+### URLs principales
 
-### Credenciales del backend
+| Pantalla | URL |
+|---|---|
+| Login | `http://localhost:8000/` |
+| Equipos | `http://localhost:8000/equipos.html` |
+| Asignaciones | `http://localhost:8000/asignaciones.html` |
+| Mantenimiento | `http://localhost:8000/mantenimiento.html` |
+| Escáner | `http://localhost:8000/escaner.html` |
+| Admin de Django | `http://localhost:8000/admin/` |
+| Health check | `http://localhost:8000/health/` |
+| Documentación OpenAPI | `http://localhost:8000/api/docs/` |
+
+### Credenciales de demostración
 
 | Usuario | Contraseña | Rol | Acceso al admin |
 |---|---|---|---|
@@ -113,166 +102,121 @@ Abrir:
 
 Las credenciales son sintéticas y solo para la demostración académica.
 
-### Si se ejecutan frontend y backend a la vez
+## 4. API y permisos
 
-Ambos usan el puerto 8000 por defecto. Cambiar en `ticontrol/.env`:
+La API usa autenticación por sesión de Django y CSRF para escrituras. Los
+endpoints principales son:
 
-```env
-DJANGO_PORT=8001
-```
+| Método | Endpoint | Uso |
+|---|---|---|
+| `POST` | `/api/auth/login/` | Iniciar sesión |
+| `GET` | `/api/auth/me/` | Usuario autenticado |
+| `POST` | `/api/auth/logout/` | Cerrar sesión |
+| `GET` | `/api/equipos/` | Listar inventario |
+| `POST` | `/api/equipos/` | Crear equipo (solo admin) |
+| `GET/PATCH` | `/api/equipos/<codigo>/` | Consultar o editar equipo |
+| `GET` | `/api/equipos/disponibles/` | Equipos operativos sin asignación activa |
+| `GET/POST` | `/api/asignaciones/` | Historial o nueva asignación (admin para escritura) |
+| `POST` | `/api/asignaciones/<id>/devolver/` | Registrar devolución (admin) |
+| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención |
+| `GET` | `/api/escaner/<codigo>/` | Ficha del equipo o `404` |
+| `GET` | `/api/estadisticas/` | Métricas del dashboard |
 
-y usar **http://localhost:8001/admin/**. PostgreSQL usa 5432; se puede cambiar
-con `POSTGRES_PORT` si hay otra instancia local.
+Las reglas de negocio se validan en serializers y vistas: código y serie
+únicos, una sola asignación activa por equipo, fechas coherentes, baja
+prohibida con asignación activa y actualización atómica del estado por
+mantenimiento.
 
-### Comandos frecuentes
+## 5. Datos de demostración
+
+`seed_demo` carga 4 usuarios, 5 áreas, 5 empleados, 8 equipos, 5 asignaciones
+y 6 mantenimientos. Es idempotente.
 
 ```powershell
 cd ticontrol
 
-# Cargar o actualizar datos demo
+# Cargar o actualizar la demo
 docker compose run --rm web python manage.py seed_demo
 
-# Reiniciar la demo (borra datos de las apps y usuarios demo)
+# Reiniciar la demo (borra los datos de las apps y vuelve a cargarlos)
 docker compose run --rm web python manage.py seed_demo --reset
-
-# Pruebas del backend
-docker compose run --rm web python manage.py test
-
-# Consola SQL
-docker compose exec db psql -U ticontrol -d ticontrol
-
-# Regenerar schema.sql y seed.sql
-python scripts/export_sql.py
 ```
 
-`seed_demo` es idempotente; `--reset` elimina todos los datos de las tablas de
-la aplicación. `docker compose down -v` también borra el volumen de
-PostgreSQL y es una operación destructiva.
+Los datos viven en PostgreSQL. Dos navegadores que inicien sesión contra el
+mismo servidor ven los mismos registros; los cambios de uno aparecen al
+recargar la pantalla del otro.
 
----
-
-## 4. Datos de demostración del frontend
-
-Los datos del frontend se guardan en el navegador con la clave
-`ticontrol_demo_v1`. Esto permite que un equipo registrado en Inventario
-aparezca en Asignaciones y que una intervención cambie el estado del equipo.
-
-Para **reiniciar la demo frontend** antes de una exposición:
-
-1. Abrir la consola del navegador (F12 → Console).
-2. Ejecutar:
-
-```js
-TI.data.reset();
-location.reload();
-```
-
-También se puede borrar el almacenamiento desde DevTools → Application →
-Local Storage. Los datos no se comparten entre navegadores, dispositivos o
-personas. El backend usa PostgreSQL y se reinicia con `seed_demo --reset`.
-
----
-
-## 5. Pruebas
-
-### Frontend
-
-La lógica del repositorio demo se puede verificar sin navegador (requiere
-Node.js 18 o superior; no instala dependencias):
-
-```powershell
-node Interfax/tests/demo-store.test.cjs
-```
-
-La prueba valida, entre otras cosas:
-
-- equipos disponibles y asignación activa;
-- bloqueo de doble asignación;
-- fechas de devolución coherentes;
-- actualización del estado por mantenimiento;
-- bloqueo de baja con asignación activa;
-- código de equipo duplicado;
-- escape de HTML y formato local de fechas;
-- reinicio de los datos demo.
-
-El checklist manual para la exposición está en
-[`Interfax/MANUAL-Frontend-TI.md`](Interfax/MANUAL-Frontend-TI.md).
-
-### Backend
+## 6. Pruebas y verificación
 
 ```powershell
 cd ticontrol
+
+# Suite completa: modelos, API, permisos, CSRF y aceptación de Fase 2
 docker compose run --rm web python manage.py test
+
+# Validar el esquema OpenAPI
+docker compose exec web python manage.py spectacular --file /tmp/schema.yml --validate
+
+# Comprobar que no faltan migraciones
+docker compose exec web python manage.py makemigrations --check --dry-run
 ```
 
-Las 20 pruebas cubren modelos, restricciones SQL, seed idempotente, health
-check y las pantallas principales del admin. La verificación de persistencia
-se hace reiniciando solo la base:
+La suite actual tiene **39 pruebas en verde**. Incluye login/logout, CSRF,
+protección de páginas, consistencia entre dos clientes, `403` del técnico,
+código duplicado `400`, escáner `404`, asignación/devolución, mantenimiento,
+estadísticas y documentación.
 
-```powershell
-docker compose restart db
-docker compose exec db psql -U ticontrol -d ticontrol -c "SELECT COUNT(*) FROM equipos;"
-```
+También se validó un flujo E2E con Edge headless y Playwright en dos contextos
+de navegador: administrador y técnico, alta de equipo, duplicado, asignación,
+devolución, mantenimiento, escáner y logout. El resultado fue correcto y sin
+errores de página; los únicos errores HTTP fueron los `400` y `404`
+deliberados del flujo.
 
----
-
-## 6. Estructura
+## 7. Estructura
 
 ```text
 EScam-UNP/
-├── PLAN-MEJORAS.md              # Diagnóstico, arquitectura objetivo y hoja de ruta
-├── README.md                    # Este archivo
-├── DOCUMENTOS/                  # Requisitos, diagramas y documentos de la asignatura
-├── Interfax/                    # Frontend demo de la Fase 0
-│   ├── index.html               # Login
-│   ├── equipos.html             # Inventario
-│   ├── asignaciones.html        # Asignaciones y devoluciones
-│   ├── mantenimiento.html       # Intervenciones técnicas
-│   ├── escaner.html             # Escáner mobile-first
-│   ├── MANUAL-Frontend-TI.md    # Manual de uso, decisiones y checklist
-│   ├── assets/
-│   │   ├── css/styles.css
-│   │   ├── js/
-│   │   │   ├── core/            # Guardia, sesión, utilidades
-│   │   │   ├── data/            # mock-data.js y demo-store.js
-│   │   │   ├── login.js
-│   │   │   ├── equipos.js
-│   │   │   ├── asignaciones.js
-│   │   │   ├── mantenimiento.js
-│   │   │   └── escaner.js
-│   │   └── vendor/              # Bootstrap, Icons, jQuery y DataTables locales
-│   └── tests/
-│       └── demo-store.test.cjs
-└── ticontrol/                   # Backend de la Fase 1
+├── README.md
+├── PLAN-MEJORAS.md
+├── DOCUMENTOS/
+│   └── MANUAL-Frontend-TI.md
+└── ticontrol/
     ├── manage.py
-    ├── config/                  # settings, urls, health, WSGI/ASGI
+    ├── config/                 # settings, URLs, vistas de páginas y salud
     ├── apps/
-    │   ├── core/                # Timestamps, seed_demo y tests de integración
-    │   ├── usuarios/            # Usuario personalizado y admin
-    │   ├── inventario/          # Area, Empleado, Equipo
-    │   ├── asignaciones/        # Asignacion y restricciones
-    │   └── mantenimiento/       # Mantenimiento y validaciones
-    ├── database/
-    │   ├── schema.sql           # DDL PostgreSQL exportado
-    │   ├── seed.sql             # Datos demo exportados
-    │   ├── queries.sql          # Consultas de reporte
-    │   └── README.md
-    ├── scripts/export_sql.py    # Regenera los SQL desde Docker
-    ├── compose.yaml             # PostgreSQL + Django
+    │   ├── api/                # DRF: serializers, vistas, permisos y tests
+    │   ├── core/               # timestamps y comando seed_demo
+    │   ├── usuarios/           # usuario personalizado y roles
+    │   ├── inventario/         # áreas, empleados y equipos
+    │   ├── asignaciones/       # asignaciones y restricciones
+    │   └── mantenimiento/      # intervenciones técnicas
+    ├── templates/              # cinco pantallas servidas por Django
+    ├── static/
+    │   ├── css/
+    │   ├── js/
+    │   │   ├── core/           # API, sesión y utilidades
+    │   │   ├── data/           # adaptador TI.data -> API
+    │   │   └── ...             # lógica de cada pantalla
+    │   └── vendor/             # Bootstrap, Icons, jQuery y DataTables locales
+    ├── database/               # schema.sql, seed.sql y queries.sql
     ├── Dockerfile
+    ├── compose.yaml
     ├── requirements.txt
-    ├── .env.example
     └── README.md
 ```
 
----
+## 8. Documentación
 
-## 7. Siguiente fase
+- [`ticontrol/README.md`](ticontrol/README.md): instalación, API, comandos y
+  operación del backend.
+- [`DOCUMENTOS/MANUAL-Frontend-TI.md`](DOCUMENTOS/MANUAL-Frontend-TI.md):
+  manual de la interfaz, roles y guion de exposición.
+- [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md): diagnóstico, arquitectura, fases y
+  criterios de aceptación.
 
-La Fase 2 agrega Django REST Framework, autenticación por sesión, CSRF,
-serializers, permisos, endpoints y la sustitución progresiva de `TI.data` por
-llamadas `fetch()` al backend. La interfaz `TI.data` ya es asíncrona para
-facilitar esa migración sin reescribir las pantallas.
+## 9. Siguiente fase
 
-Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) para el alcance, las reglas SQL y la
-hoja de ruta completa.
+La Fase 3/4 queda orientada a etiquetas Code128 imprimibles, escaneo real con
+ZXing/Quagga si se requiere, despliegue con HTTPS, respaldos y automatización
+de pruebas en CI. La base funcional y la integración frontend-backend de la
+Fase 2 ya están completas.
