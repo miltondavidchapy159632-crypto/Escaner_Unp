@@ -65,7 +65,7 @@ También se puede borrar el almacenamiento desde DevTools → Application → Lo
 
 ## 4. Pruebas
 
-La lógica del repositorio demo se puede verificar sin navegador:
+La lógica del repositorio demo se puede verificar sin navegador (requiere Node.js 18 o superior; no instala dependencias):
 
 ```powershell
 node Interfax/tests/demo-store.test.cjs
@@ -109,7 +109,7 @@ EScam-UNP/
     │   │   │   └── utils.js     # Fechas locales, escape HTML, alertas, badges
     │   │   ├── data/
     │   │   │   ├── mock-data.js # Datos iniciales de la demo
-    │   │   │   └── demo-store.js# Repositorio demo + reglas de negocio
+    │   │   │   └── demo-store.js # Repositorio demo + reglas de negocio
     │   │   ├── login.js
     │   │   ├── equipos.js
     │   │   ├── asignaciones.js
