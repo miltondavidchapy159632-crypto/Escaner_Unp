@@ -1,5 +1,8 @@
+from io import StringIO
+
 from django.core.management import call_command
-from django.test import TestCase
+from django.core.management.base import CommandError
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.asignaciones.models import Asignacion
@@ -62,6 +65,30 @@ class SeedDemoTests(TestCase):
         self.assertFalse(
             Equipo.objects.filter(codigo_identificacion="TI-EXTRA-999").exists()
         )
+
+
+class ProductionSafetyTests(TestCase):
+    @override_settings(DEBUG=False)
+    def test_check_production_rechaza_password_demo(self):
+        Usuario.objects.create_user(
+            username="demo_produccion",
+            password="admin123",
+            rol=Usuario.Rol.ADMIN,
+        )
+        with self.assertRaises(CommandError):
+            call_command("check_production", stdout=StringIO())
+
+    @override_settings(DEBUG=False)
+    def test_check_production_acepta_password_unica(self):
+        Usuario.objects.create_superuser(
+            username="admin_produccion",
+            email="admin@produccion.local",
+            password="ClaveUnica-Produccion-2026",
+            rol=Usuario.Rol.ADMIN,
+        )
+        output = StringIO()
+        call_command("check_production", stdout=output)
+        self.assertIn("Producción segura", output.getvalue())
 
 
 class AdminSmokeTests(TestCase):

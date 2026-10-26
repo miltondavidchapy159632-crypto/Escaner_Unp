@@ -8,10 +8,11 @@
 | **Asignatura** | Ingeniería de Software |
 | **Módulo** | Diseño de Interfaz de Usuario e integración con la API |
 | **Stack frontend** | HTML5 semántico · CSS3 · JavaScript (Vanilla JS) · Bootstrap 5.3.3 · Bootstrap Icons 1.11.3 · jQuery 3.7.1 · DataTables 2.1.8 · JsBarcode 3.11.6 · ZXing 0.21.3 (copias locales) |
-| **Backend** | Python + Django 5.2 · Django REST Framework 3.18 · PostgreSQL 16 · Docker Compose |
+| **Backend** | Python + Django 5.2 · Django REST Framework 3.18 · PostgreSQL 16 · Gunicorn 26 · WhiteNoise 6 |
+| **Despliegue** | Render Blueprint (`render.yaml`) · HTTPS/HSTS · cookies `Secure` · health check `/health/` |
 | **Documentación API** | OpenAPI 3.0.3 con drf-spectacular en `/api/docs/` |
-| **Archivos entregados** | `ticontrol/templates/*.html`, `ticontrol/static/css/`, `ticontrol/static/js/`, `ticontrol/static/vendor/` y `ticontrol/apps/api/` |
-| **Versión del manual** | 3.0 — Octubre 2026 (actualización Fase 3) |
+| **Archivos entregados** | `ticontrol/templates/*.html`, `ticontrol/static/`, `ticontrol/apps/api/`, `render.yaml`, `ticontrol/gunicorn.conf.py`, `ticontrol/scripts/backup_restore.py` y este manual |
+| **Versión del manual** | 4.0 — Octubre 2026 (actualización Fase 4) |
 
 ---
 
@@ -23,16 +24,24 @@ plantillas servidas por Django y consumen la misma API JSON. La sesión, los
 permisos, las validaciones y la persistencia viven en el servidor; el navegador
 no guarda usuarios ni registros en `localStorage`.
 
-**Alcance cubierto en la Fase 3:** autenticación con sesión de Django y cookie
+**Alcance cubierto en la Fase 4:** autenticación con sesión de Django y cookie
 `HttpOnly`, CSRF en todas las escrituras, autorización por roles, inventario con
 alta y edición, asignaciones con devolución, mantenimiento que actualiza el
 estado del equipo, escáner con ficha completa y respaldo ZXing, etiquetas
 Code128 imprimibles, dashboard, estados de carga y errores, documentación
-OpenAPI, pruebas de aceptación y E2E automatizado en GitHub Actions.
+OpenAPI, pruebas de aceptación y E2E automatizado en GitHub Actions. La entrega
+incluye configuración reproducible de producción con Gunicorn, WhiteNoise,
+HTTPS/HSTS y health check, un script de respaldo/restauración comprobado,
+capturas reales y un checklist de aceptación.
 
-**Fuera de alcance:** endurecimiento de producción (HTTPS, backups, usuario de
-base de datos con privilegios mínimos) y capturas definitivas del manual. La
-demo usa datos sintéticos y credenciales académicas.
+**Estado de la publicación:** el repositorio está preparado para Render y la
+configuración se validó localmente con Gunicorn/WhiteNoise. La URL HTTPS pública
+queda pendiente de conectar el repositorio a una cuenta de Render y ejecutar el
+Blueprint; no se declara una URL que no haya sido verificada.
+
+**Fuera de alcance:** alta disponibilidad, notificaciones por correo, auditoría
+detallada, exportación CSV/PDF y separación de roles de base de datos para
+migración/ejecución. La demo usa datos sintéticos y credenciales académicas.
 
 ---
 
@@ -46,6 +55,9 @@ demo usa datos sintéticos y credenciales académicas.
   validación de escrituras.
 - **PostgreSQL 16:** fuente de verdad de usuarios, áreas, empleados, equipos,
   asignaciones y mantenimientos. Corre en Docker Compose.
+- **Gunicorn 26 + WhiteNoise 6:** servidor WSGI y entrega comprimida de los
+  estáticos en producción, sin un servidor web adicional. `dj-database-url`
+  interpreta `DATABASE_URL` en Render y `python-dotenv` conserva el flujo local.
 - **Bootstrap 5.3.3 (local):** rejilla, cards, modales, offcanvas, alertas y
   badges. No depende de un CDN.
 - **Bootstrap Icons 1.11.3 (local):** iconografía con fuentes incluidas.
@@ -126,8 +138,10 @@ o, por defecto, el inventario.
 - Las páginas internas no incluyen un guardia JavaScript: Django redirige al
   login si no hay sesión.
 
-> **[INSERTAR CAPTURA — 3.1]** *Login centrado con las credenciales demo y el
-> mensaje de bienvenida.*
+![Pantalla de inicio de sesión](capturas/01-login.png)
+
+*Figura 3.1 — Login centrado, credenciales demo y mensaje de conexión con
+Django + PostgreSQL.*
 
 ---
 
@@ -163,9 +177,14 @@ o editar equipos.
   solo la etiqueta de 78 × 46 mm.
 - Todos los datos insertados en la tabla se escapan antes de renderizarse.
 
-> **[INSERTAR CAPTURA — 3.2a]** *Vista del inventario con métricas y tabla.*
->
-> **[INSERTAR CAPTURA — 3.2b]** *Modal de registro de equipo.*
+![Inventario de equipos](capturas/02-equipos.png)
+
+*Figura 3.2a — Inventario con métricas, tabla, filtros y acciones de etiqueta.*
+
+![Modal de registro de equipo](capturas/03-modal-equipo.png)
+
+*Figura 3.2b — Modal de alta de equipo; los campos y el servidor validan el
+código duplicado.*
 
 ---
 
@@ -196,8 +215,10 @@ registrar su devolución, conservando el historial.
   el serializer y en la restricción de PostgreSQL.
 - La devolución no puede ser anterior a la entrega.
 
-> **[INSERTAR CAPTURA — 3.3]** *Tabla de asignaciones con badges Activa y
-> Devuelta.*
+![Asignaciones](capturas/04-asignaciones.png)
+
+*Figura 3.3 — Asignaciones activas y devueltas, con la fecha prevista y las
+acciones de detalle y devolución.*
 
 ---
 
@@ -226,7 +247,9 @@ mantener actualizado el estado del equipo.
   transacción. Si la validación falla, no se cambia el estado.
 - Dar de baja un equipo con asignación activa devuelve `400`.
 
-> **[INSERTAR CAPTURA — 3.4]** *Modal de intervención y tabla con filtros.*
+![Mantenimiento](capturas/05-mantenimiento.png)
+
+*Figura 3.4 — Historial de intervenciones y filtros por tipo y resultado.*
 
 ---
 
@@ -259,14 +282,57 @@ con un lector USB.
 - Códigos demo: `TI-LAP-001` (operativo y asignado), `TI-LAP-002` (en
   reparación) y `TI-IMP-005` (dado de baja).
 
-> **[INSERTAR CAPTURA — 3.5]** *Ficha del equipo después de un escaneo.*
+![Escáner con ficha del equipo](capturas/06-escaner-ficha.png)
+
+*Figura 3.5 — Escáner después de consultar `TI-LAP-001` por ingreso manual o
+lector USB, con ficha, responsable e historial.*
+
+![Etiqueta Code128 generada](capturas/07-etiqueta-code128.png)
+
+*Figura 3.6 — Etiqueta Code128 de 78 × 46 mm generada localmente por JsBarcode;
+la etiqueta fue decodificada por ZXing en la prueba E2E.*
 
 ---
 
-## 4. Guía de prueba para la exposición
+## 4. Guía de prueba y guion de exposición
 
-Tiempo estimado: 12–15 minutos. La demo debe ejecutarse desde
+Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 `http://localhost:8000/`, no con `file://`.
+
+### 4.0 Guion cronometrado
+
+| Tramo | Acción frente al jurado | Evidencia que debe quedar visible |
+|---|---|---|
+| 0:00–1:00 | Presentar el problema: inventario disperso, préstamos sin trazabilidad y mantenimiento desconectado del estado. Mostrar la arquitectura de tres capas. | Las cinco pantallas y el esquema navegador → Django → PostgreSQL. |
+| 1:00–3:00 | Iniciar sesión como administrador y, en una ventana privada, como técnico. Mostrar roles y cerrar sesión. | Dos sesiones independientes; el técnico no ve *Nuevo equipo* ni editar. |
+| 3:00–5:00 | Crear un equipo con código nuevo y repetir el mismo código. Recargar la ventana del técnico. | Alta exitosa, error de duplicado `400` y dato compartido en PostgreSQL. |
+| 5:00–7:00 | Asignar el equipo a un empleado, intentar una segunda asignación y registrar la devolución. | Estado *Activa* → *Devuelta*; el equipo vuelve a disponibles. |
+| 7:00–8:30 | Registrar una reparación como técnico y volver al inventario. | Estado *En reparación*; la operación y el cambio son atómicos. |
+| 8:30–10:30 | Consultar `TI-LAP-001` con el ingreso manual, buscar un código inexistente y abrir la etiqueta Code128. | Ficha completa, `404` controlado y etiqueta imprimible que se puede volver a escanear. |
+| 10:30–12:00 | Abrir Swagger en `/api/docs/` y mostrar la suite Django, las 3 pruebas E2E y el workflow de CI. | Contrato OpenAPI, 41 pruebas backend y 3 E2E. |
+| 12:00–14:00 | Explicar producción: Render, Gunicorn/WhiteNoise, HTTPS/HSTS, health check y respaldo restaurado. | `render.yaml`, checklist y evidencia de restauración. |
+| 14:00–15:00 | Cerrar con límites y trabajo futuro: notificaciones, auditoría detallada y separación de roles de base de datos. | Conclusiones y preguntas. |
+
+**Frases de enlace sugeridas:**
+
+- «La interfaz oculta acciones según el rol, pero la decisión real la toma
+  Django; por eso el `403` también se comprueba llamando la API directamente».
+- «La restricción de una sola asignación activa no depende del navegador:
+  PostgreSQL la garantiza con un índice único parcial».
+- «La cámara no envía imágenes a internet; BarcodeDetector o ZXing procesan el
+  fotograma localmente».
+- «El respaldo no se considera válido hasta que se restaura en otra base y se
+  comparan filas, restricciones e índices».
+
+**Preguntas previsibles:**
+
+| Pregunta | Respuesta breve |
+|---|---|
+| ¿Por qué Django y no solo JavaScript? | La sesión, el CSRF, los permisos y las reglas viven en el servidor; el navegador no es la autoridad. |
+| ¿Qué pasa si dos personas asignan el mismo equipo? | La transacción bloquea el equipo y el índice único parcial impide dos asignaciones activas. |
+| ¿Cómo se protege producción? | `DEBUG=False`, secreto generado, HTTPS/HSTS, cookies `Secure`, CSRF de confianza y sin contraseñas demo. |
+| ¿La demo funciona sin internet? | Sí, todas las librerías están vendorizadas; solo el despliegue público usa la red del proveedor. |
+| ¿Qué falta para producción real? | Roles separados de base de datos, backups programados/administrados y monitoreo/alertas. |
 
 ### 4.1 Preparación
 
@@ -355,12 +421,43 @@ docker compose run --rm web python manage.py seed_demo --reset
 
 ### 4.9 Pruebas automatizadas
 
+- [ ] Ejecutar la suite Django: `docker compose run --rm web python manage.py test`.
+      Deben pasar **41 pruebas**.
 - [ ] Ejecutar `npm ci` y `npm run test:e2e` desde la raíz del repositorio.
-- [ ] Confirmar las tres pruebas: flujo integral con dos sesiones, etiqueta
+- [ ] Confirmar las tres pruebas E2E: flujo integral con dos sesiones, etiqueta
       Code128 decodificada y respaldo ZXing sin `BarcodeDetector`.
-- [ ] Verificar que GitHub Actions ejecuta la suite Django y el E2E en cada
-      push o pull request.
+- [ ] Verificar que GitHub Actions ejecuta la suite Django, la validación de
+      producción/estáticos y el E2E en cada push o pull request.
 - [ ] Restaurar la demo con `seed_demo --reset` después de una ejecución local.
+
+### 4.10 Despliegue, respaldo y aceptación
+
+- [ ] Construir la imagen de producción y comprobar que el usuario no es root:
+      `docker compose build web`.
+- [ ] Validar la configuración con `DEBUG=False`:
+      `python manage.py check --deploy --fail-level WARNING`.
+- [ ] Ejecutar Gunicorn + WhiteNoise y comprobar `/health/`, `/`, un CSS
+      estático, HSTS, `X-Frame-Options` y cookies `Secure`.
+- [ ] Crear un respaldo y restaurarlo en una base temporal:
+
+```powershell
+cd ticontrol
+python scripts/backup_restore.py backup
+python scripts/backup_restore.py verify
+```
+
+- [ ] Confirmar que el verificador reporta las mismas filas, restricciones e
+      índices y elimina la base temporal.
+- [ ] Publicar con el Blueprint `render.yaml`, crear un superusuario único
+      desde Render Shell y comprobar la URL HTTPS y `/health/`. No ejecutar
+      `seed_demo` en producción.
+- [ ] Completar [`CHECKLIST-PRODUCCION.md`](CHECKLIST-PRODUCCION.md).
+
+Las capturas de este manual se regeneran con la demo activa:
+
+```powershell
+npm run capture:manual
+```
 
 ---
 
@@ -369,48 +466,62 @@ docker compose run --rm web python manage.py seed_demo --reset
 ### Anexo A — Mapa de archivos
 
 ```text
-ticontrol/
-├── templates/
-│   ├── index.html            # Login
-│   ├── equipos.html          # Inventario
-│   ├── asignaciones.html     # Asignaciones
-│   ├── mantenimiento.html    # Mantenimiento
-│   └── escaner.html          # Escáner
-├── static/
-│   ├── css/styles.css        # Variables, login, sidebar/offcanvas, escáner y etiqueta
-│   ├── vendor/               # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
-│   └── js/
-│       ├── core/
-│       │   ├── api.js        # fetch, CSRF, errores, loading y 401
-│       │   ├── labels.js     # etiqueta Code128 y vista de impresión
-│       │   ├── session.js    # usuario del servidor, roles y logout
-│       │   └── utils.js      # fechas, escape HTML y helpers de UI
-│       ├── data/
-│       │   └── api-store.js  # interfaz TI.data sobre la API
-│       ├── login.js
-│       ├── equipos.js
-│       ├── asignaciones.js
-│       ├── mantenimiento.js
-│       └── escaner.js
-├── apps/api/
-│   ├── serializers.py        # contrato JSON y reglas de negocio
-│   ├── views.py              # endpoints, permisos y transacciones
-│   ├── permissions.py        # AdminParaEscritura / EsAdministrador
-│   ├── authentication.py     # sesión con respuesta 401
-│   ├── schema.py             # extensión OpenAPI
-│   └── tests.py              # suite de API y aceptación
-├── config/
-│   ├── settings.py
-│   ├── urls.py
-│   └── views.py              # páginas protegidas y login
-└── database/
-    ├── schema.sql
-    ├── seed.sql
-    └── queries.sql
+EScam-UNP/
+├── render.yaml                   # Blueprint de Render (web + PostgreSQL)
+├── package.json                  # Scripts E2E y capturas
+├── playwright.config.cjs
+├── .github/workflows/ci.yml      # Django, producción y Playwright
+├── tests/
+│   ├── e2e/ticontrol.spec.cjs    # 3 pruebas E2E
+│   └── screenshots/capture.cjs   # capturas reales del manual
+├── DOCUMENTOS/
+│   ├── MANUAL-Frontend-TI.md
+│   ├── CHECKLIST-PRODUCCION.md
+│   └── capturas/                 # 7 PNG de este manual
+└── ticontrol/
+    ├── templates/
+    │   ├── index.html            # Login
+    │   ├── equipos.html          # Inventario
+    │   ├── asignaciones.html     # Asignaciones
+    │   ├── mantenimiento.html    # Mantenimiento
+    │   └── escaner.html          # Escáner
+    ├── static/
+    │   ├── css/styles.css        # Variables, login, sidebar, escáner y etiqueta
+    │   ├── vendor/               # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
+    │   └── js/
+    │       ├── core/
+    │       │   ├── api.js        # fetch, CSRF, errores, loading y 401
+    │       │   ├── labels.js     # etiqueta Code128 y vista de impresión
+    │       │   ├── session.js    # usuario del servidor, roles y logout
+    │       │   └── utils.js      # fechas, escape HTML y helpers de UI
+    │       ├── data/api-store.js # interfaz TI.data sobre la API
+    │       └── ...
+    ├── apps/
+    │   ├── api/                  # serializers, permisos, vistas y tests
+    │   ├── core/management/commands/
+    │   │   ├── seed_demo.py      # datos sintéticos locales
+    │   │   └── check_production.py
+    │   └── ...
+    ├── config/
+    │   ├── settings.py           # entorno, seguridad, estáticos y PostgreSQL
+    │   ├── urls.py
+    │   └── views.py              # páginas protegidas, login y health
+    ├── database/
+    │   ├── schema.sql
+    │   ├── seed.sql
+    │   └── queries.sql
+    ├── scripts/
+    │   ├── export_sql.py
+    │   └── backup_restore.py     # pg_dump + restauración temporal
+    ├── Dockerfile                # usuario sin privilegios + Gunicorn
+    ├── compose.yaml
+    ├── gunicorn.conf.py
+    ├── requirements.txt
+    └── .env.example
 ```
 
-La automatización E2E vive en la raíz del repositorio: `tests/e2e/`,
-`playwright.config.cjs` y `.github/workflows/ci.yml`.
+La automatización E2E vive en `tests/e2e/`; las capturas se generan desde
+`tests/screenshots/` y el CI se define en `.github/workflows/ci.yml`.
 
 ### Anexo B — Endpoints reales
 
@@ -434,9 +545,19 @@ La referencia completa y los esquemas de request/response están en
 ### Anexo C — Exportar este manual a PDF
 
 1. **VS Code:** abrir el `.md`, usar `Ctrl+Shift+V` y luego *Print* para guardar
-   como PDF.
-2. **Pandoc:** `pandoc MANUAL-Frontend-TI.md -o MANUAL-Frontend-TI.pdf --pdf-engine=xelatex -V lang=es`.
-3. Sustituir los `[INSERTAR CAPTURA]` por las imágenes definitivas.
+   como PDF. Las imágenes se resuelven desde `DOCUMENTOS/capturas/`.
+2. **Pandoc:** desde `DOCUMENTOS/`:
+
+```powershell
+pandoc MANUAL-Frontend-TI.md -o MANUAL-Frontend-TI.pdf `
+  --pdf-engine=xelatex -V lang=es --resource-path=.
+```
+
+3. Para regenerar las capturas, con la demo activa en `http://127.0.0.1:8000`:
+
+```powershell
+npm run capture:manual
+```
 
 ### Anexo D — Ejecutar y reiniciar
 
@@ -478,6 +599,70 @@ Django/PostgreSQL.
 
 Todos los errores de la API se normalizan en `core/api.js` para mostrarse en
 las alertas o modales correspondientes.
+
+### Anexo F — Despliegue en Render
+
+Requisitos: repositorio en GitHub y una cuenta gratuita de Render. El archivo
+[`render.yaml`](../render.yaml) define el servicio web y la base PostgreSQL.
+
+1. Subir el repositorio a GitHub.
+2. En Render, elegir **New → Blueprint**, conectar el repositorio y aplicar el
+   blueprint. Render crea `ticontrol-db`, genera `DJANGO_SECRET_KEY`, conecta
+   `DATABASE_URL` y publica el servicio.
+3. El comando de inicio ejecuta las migraciones, `check --deploy`,
+   `check_production` (bloquea contraseñas demo) y Gunicorn. El build ejecuta
+   `collectstatic`.
+4. Abrir **Shell** del servicio y crear el administrador:
+
+```bash
+python manage.py createsuperuser
+python manage.py shell -c "from apps.usuarios.models import Usuario; Usuario.objects.filter(is_superuser=True).update(rol='ADMIN')"
+```
+
+5. Verificar `https://<servicio>.onrender.com/health/`, el certificado HTTPS,
+   `/api/docs/` y el login con el administrador recién creado.
+
+**No ejecutar `seed_demo` en producción:** las credenciales académicas están
+bloqueadas por `check_production`. El plan gratuito de Render puede suspender
+el servicio por inactividad y la base gratuita tiene vigencia limitada; revisar
+el estado antes de la exposición. La URL pública solo debe registrarse después
+de comprobarla.
+
+### Anexo G — Respaldo y restauración verificable
+
+Con la demo local activa:
+
+```powershell
+cd ticontrol
+python scripts/backup_restore.py backup
+python scripts/backup_restore.py verify
+```
+
+El primer comando crea un `pg_dump` en formato custom dentro de `backups/`
+(ignorado por Git) y un archivo `.sha256`. El segundo:
+
+1. Verifica el hash del respaldo.
+2. Crea una base temporal `ticontrol_restore_<fecha>`.
+3. Ejecuta `pg_restore` con `--exit-on-error`.
+4. Compara filas de las tablas de la aplicación, migraciones, cantidad de
+   tablas, restricciones e índices.
+5. Elimina la base temporal incluso si hay errores.
+
+Evidencia de la prueba local del **26/10/2026**:
+
+```text
+Respaldo: backups/ticontrol-20261026T165306Z.dump (54,2 KiB)
+SHA-256: 2d015f2646712e6af69c9005768719c2b3ad2ed93b34734bb35e209c0af09e47
+Restauración verificada: usuarios=4, areas=5, empleados=5, equipos=8,
+asignaciones=5, mantenimientos=6
+Estructura verificada: tablas=15, restricciones=46, índices=51
+```
+
+Para una operación real se debe programar `backup` a diario y ejecutar
+`verify` al menos una vez por semana. En Windows puede usarse el Programador de
+tareas; en Linux/macOS, `cron`. En Render, el plan gratuito no ofrece respaldos
+administrados: usar una base con respaldo del proveedor o ejecutar un
+`pg_dump` externo programado con la cadena de conexión segura.
 
 ---
 

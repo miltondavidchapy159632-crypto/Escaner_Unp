@@ -1,7 +1,7 @@
 # Plan de mejora — Sistema de Control de Equipos Informáticos (TI)
 
 > **Fecha:** 26/10/2026<br>
-> **Estado actual:** Fases 0, 1, 2 y 3 completadas. El frontend y el backend están unificados en `ticontrol/`: Django sirve las cinco pantallas, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 3 añade etiquetas Code128, respaldo ZXing y 3 pruebas E2E con GitHub Actions. La Fase 4 queda enfocada en endurecimiento de producción y despliegue.<br>
+> **Estado actual:** Fases 0–4 implementadas y verificadas localmente (26/10/2026). El frontend y el backend están unificados en `ticontrol/`: Django sirve las cinco pantallas, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 3 añade etiquetas Code128, respaldo ZXing y 3 pruebas E2E con GitHub Actions. La Fase 4 añade Render/Gunicorn/WhiteNoise, HTTPS/HSTS, respaldo restaurado, capturas reales y checklist de producción. La publicación HTTPS pública queda pendiente de conectar el repositorio a Render.<br>
 > **Objetivo:** convertir la maqueta en un sistema completo Django + PostgreSQL, defendible en la universidad y desplegable.
 
 ---
@@ -52,7 +52,7 @@ La maqueta es una buena base visual, pero **el sistema como tal todavía no exis
 | 9. Escaneo real ausente | **Completado en Fase 3**: `BarcodeDetector` con respaldo ZXing, lector USB e ingreso manual |
 | 10. Dependencias solo por CDN | **Corregido**: Bootstrap, Icons, jQuery y DataTables locales en `assets/vendor/` |
 | 11. Sin control de versiones | **Corregido**: repositorio Git, `.gitignore` y README de ejecución |
-| 12. Sin pruebas | **Completado**: 39 pruebas Django, 3 E2E de Playwright y CI con PostgreSQL |
+| 12. Sin pruebas | **Completado**: 41 pruebas Django, 3 E2E de Playwright y CI con PostgreSQL |
 
 **Conclusión:** la Fase 0 deja una demo defendible y reproducible, pero sigue siendo una demostración. La persistencia real, la autenticación y las restricciones concurrentes se implementan en la Fase 1/2.
 
@@ -98,6 +98,22 @@ La maqueta es una buena base visual, pero **el sistema como tal todavía no exis
 | Dependencias locales | **Completado**: Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing se sirven desde `static/vendor/`. |
 
 **Conclusión:** la Fase 3 cierra los pendientes de etiquetas, compatibilidad de escaneo y automatización; el sistema queda listo para la Fase 4 de despliegue y endurecimiento.
+
+### 1.8 Estado tras la Fase 4 (26/10/2026)
+
+| Elemento | Estado |
+|---|---|
+| Configuración de producción | **Completado localmente**: `render.yaml`, Gunicorn 26.2.0, WhiteNoise 6.12.0, `dj-database-url`, `PORT`, `WEB_CONCURRENCY` y usuario de contenedor sin privilegios. |
+| HTTPS y cabeceras | **Completado localmente**: proxy TLS, redirección HTTPS con `/health/` exento, HSTS de un año, cookies `Secure`, CSRF de confianza, `nosniff`, `X-Frame-Options` y `Referrer-Policy`. |
+| Seguridad de producción | **Completado**: `DEBUG=False` obligatorio, secreto validado, `check --deploy` sin avisos y `check_production` que bloquea `admin123`/`tec123`. |
+| Estáticos | **Completado**: build con `collectstatic` (195 archivos, 182 post-procesados) y WhiteNoise sirviendo CSS comprimido. |
+| Respaldo y restauración | **Completado**: `pg_dump` custom + SHA-256; restauración en base temporal con comparación de filas, 15 tablas, 46 restricciones y 51 índices. |
+| Manual y capturas | **Completado**: 7 capturas reales, guion cronometrado, anexos de Render y respaldo. |
+| Checklist | **Completado**: `DOCUMENTOS/CHECKLIST-PRODUCCION.md` con evidencia y pendientes externos. |
+| Pruebas | **Completado**: 41 pruebas Django, 3 E2E, OpenAPI validado y verificación de producción en CI. |
+| URL HTTPS pública | **Pendiente externa**: no hay remoto Git ni cuenta Render conectada; no se declara una URL sin verificar. |
+
+**Conclusión:** el sistema está listo para publicarse con un Blueprint y cuenta Render. La aceptación local está cerrada; solo queda ejecutar la publicación y registrar la URL comprobada.
 
 ---
 
@@ -463,16 +479,32 @@ E2E con Chromium.
 la compatibilidad de navegadores sin romper el ingreso manual; el flujo crítico
 se ejecuta también en integración continua. **Validado el 26/10/2026.**
 
-### Fase 4 — Calidad, despliegue y documentación (2–3 días)
+### Fase 4 — Calidad, despliegue y documentación (2–3 días) — IMPLEMENTADA LOCALMENTE
 
-- [x] Tests de Django para reglas críticas. *(Adelantado en Fase 2.)*
+- [x] Tests de Django para reglas críticas. *(Adelantado en Fase 2; 41 al cierre.)*
 - [x] GitHub Actions con PostgreSQL de servicio. *(Adelantado en Fase 3.)*
-- [ ] Despliegue en Render (`render.yaml`, Gunicorn, WhiteNoise, variables de entorno).
-- [ ] Respaldo y restauración de prueba con `pg_dump`/`pg_restore`.
-- [ ] Manual actualizado con capturas reales y guion de exposición.
-- [ ] Checklist de seguridad y de aceptación.
+- [x] Configuración de despliegue en Render (`render.yaml`, Gunicorn, WhiteNoise, variables de entorno).
+- [x] Respaldo y restauración de prueba con `pg_dump`/`pg_restore`.
+- [x] Manual actualizado con capturas reales y guion de exposición.
+- [x] Checklist de seguridad y de aceptación.
+- [x] Bloqueo de credenciales demo y comprobación de producción.
+- [ ] Publicar en Render y verificar la URL HTTPS pública (requiere repositorio remoto y cuenta externa).
 
-**Criterio de aceptación:** URL HTTPS pública, tests en verde, respaldo restaurado en un entorno de prueba y manual actualizado.
+**Resultado (26/10/2026):** `render.yaml` define el servicio web y PostgreSQL. El
+build ejecuta `collectstatic`; el arranque ejecuta migraciones,
+`check --deploy`, `check_production` y Gunicorn 26.2.0 con WhiteNoise 6.12.0.
+La imagen Docker usa un usuario sin privilegios. Se verificaron localmente
+HTTPS/HSTS, cookies `Secure`, health check, estáticos comprimidos y cabeceras de
+seguridad. El respaldo restaurado conservó 4 usuarios, 5 áreas, 5 empleados,
+8 equipos, 5 asignaciones y 6 mantenimientos, con 15 tablas, 46 restricciones y
+51 índices. El manual incluye 7 capturas reales y el checklist registra la
+evidencia. La suite quedó en **41 pruebas Django + 3 E2E**. La URL HTTPS pública
+no se declara porque aún no se conectó el repositorio a Render.
+
+**Criterio de aceptación:** tests en verde, configuración de producción
+validada, respaldo restaurado en un entorno de prueba y manual actualizado.
+**Cumplido localmente el 26/10/2026.** La URL HTTPS pública queda pendiente de
+la publicación externa.
 
 ### 6.1 MVP vs. extras
 
@@ -502,17 +534,18 @@ se ejecuta también en integración continua. **Validado el 26/10/2026.**
 
 - [x] Contraseñas con el hasher de Django y validadores de contraseña.
 - [x] CSRF en el admin y en la API; el login también exige token.
-- [x] Cookie de sesión `HttpOnly` y `SameSite=Lax`; `Secure`/HSTS se activan en producción (Fase 4).
-- [ ] HTTPS y `SECURE_PROXY_SSL_HEADER` en Render.
+- [x] Cookie de sesión `HttpOnly` y `SameSite=Lax`; `Secure`/HSTS se activan en producción.
+- [x] HTTPS, `SECURE_PROXY_SSL_HEADER`, redirección HTTPS y HSTS configurados y verificados localmente. La URL pública queda pendiente de Render.
 - [x] Permisos de la aplicación verificados en la API (Fase 2); el admin ya aplica permisos de Django.
 - [x] Validación de datos en modelos, restricciones SQL y serializers.
 - [x] ORM de Django; evitar SQL crudo.
 - [x] Escapar HTML en el frontend.
-- [x] Secretos en `.env`, nunca en Git.
-- [ ] Usuario de base de datos con privilegios mínimos para producción.
-- [ ] Respaldo diario y prueba de restauración.
+- [x] Secretos en `.env` o variables de Render, nunca en Git; `DEBUG=False` exige secreto válido.
+- [ ] Separar el rol de migración (DDL) del rol de ejecución (DML). Render entrega un usuario no superusuario limitado a la base, suficiente para la demo.
+- [x] Respaldo y restauración de prueba verificados con comparación de filas y estructura.
+- [ ] Programar el respaldo diario en el entorno publicado (Render free no incluye backups administrados).
 - [x] No usar datos reales de estudiantes; solo datos sintéticos.
-- [ ] Eliminar las credenciales demo en producción.
+- [x] `check_production` bloquea las contraseñas demo en producción y el Blueprint no ejecuta `seed_demo`.
 
 ---
 
@@ -556,7 +589,11 @@ se ejecuta también en integración continua. **Validado el 26/10/2026.**
 5. [x] Conectar Equipos, Login, Asignaciones, Mantenimiento y Escáner a la API real.
 6. [x] Agregar pruebas de API y E2E; validar OpenAPI y los criterios de aceptación.
 7. [x] Fase 3: etiquetas Code128, escaneo extendido y CI.
-8. [ ] Fase 4: despliegue HTTPS, respaldos y manual final con capturas.
+8. [x] Fase 4: configuración de producción, respaldo restaurado, manual con
+   capturas y checklist.
+9. [ ] Publicar en Render y registrar la URL HTTPS pública.
 
-**Siguiente decisión:** preparar el despliegue de la Fase 4 sobre la base ya
-integrada: Render/Gunicorn/WhiteNoise, respaldos y checklist de producción.
+**Siguiente decisión:** conectar el repositorio a GitHub y aplicar
+`render.yaml` en Render. Después de crear el administrador único por Render
+Shell, verificar `/health/`, login, `/api/docs/` y las cabeceras HTTPS, y
+registrar la URL en la documentación.

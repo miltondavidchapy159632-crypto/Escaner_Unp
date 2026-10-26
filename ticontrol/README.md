@@ -1,13 +1,15 @@
-# Control TI — Django + PostgreSQL (Fases 2–3)
+# Control TI — Django + PostgreSQL (Fases 2–4)
 
 Aplicación completa del Sistema de Control de Equipos Informáticos. Django
 sirve las cinco pantallas, expone la API JSON con Django REST Framework y
 persiste todo en PostgreSQL. El frontend y el backend comparten la misma
 sesión y la misma base de datos; las etiquetas Code128 se generan localmente.
 
-> **Estado:** Fase 3 completada (26/10/2026). No quedan repositorios de datos
-> en `localStorage` ni una aplicación frontend separada. La fuente de verdad es
-> PostgreSQL y el flujo crítico se valida con Playwright y GitHub Actions.
+> **Estado:** Fases 2–4 implementadas y verificadas localmente (26/10/2026).
+> No quedan repositorios de datos en `localStorage` ni una aplicación frontend
+> separada. La fuente de verdad es PostgreSQL. El despliegue con Gunicorn,
+> WhiteNoise, HTTPS/HSTS y respaldo restaurado está preparado; la publicación
+> pública en Render queda pendiente de credenciales externas.
 
 ## 1. Inicio rápido con Docker
 
@@ -99,6 +101,10 @@ docker compose exec web python manage.py spectacular --file /tmp/schema.yml --va
 # Verificar que no faltan migraciones
 docker compose exec web python manage.py makemigrations --check --dry-run
 
+# Crear respaldo y verificar la restauración en una base temporal
+python scripts/backup_restore.py backup
+python scripts/backup_restore.py verify
+
 # Consola de Django
 docker compose run --rm web python manage.py shell
 
@@ -187,7 +193,7 @@ ticontrol/
 │   └── asgi.py
 ├── apps/
 │   ├── api/                  # serializers, vistas, permisos, auth y tests
-│   ├── core/                 # timestamps, context processor y seed_demo
+│   ├── core/                 # timestamps, seed_demo y check_production
 │   ├── usuarios/             # Usuario personalizado (ADMIN/TECNICO)
 │   ├── inventario/           # Area, Empleado y Equipo
 │   ├── asignaciones/         # Asignacion con índice único parcial
@@ -210,9 +216,11 @@ ticontrol/
 │   ├── queries.sql           # consultas de reporte
 │   └── README.md
 ├── scripts/
-│   └── export_sql.py         # regenera schema.sql y seed.sql
-├── Dockerfile
+│   ├── export_sql.py         # regenera schema.sql y seed.sql
+│   └── backup_restore.py     # pg_dump + restauración verificable
+├── Dockerfile                # usuario sin privilegios + Gunicorn
 ├── compose.yaml
+├── gunicorn.conf.py
 ├── requirements.txt
 ├── .env.example
 └── README.md
@@ -272,8 +280,9 @@ docker compose down -v
 
 ## 10. Pruebas y verificación
 
-La suite actual contiene **39 pruebas** de modelos, API, permisos, CSRF,
-sesión, reglas de negocio, seed, health check, admin y documentación:
+La suite actual contiene **41 pruebas** de modelos, API, permisos, CSRF,
+sesión, reglas de negocio, seed, health check, admin, documentación y bloqueo
+de credenciales demo en producción:
 
 ```powershell
 docker compose run --rm web python manage.py test -v 1
@@ -309,16 +318,59 @@ El workflow `.github/workflows/ci.yml` ejecuta las pruebas Django y el E2E en
 cada push y pull request. Después de una ejecución local conviene restaurar la
 demo con `docker compose run --rm web python manage.py seed_demo --reset`.
 
-## 11. Notas de despliegue
+## 11. Despliegue en Render y producción
 
-La configuración actual está preparada para una demo local con `runserver`.
-Antes de publicar en producción:
+El Blueprint [`../render.yaml`](../render.yaml) crea el servicio web y la base
+PostgreSQL. El build instala dependencias y ejecuta `collectstatic`; el arranque
+ejecuta migraciones, `check --deploy`, `check_production` y Gunicorn con
+WhiteNoise.
 
-- Servir con Gunicorn/WhiteNoise o un servidor web y activar HTTPS.
-- Configurar `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS`,
-  `DJANGO_CSRF_TRUSTED_ORIGINS`, `SESSION_COOKIE_SECURE` y HSTS.
-- Usar un usuario de PostgreSQL con privilegios mínimos y respaldos diarios.
-- Eliminar o cambiar las credenciales demo.
-- Ejecutar `collectstatic` y las migraciones en el entorno de destino.
+```bash
+# Comprobar la configuración de producción (dentro del contenedor)
+DJANGO_DEBUG=False python manage.py check --deploy --fail-level WARNING
+DJANGO_DEBUG=False python manage.py check_production
+```
 
-Ver [`../PLAN-MEJORAS.md`](../PLAN-MEJORAS.md) para las fases pendientes.
+Variables principales:
+
+| Variable | Uso |
+|---|---|
+| `DJANGO_DEBUG=False` | Desactiva el modo de desarrollo. |
+| `DJANGO_SECRET_KEY` | Secreto generado por Render; nunca en Git. |
+| `DATABASE_URL` | Cadena PostgreSQL enlazada por Render. |
+| `RENDER_EXTERNAL_HOSTNAME` | Render la inyecta; el proyecto deriva hosts y CSRF. |
+| `DJANGO_SECURE_SSL_REDIRECT=True` | Redirección HTTPS por defecto en producción. |
+| `DJANGO_SECURE_COOKIES=True` | Cookies de sesión y CSRF `Secure`. |
+| `DJANGO_SECURE_HSTS_SECONDS=31536000` | HSTS de un año. |
+| `PORT` / `WEB_CONCURRENCY` | Puerto y trabajadores de Gunicorn. |
+
+El health check `/health/` queda exento de la redirección HTTPS para que Render
+pueda comprobarlo. La imagen Docker usa Gunicorn y un usuario sin privilegios;
+`runserver` queda solo para desarrollo local.
+
+Después de aplicar el Blueprint, crear el administrador desde Render Shell con
+`createsuperuser` y una contraseña única. **No** ejecutar `seed_demo` en
+producción: `check_production` bloquea `admin123` y `tec123`. Ver el
+[`CHECKLIST-PRODUCCION.md`](../DOCUMENTOS/CHECKLIST-PRODUCCION.md) para el
+procedimiento y la evidencia local.
+
+## 12. Respaldo y restauración
+
+```powershell
+cd ticontrol
+python scripts/backup_restore.py backup
+python scripts/backup_restore.py verify
+```
+
+`backup` genera un `pg_dump` custom y su SHA-256 en `backups/` (ignorado por
+Git). `verify` restaura en una base temporal, compara filas, tablas,
+restricciones e índices, y elimina la base temporal. La prueba del 26/10/2026
+restauró 4 usuarios, 5 áreas, 5 empleados, 8 equipos, 5 asignaciones y 6
+mantenimientos. Programar `backup` a diario y `verify` semanalmente.
+
+El plan gratuito de Render no ofrece respaldos administrados; para una
+operación real usar una base con backup del proveedor o programar un `pg_dump`
+externo seguro.
+
+Ver [`../PLAN-MEJORAS.md`](../PLAN-MEJORAS.md) para el estado de las fases y
+las tareas externas pendientes.

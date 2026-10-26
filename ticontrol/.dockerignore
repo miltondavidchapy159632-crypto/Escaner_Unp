@@ -8,4 +8,7 @@ __pycache__
 *.sqlite3
 staticfiles/
 media/
+backups/
+*.dump
+*.sha256
 *.log

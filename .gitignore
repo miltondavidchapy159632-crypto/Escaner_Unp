@@ -17,6 +17,9 @@ env/
 htmlcov/
 staticfiles/
 media/
+backups/
+*.dump
+*.sha256
 
 # Node (solo herramientas de prueba)
 node_modules/

@@ -5,11 +5,14 @@ cinco pantallas de la interfaz están integradas con una API Django REST
 Framework y una base de datos PostgreSQL; ya no existe un frontend separado ni
 persistencia de datos en el navegador.
 
-> **Estado:** Fases 0, 1, 2 y 3 completadas (26/10/2026). La demo funciona de
-> forma local con Docker, los datos son compartidos entre navegadores y las
-> etiquetas Code128 se imprimen desde la propia interfaz. El flujo crítico se
-> ejecuta con Playwright y GitHub Actions.
-> Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) para la hoja de ruta completa.
+> **Estado:** Fases 0–4 implementadas y verificadas localmente (26/10/2026).
+> La demo funciona con Docker, los datos son compartidos entre navegadores, las
+> etiquetas Code128 se imprimen desde la interfaz y el flujo crítico se ejecuta
+> con Playwright. La configuración de Render/Gunicorn/WhiteNoise, el respaldo
+> restaurado y las capturas del manual están listos; la publicación HTTPS
+> pública queda pendiente de conectar el repositorio a una cuenta de Render.
+> Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) y
+> [`DOCUMENTOS/CHECKLIST-PRODUCCION.md`](DOCUMENTOS/CHECKLIST-PRODUCCION.md).
 
 ---
 
@@ -168,10 +171,10 @@ docker compose exec web python manage.py spectacular --file /tmp/schema.yml --va
 docker compose exec web python manage.py makemigrations --check --dry-run
 ```
 
-La suite de Django tiene **39 pruebas en verde**. Incluye login/logout, CSRF,
+La suite de Django tiene **41 pruebas en verde**. Incluye login/logout, CSRF,
 protección de páginas, consistencia entre dos clientes, `403` del técnico,
 código duplicado `400`, escáner `404`, asignación/devolución, mantenimiento,
-estadísticas y documentación.
+estadísticas, documentación y bloqueo de credenciales demo en producción.
 
 Las **3 pruebas E2E** viven en `tests/e2e/` y usan Playwright. Cubren dos
 sesiones independientes (administrador y técnico), alta y duplicado, permisos
@@ -194,8 +197,15 @@ docker compose run --rm web python manage.py seed_demo --reset
 ```
 
 El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta la
-suite Django con PostgreSQL de servicio y, después, las pruebas E2E con
-Chromium en cada push y pull request.
+suite Django con PostgreSQL de servicio, la validación de producción y
+`collectstatic`, y después las pruebas E2E con Chromium en cada push y pull
+request.
+
+Las capturas reales del manual se regeneran con la demo activa:
+
+```powershell
+npm run capture:manual
+```
 
 ## 7. Estructura
 
@@ -203,18 +213,23 @@ Chromium en cada push y pull request.
 EScam-UNP/
 ├── README.md
 ├── PLAN-MEJORAS.md
-├── package.json               # Playwright E2E
+├── render.yaml                # Blueprint de Render (web + PostgreSQL)
+├── package.json               # Playwright E2E y capturas
 ├── playwright.config.cjs
-├── tests/e2e/                 # flujo integral, etiqueta y ZXing
-├── .github/workflows/ci.yml   # Django + PostgreSQL + Playwright
+├── tests/
+│   ├── e2e/                   # flujo integral, etiqueta y ZXing
+│   └── screenshots/           # generador de capturas del manual
+├── .github/workflows/ci.yml   # Django + producción + Playwright
 ├── DOCUMENTOS/
-│   └── MANUAL-Frontend-TI.md
+│   ├── MANUAL-Frontend-TI.md
+│   ├── CHECKLIST-PRODUCCION.md
+│   └── capturas/              # capturas reales del manual
 └── ticontrol/
     ├── manage.py
     ├── config/                 # settings, URLs, vistas de páginas y salud
     ├── apps/
     │   ├── api/                # DRF: serializers, vistas, permisos y tests
-    │   ├── core/               # timestamps y comando seed_demo
+    │   ├── core/               # timestamps, seed_demo y check_production
     │   ├── usuarios/           # usuario personalizado y roles
     │   ├── inventario/         # áreas, empleados y equipos
     │   ├── asignaciones/       # asignaciones y restricciones
@@ -228,8 +243,10 @@ EScam-UNP/
     │   │   └── ...             # lógica de cada pantalla
     │   └── vendor/             # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
     ├── database/               # schema.sql, seed.sql y queries.sql
-    ├── Dockerfile
+    ├── scripts/                # export_sql.py y backup_restore.py
+    ├── Dockerfile              # usuario sin privilegios + Gunicorn
     ├── compose.yaml
+    ├── gunicorn.conf.py
     ├── requirements.txt
     └── README.md
 ```
@@ -239,13 +256,53 @@ EScam-UNP/
 - [`ticontrol/README.md`](ticontrol/README.md): instalación, API, comandos y
   operación del backend.
 - [`DOCUMENTOS/MANUAL-Frontend-TI.md`](DOCUMENTOS/MANUAL-Frontend-TI.md):
-  manual de la interfaz, roles y guion de exposición.
+  manual de la interfaz, roles, capturas reales y guion de exposición.
+- [`DOCUMENTOS/CHECKLIST-PRODUCCION.md`](DOCUMENTOS/CHECKLIST-PRODUCCION.md):
+  evidencia local, seguridad, despliegue, respaldo y criterios de aceptación.
 - [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md): diagnóstico, arquitectura, fases y
   criterios de aceptación.
 
-## 9. Siguiente fase
+## 9. Despliegue en Render
 
-La Fase 4 queda orientada a despliegue con HTTPS (Render/Gunicorn/WhiteNoise),
-respaldos y restauración, endurecimiento de seguridad y capturas reales para el
-manual. La funcionalidad, las etiquetas, el escaneo extendido y la automatización
-E2E/CI de la Fase 3 ya están completos.
+El archivo [`render.yaml`](render.yaml) define el servicio web y PostgreSQL. El
+build ejecuta `collectstatic`; el arranque ejecuta migraciones, las
+verificaciones de producción y Gunicorn con WhiteNoise.
+
+1. Subir el repositorio a GitHub.
+2. En Render, **New → Blueprint**, conectar el repositorio y aplicar
+   `render.yaml`.
+3. En Render Shell, crear un administrador con contraseña única:
+
+```bash
+python manage.py createsuperuser
+python manage.py shell -c "from apps.usuarios.models import Usuario; Usuario.objects.filter(is_superuser=True).update(rol='ADMIN')"
+```
+
+4. Verificar HTTPS, login, `/health/` y `/api/docs/`.
+
+No ejecutar `seed_demo` en producción; `check_production` bloquea las
+contraseñas académicas. El plan gratuito de Render puede suspenderse y su base
+tiene vigencia limitada.
+
+## 10. Respaldo y restauración
+
+Con PostgreSQL activo:
+
+```powershell
+cd ticontrol
+python scripts/backup_restore.py backup
+python scripts/backup_restore.py verify
+```
+
+El respaldo queda en `backups/` (ignorado por Git) con SHA-256. La verificación
+lo restaura en una base temporal y compara filas, tablas, restricciones e
+índices. La prueba local del 26/10/2026 restauró 4 usuarios, 5 áreas, 5
+empleados, 8 equipos, 5 asignaciones y 6 mantenimientos. Programar `backup` a
+diario y `verify` semanalmente.
+
+## 11. Estado de la Fase 4
+
+La funcionalidad, las etiquetas, el escaneo extendido, la automatización
+E2E/CI, la configuración de producción, el respaldo restaurado y el manual con
+capturas están completos y verificados localmente. La única condición externa
+pendiente es publicar en Render y registrar la URL HTTPS comprobada.

@@ -1,0 +1,35 @@
+# Blueprint de Render para el Sistema de Control TI.
+# Crear el recurso desde https://dashboard.render.com/blueprints usando este
+# repositorio. Render genera el secreto y conecta la base automáticamente.
+databases:
+  - name: ticontrol-db
+    databaseName: ticontrol
+    user: ticontrol
+    plan: free
+    region: oregon
+
+services:
+  - type: web
+    name: ticontrol
+    runtime: python
+    plan: free
+    region: oregon
+    rootDir: ticontrol
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate --noinput && python manage.py check --deploy --fail-level WARNING && python manage.py check_production && gunicorn --config gunicorn.conf.py config.wsgi:application
+    healthCheckPath: /health/
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ticontrol-db
+          property: connectionString
+      - key: PYTHON_VERSION
+        value: "3.13.7"
+      - key: WEB_CONCURRENCY
+        value: "2"
+      - key: DJANGO_LOG_LEVEL
+        value: INFO
