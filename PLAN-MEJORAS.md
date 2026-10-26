@@ -1,7 +1,7 @@
 # Plan de mejora — Sistema de Control de Equipos Informáticos (TI)
 
 > **Fecha:** 26/10/2026<br>
-> **Estado actual:** Fase 0 completada. El frontend ya tiene sesión demo con roles, datos compartidos persistentes en `localStorage`, reglas de negocio básicas, dependencias locales y una prueba automatizada del repositorio demo. El backend real (Django + PostgreSQL) corresponde a la Fase 1.<br>
+> **Estado actual:** Fases 0 y 1 completadas. El frontend demo tiene sesión por roles, datos persistentes en `localStorage`, reglas de negocio y dependencias locales. El backend Django 5.2 + PostgreSQL 16 ya tiene modelos, migraciones, admin, `seed_demo`, Docker Compose, SQL exportado y 20 pruebas. La Fase 2 (API DRF + conexión del frontend) es la siguiente.<br>
 > **Objetivo:** convertir la maqueta en un sistema completo Django + PostgreSQL, defendible en la universidad y desplegable.
 
 ---
@@ -55,6 +55,22 @@ La maqueta es una buena base visual, pero **el sistema como tal todavía no exis
 | 12. Sin pruebas | **Parcial**: prueba Node del repositorio demo + checklist manual; faltan pruebas Django y E2E |
 
 **Conclusión:** la Fase 0 deja una demo defendible y reproducible, pero sigue siendo una demostración. La persistencia real, la autenticación y las restricciones concurrentes se implementan en la Fase 1/2.
+
+### 1.5 Estado tras la Fase 1 (26/10/2026)
+
+| Elemento | Estado |
+|---|---|
+| PostgreSQL 16 en Docker Compose | **Completado**: volumen `ticontrol_pgdata`, healthcheck y `.env`. |
+| Proyecto Django y usuario personalizado | **Completado**: Django 5.2.18, `AUTH_USER_MODEL = usuarios.Usuario`, roles `ADMIN`/`TECNICO`. |
+| Modelos y migraciones | **Completado**: áreas, empleados, equipos, asignaciones y mantenimientos; source of truth en migraciones. |
+| Admin de Django | **Completado**: búsqueda, filtros, autocompletado y validaciones de modelo. |
+| Datos de demostración | **Completado**: `seed_demo` idempotente y `seed_demo --reset`; 4 usuarios, 5 áreas, 5 empleados, 8 equipos, 5 asignaciones y 6 mantenimientos. |
+| Restricciones SQL | **Completado**: código único y en mayúsculas, serie única no vacía, una asignación activa por equipo y fechas coherentes. |
+| Artefactos SQL | **Completado**: `database/schema.sql`, `database/seed.sql` y `database/queries.sql`; script reproducible `scripts/export_sql.py` y restauración verificada en una base temporal. |
+| Pruebas y persistencia | **Completado**: 20 pruebas Django en verde y datos conservados al reiniciar el contenedor de PostgreSQL. |
+| API JSON y conexión del frontend | **Pendiente**: Fase 2. |
+
+**Conclusión:** el sistema ya tiene una base de datos real, protegida por restricciones y administrable, sobre la cual se puede construir la API sin rehacer el modelo.
 
 ---
 
@@ -162,10 +178,13 @@ ticontrol/
 │   ├── urls.py
 │   └── wsgi.py
 ├── apps/
+│   ├── core/
 │   ├── usuarios/
 │   ├── inventario/
 │   ├── asignaciones/
 │   └── mantenimiento/
+├── scripts/
+│   └── export_sql.py
 ├── templates/
 │   ├── base.html
 │   ├── login.html
@@ -192,6 +211,11 @@ ticontrol/
 └── README.md
 ```
 
+> La Fase 1 implementa `manage.py`, `config/`, `apps/`, `database/`,
+> `scripts/`, `compose.yaml`, `Dockerfile` y `requirements.txt`. Las carpetas
+> `templates/` y `static/` se incorporan en la Fase 2, al conectar el frontend
+> con la API.
+
 ---
 
 ## 4. Modelo de datos propuesto
@@ -204,7 +228,7 @@ ticontrol/
 | `areas` | `id`, `nombre`, `activo` | `nombre` único; normaliza el campo `area` que hoy es texto libre |
 | `empleados` | `id`, `nombres`, `apellidos`, `documento`, `cargo`, `area_id`, `email`, `activo`, timestamps | `documento` único; `area_id` FK; no borrar si tiene asignaciones |
 | `equipos` | `id`, `codigo_identificacion`, `tipo`, `marca`, `modelo`, `numero_serie`, `fecha_adquisicion`, `estado`, `ubicacion`, `observaciones`, timestamps | Código único y en mayúsculas; serie única cuando no esté vacía; estado con `choices` |
-| `asignaciones` | `id`, `equipo_id`, `empleado_id`, `fecha_entrega`, `fecha_devolucion_prevista`, `fecha_devolucion`, `observaciones_entrega`, `observaciones_devolucion`, `registrado_por_id`, timestamps | `fecha_devolucion` nula = activa; una sola activa por equipo; fechas coherentes |
+| `asignaciones` | `id`, `equipo_id`, `empleado_id`, `fecha_entrega`, `fecha_devolucion_prevista`, `fecha_devolucion`, `observaciones_entrega`, `observaciones_devolucion`, `registrado_por_id`, `devuelto_por_id`, timestamps | `fecha_devolucion` nula = activa; una sola activa por equipo; fechas coherentes; `devuelto_por_id` es opcional y registra quién recibió la devolución |
 | `mantenimientos` | `id`, `equipo_id`, `tecnico_id`, `registrado_por_id`, `fecha`, `tipo`, `descripcion`, `observaciones`, `resultado`, `estado_anterior`, `estado_nuevo`, timestamps | Técnico debe ser usuario con rol técnico; actualiza estado en transacción |
 | `auditoria` (opcional) | `id`, `usuario_id`, `accion`, `entidad`, `entidad_id`, `detalle`, `fecha`, `ip` | Registra cambios relevantes; no guarda contraseñas ni secretos |
 
@@ -349,15 +373,24 @@ El índice único parcial es la última barrera: si dos peticiones compiten, una
 
 **Criterio de aceptación:** la demo se completa sin errores de consola: login → equipos → asignar → devolver → mantenimiento → escáner → cerrar sesión. **Validado el 26/10/2026** con `node Interfax/tests/demo-store.test.cjs` y el smoke test E2E (escritorio, roles, persistencia, enlaces profundos y modo offline de dependencias).
 
-### Fase 1 — PostgreSQL + Django base (3–5 días)
+### Fase 1 — PostgreSQL + Django base (3–5 días) — COMPLETADA
 
-- [ ] `compose.yaml` con PostgreSQL 16, volumen, healthcheck y `.env`.
-- [ ] Proyecto Django con `AUTH_USER_MODEL` personalizado.
-- [ ] Modelos, migraciones, admin y comando `seed_demo`.
-- [ ] Exportar `database/schema.sql`.
-- [ ] Verificar persistencia tras reiniciar el contenedor.
+- [x] `compose.yaml` con PostgreSQL 16, volumen, healthcheck y `.env`.
+- [x] Proyecto Django con `AUTH_USER_MODEL` personalizado.
+- [x] Modelos, migraciones, admin y comando `seed_demo`.
+- [x] Exportar `database/schema.sql` (además `seed.sql` y `queries.sql`).
+- [x] Verificar persistencia tras reiniciar el contenedor.
 
-**Criterio de aceptación:** `docker compose up -d db`, `migrate`, `seed_demo`, `runserver`; el admin de Django muestra los datos y sobreviven a un reinicio.
+**Resultado (26/10/2026):** backend en `ticontrol/` con Django 5.2.18, psycopg
+3.3.6 y PostgreSQL 16.15. Se aplicaron las migraciones, se cargó la demo, se
+verificó el login del admin y se reinició el contenedor `db` conservando los
+conteos (4 usuarios, 5 áreas, 5 empleados, 8 equipos, 5 asignaciones y 6
+mantenimientos). Las 20 pruebas de Django finalizaron en verde con
+`docker compose run --rm web python manage.py test`.
+
+**Criterio de aceptación:** `docker compose up -d db`, `migrate`, `seed_demo`,
+`runserver`; el admin de Django muestra los datos y sobreviven a un reinicio.
+**Validado el 26/10/2026.**
 
 ### Fase 2 — API + conexión del frontend (4–6 días)
 
@@ -418,18 +451,18 @@ El índice único parcial es la última barrera: si dos peticiones compiten, una
 
 ## 7. Seguridad y calidad
 
-- [ ] Contraseñas con el hasher de Django y validadores de contraseña.
-- [ ] CSRF en todos los POST/PUT/PATCH/DELETE.
-- [ ] Cookie de sesión `HttpOnly`, `Secure` en producción y `SameSite=Lax`.
+- [x] Contraseñas con el hasher de Django y validadores de contraseña.
+- [x] CSRF en los formularios del admin; la API queda para la Fase 2.
+- [x] Cookie de sesión `HttpOnly` y `SameSite=Lax`; `Secure`/HSTS se activan en producción (Fase 4).
 - [ ] HTTPS y `SECURE_PROXY_SSL_HEADER` en Render.
-- [ ] Permisos verificados en el servidor, no solo botones ocultos.
-- [ ] Validación de datos en serializers y modelos.
-- [ ] ORM de Django; evitar SQL crudo.
-- [ ] Escapar HTML en el frontend.
-- [ ] Secretos en `.env`, nunca en Git.
-- [ ] Usuario de base de datos con privilegios mínimos.
+- [ ] Permisos de la aplicación verificados en la API (Fase 2); el admin ya aplica permisos de Django.
+- [x] Validación de datos en modelos y restricciones SQL; serializers en Fase 2.
+- [x] ORM de Django; evitar SQL crudo.
+- [x] Escapar HTML en el frontend.
+- [x] Secretos en `.env`, nunca en Git.
+- [ ] Usuario de base de datos con privilegios mínimos para producción.
 - [ ] Respaldo diario y prueba de restauración.
-- [ ] No usar datos reales de estudiantes; solo datos sintéticos.
+- [x] No usar datos reales de estudiantes; solo datos sintéticos.
 - [ ] Eliminar las credenciales demo en producción.
 
 ---
@@ -467,10 +500,11 @@ El índice único parcial es la última barrera: si dos peticiones compiten, una
 
 ## 10. Próximos pasos recomendados
 
-1. Crear el repositorio Git y commitear la maqueta actual.
-2. Implementar la Fase 0 (arreglos rápidos) para tener una demo estable.
-3. Crear el esqueleto Django + `compose.yaml` + PostgreSQL.
-4. Conectar primero Equipos y Login; luego Asignaciones, Mantenimiento y Escáner.
-5. Agregar tests y desplegar en Render.
+1. [x] Crear el repositorio Git y commitear la maqueta actual.
+2. [x] Implementar la Fase 0 (frontend estable con datos compartidos).
+3. [x] Crear el esqueleto Django + `compose.yaml` + PostgreSQL.
+4. Implementar la Fase 2: DRF, autenticación por sesión, serializers, permisos y endpoints.
+5. Conectar primero Equipos y Login; luego Asignaciones, Mantenimiento y Escáner.
+6. Agregar tests de API/E2E y desplegar en Render (Fases 3 y 4).
 
-**Siguiente decisión:** empezar por la Fase 0 (frontend) o por la Fase 1 (Django + PostgreSQL + Docker). Si el equipo es de varias personas, se pueden hacer en paralelo.
+**Siguiente decisión:** continuar con la Fase 2 (API DRF + conexión del frontend) sobre el modelo y las restricciones ya validados en PostgreSQL.
