@@ -125,17 +125,17 @@
 
     estadoBadge(estado) {
       const mapa = {
-        'Operativo': 'success',
-        'En reparación': 'warning',
-        'Dado de baja': 'secondary',
+        'Operativo': 'pill pill-menta',
+        'En reparación': 'pill pill-ambar',
+        'Dado de baja': 'pill pill-gris',
       };
-      return ui.badge(estado, mapa[estado] || 'light');
+      return `<span class="${mapa[estado] || 'pill pill-gris'}">${utils.escapeHtml(estado)}</span>`;
     },
 
     asignacionBadge(activa) {
       return activa
-        ? '<span class="badge text-bg-primary">Activa</span>'
-        : '<span class="badge text-bg-secondary">Devuelta</span>';
+        ? '<span class="pill pill-iris">Activa</span>'
+        : '<span class="pill pill-gris">Devuelta</span>';
     },
   };
 

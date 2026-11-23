@@ -15,6 +15,7 @@ from .views import (
     health,
     login_page,
     mantenimiento_page,
+    panel_page,
 )
 
 admin.site.site_header = "Control TI"
@@ -24,6 +25,8 @@ admin.site.index_title = "Administración del sistema"
 urlpatterns = [
     path("", login_page, name="home"),
     path("index.html", login_page, name="login-page"),
+    path("panel.html", panel_page, name="panel-page"),
+    # Páginas legacy: redirigen a la pantalla única con su sección.
     path("equipos.html", equipos_page, name="equipos-page"),
     path("asignaciones.html", asignaciones_page, name="asignaciones-page"),
     path("mantenimiento.html", mantenimiento_page, name="mantenimiento-page"),

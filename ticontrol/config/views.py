@@ -8,7 +8,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 
 @ensure_csrf_cookie
 def login_page(request):
-    """Pantalla de acceso; si ya hay sesión, entra directamente al sistema."""
+    """Pantalla de acceso; si ya hay sesión, entra directamente al panel."""
     if request.user.is_authenticated:
         next_url = request.GET.get("next") or ""
         if next_url and url_has_allowed_host_and_scheme(
@@ -17,32 +17,29 @@ def login_page(request):
             require_https=request.is_secure(),
         ):
             return redirect(next_url)
-        return redirect("equipos-page")
+        return redirect("panel-page")
     return render(request, "index.html")
 
 
 @login_required
 @ensure_csrf_cookie
-def equipos_page(request):
-    return render(request, "equipos.html")
+def panel_page(request):
+    """Pantalla única del sistema; las secciones visibles dependen del rol."""
+    return render(request, "panel.html")
 
 
-@login_required
-@ensure_csrf_cookie
-def asignaciones_page(request):
-    return render(request, "asignaciones.html")
+def _redirigir_panel(seccion):
+    @login_required
+    def pagina(request):
+        return redirect(f"/panel.html?seccion={seccion}")
+
+    return pagina
 
 
-@login_required
-@ensure_csrf_cookie
-def mantenimiento_page(request):
-    return render(request, "mantenimiento.html")
-
-
-@login_required
-@ensure_csrf_cookie
-def escaner_page(request):
-    return render(request, "escaner.html")
+equipos_page = _redirigir_panel("equipos")
+asignaciones_page = _redirigir_panel("asignaciones")
+mantenimiento_page = _redirigir_panel("mantenimiento")
+escaner_page = _redirigir_panel("escaner")
 
 
 def health(request):

@@ -49,17 +49,26 @@ function watch(page, label) {
   return { pageErrors, consoleErrors, failedRequests, httpErrors };
 }
 
-async function login(page, nextPath, username, password) {
+async function login(page, seccion, username, password) {
+  const nextPath = `/panel.html?seccion=${seccion}`;
   await page.goto(nextPath);
   await expect(page).toHaveURL(/\/\?next=/);
   await page.fill('#username', username);
   await page.fill('#password', password);
   await page.click('#loginBtn');
-  await page.waitForURL((url) => url.pathname === nextPath);
+  await page.waitForURL(`**/panel.html?seccion=${seccion}`);
 }
 
-async function filterTable(page, value) {
-  const search = page.locator('input[type="search"]').first();
+async function irSeccion(page, seccion) {
+  await page.click(`aside.app-sidebar a[data-nav-seccion="${seccion}"]`);
+  await page.waitForURL(`**/panel.html?seccion=${seccion}`);
+}
+
+async function filterTable(page, table, value) {
+  // DataTables coloca el buscador fuera del <table>; lo identifica con
+  // aria-controls apuntando al id de la tabla correspondiente.
+  const id = String(table).replace('#', '');
+  const search = page.locator(`input[type="search"][aria-controls="${id}"]`).first();
   await search.fill(value);
 }
 
@@ -69,7 +78,7 @@ async function rowByText(page, table, text) {
   return row;
 }
 
-test('administrador y técnico comparten datos, permisos y flujo operativo', async ({ browser }) => {
+test('una pantalla única con accesos según el rol: administrador y técnico', async ({ browser }) => {
   // Código único por intento: un reintento no choca con el equipo ya creado.
   const CODE = `TI-E2E-${Date.now().toString(36).toUpperCase()}-${Math.random()
     .toString(36)
@@ -80,14 +89,20 @@ test('administrador y técnico comparten datos, permisos y flujo operativo', asy
   const pageA = await contextA.newPage();
   const errorsA = watch(pageA, 'admin');
 
-  await login(pageA, '/equipos.html', 'admin', 'admin123');
-  await pageA.locator('#tablaEquipos tbody tr').first().waitFor();
-  await expect(pageA.locator('#btnNuevo')).toBeEnabled();
+  await login(pageA, 'equipos', 'admin', 'admin123');
+  await pageA.locator('#eqTabla tbody tr').first().waitFor();
+  await expect(pageA.locator('#eqBtnNuevo')).toBeEnabled();
+  await expect(pageA.locator('#eqBtnNuevo')).toBeVisible();
 
-  const initialTotal = Number((await pageA.textContent('#statTotal')).trim());
+  const initialTotal = Number((await pageA.textContent('#eqStatsTotal')).trim());
   expect(initialTotal).toBeGreaterThan(0);
   await expect(pageA.locator('#userName')).toHaveText('Administrador TI');
   await expect(pageA.locator('#userRol')).toHaveText('Administrador');
+
+  // El admin ve todas las secciones del menú.
+  for (const seccion of ['dashboard', 'equipos', 'asignaciones', 'mantenimiento', 'escaner', 'usuarios']) {
+    await expect(pageA.locator(`aside.app-sidebar a[data-nav-seccion="${seccion}"]`)).toBeVisible();
+  }
 
   const storage = await pageA.evaluate(() => ({
     local: { ...localStorage },
@@ -101,52 +116,64 @@ test('administrador y técnico comparten datos, permisos y flujo operativo', asy
   const pageB = await contextB.newPage();
   const errorsB = watch(pageB, 'tecnico');
 
-  await login(pageB, '/equipos.html', 'tecnico', 'tec123');
+  await login(pageB, 'equipos', 'tecnico', 'tec123');
   await expect(pageB.locator('#userRol')).toHaveText('Técnico');
-  await expect(pageB.locator('#btnNuevo')).toBeHidden();
-  await expect(pageB.locator('#tablaEquipos .btn-editar')).toHaveCount(0);
-  await expect(pageB.locator('#statTotal')).toHaveText(String(initialTotal));
+  await expect(pageB.locator('#eqBtnNuevo')).toBeHidden();
+  await pageB.locator('#eqTabla tbody tr').first().waitFor();
+  await expect(pageB.locator('#eqTabla .btn-editar')).toHaveCount(0);
+  await expect(pageB.locator('#eqStatsTotal')).toHaveText(String(initialTotal));
+
+  // El técnico NO ve Asignaciones ni Usuarios en el menú.
+  await expect(pageB.locator('aside.app-sidebar a[data-nav-seccion="asignaciones"]')).toBeHidden();
+  await expect(pageB.locator('aside.app-sidebar a[data-nav-seccion="usuarios"]')).toBeHidden();
+
+  // Ni forzando la URL: cae en el panel general.
+  await pageB.goto('/panel.html?seccion=asignaciones');
+  await expect(pageB.locator('[data-seccion="asignaciones"]')).toBeHidden();
+  await expect(pageB.locator('[data-seccion="dashboard"]')).toBeVisible();
+  await pageB.goto('/panel.html?seccion=equipos');
+  await pageB.locator('#eqTabla tbody tr').first().waitFor();
 
   // Alta de equipo y rechazo de código duplicado desde el navegador admin.
-  await pageA.click('#btnNuevo');
-  await expect(pageA.locator('#modalEquipo')).toBeVisible();
-  await pageA.fill('#codigo', CODE.toLowerCase());
-  await pageA.selectOption('#tipo', 'Laptop');
-  await pageA.fill('#marca', 'Marca E2E');
-  await pageA.fill('#modelo', 'Modelo E2E');
-  await pageA.fill('#serie', SERIAL);
-  await pageA.fill('#fecha', TODAY);
-  await pageA.selectOption('#estado', 'Operativo');
-  await pageA.fill('#ubicacion', 'Laboratorio E2E');
-  await pageA.fill('#observaciones', '<b>XSS</b>');
-  await pageA.click('#formEquipo button[type="submit"]');
-  await expect(pageA.locator('#modalEquipo')).toBeHidden();
-  await expect(pageA.locator('#statTotal')).toHaveText(String(initialTotal + 1));
+  await pageA.click('#eqBtnNuevo');
+  await expect(pageA.locator('#eqModal')).toBeVisible();
+  await pageA.fill('#eqCodigo', CODE.toLowerCase());
+  await pageA.selectOption('#eqTipo', 'Laptop');
+  await pageA.fill('#eqMarca', 'Marca E2E');
+  await pageA.fill('#eqModelo', 'Modelo E2E');
+  await pageA.fill('#eqSerie', SERIAL);
+  await pageA.fill('#eqFecha', TODAY);
+  await pageA.selectOption('#eqEstado', 'Operativo');
+  await pageA.fill('#eqUbicacion', 'Laboratorio E2E');
+  await pageA.fill('#eqObservaciones', '<b>XSS</b>');
+  await pageA.click('#eqForm button[type="submit"]');
+  await expect(pageA.locator('#eqModal')).toBeHidden();
+  await expect(pageA.locator('#eqStatsTotal')).toHaveText(String(initialTotal + 1));
 
-  await filterTable(pageA, CODE);
-  let createdRow = await rowByText(pageA, '#tablaEquipos', CODE);
+  await filterTable(pageA, '#eqTabla', CODE);
+  let createdRow = await rowByText(pageA, '#eqTabla', CODE);
   await expect(createdRow).toContainText(CODE);
   await expect(createdRow.locator('.btn-etiqueta')).toHaveCount(1);
 
-  await pageA.click('#btnNuevo');
-  await expect(pageA.locator('#modalEquipo')).toBeVisible();
-  await pageA.fill('#codigo', CODE);
-  await pageA.selectOption('#tipo', 'Laptop');
-  await pageA.fill('#marca', 'Duplicada');
-  await pageA.fill('#modelo', 'Duplicada');
-  await pageA.fill('#serie', `${SERIAL}-DUP`);
-  await pageA.fill('#fecha', TODAY);
-  await pageA.click('#formEquipo button[type="submit"]');
-  await expect(pageA.locator('#modalEquipoAlert')).toContainText(/existe/i);
-  await expect(pageA.locator('#modalEquipo')).toBeVisible();
-  await pageA.click('#modalEquipo .btn-close');
-  await expect(pageA.locator('#modalEquipo')).toBeHidden();
+  await pageA.click('#eqBtnNuevo');
+  await expect(pageA.locator('#eqModal')).toBeVisible();
+  await pageA.fill('#eqCodigo', CODE);
+  await pageA.selectOption('#eqTipo', 'Laptop');
+  await pageA.fill('#eqMarca', 'Duplicada');
+  await pageA.fill('#eqModelo', 'Duplicada');
+  await pageA.fill('#eqSerie', `${SERIAL}-DUP`);
+  await pageA.fill('#eqFecha', TODAY);
+  await pageA.click('#eqForm button[type="submit"]');
+  await expect(pageA.locator('#eqModalAlert')).toContainText(/existe/i);
+  await expect(pageA.locator('#eqModal')).toBeVisible();
+  await pageA.click('#eqModal .btn-close');
+  await expect(pageA.locator('#eqModal')).toBeHidden();
 
   // El segundo navegador ve el equipo creado en PostgreSQL.
   await pageB.reload();
-  await pageB.locator('#tablaEquipos tbody tr').first().waitFor();
-  await filterTable(pageB, CODE);
-  await rowByText(pageB, '#tablaEquipos', CODE);
+  await pageB.locator('#eqTabla tbody tr').first().waitFor();
+  await filterTable(pageB, '#eqTabla', CODE);
+  await rowByText(pageB, '#eqTabla', CODE);
 
   // La autorización real se aplica en Django aunque se llame la API directo.
   const deniedStatus = await pageB.evaluate(
@@ -170,91 +197,132 @@ test('administrador y técnico comparten datos, permisos y flujo operativo', asy
   );
   expect(deniedStatus).toBe(403);
 
-  // Asignación y devolución.
-  await pageA.click('aside.app-sidebar a[href="asignaciones.html"]');
-  await pageA.waitForURL('**/asignaciones.html');
-  await pageA.locator('#tablaAsignaciones tbody tr').first().waitFor();
+  // Asignación y devolución (sección solo admin).
+  await irSeccion(pageA, 'asignaciones');
+  await pageA.locator('#asgTabla tbody tr').first().waitFor();
 
-  await pageA.click('#btnNueva');
-  await expect(pageA.locator('#modalAsignacion')).toBeVisible();
-  const activeBefore = Number((await pageA.textContent('#statActivas')).trim());
-  await pageA.selectOption('#equipo', CODE);
-  await pageA.selectOption('#empleado', { index: 1 });
-  await pageA.fill('#fechaEntrega', TODAY);
-  await pageA.fill('#fechaPrevista', NEXT_MONTH);
-  await pageA.fill('#obsEntrega', 'Prueba E2E');
-  await pageA.click('#formAsignacion button[type="submit"]');
-  await expect(pageA.locator('#modalAsignacion')).toBeHidden();
-  await expect(pageA.locator('#statActivas')).toHaveText(String(activeBefore + 1));
+  await pageA.click('#asgBtnNueva');
+  await expect(pageA.locator('#asgModal')).toBeVisible();
+  const activeBefore = Number((await pageA.textContent('#asgStatsActivas')).trim());
+  await pageA.selectOption('#asgEquipo', CODE);
+  await pageA.selectOption('#asgEmpleado', { index: 1 });
+  await pageA.fill('#asgFechaEntrega', TODAY);
+  await pageA.fill('#asgFechaPrevista', NEXT_MONTH);
+  await pageA.fill('#asgObsEntrega', 'Prueba E2E');
+  await pageA.click('#asgForm button[type="submit"]');
+  await expect(pageA.locator('#asgModal')).toBeHidden();
+  await expect(pageA.locator('#asgStatsActivas')).toHaveText(String(activeBefore + 1));
 
-  await filterTable(pageA, CODE);
-  const assignedRow = await rowByText(pageA, '#tablaAsignaciones', CODE);
+  await filterTable(pageA, '#asgTabla', CODE);
+  const assignedRow = await rowByText(pageA, '#asgTabla', CODE);
   await expect(assignedRow).toContainText('Activa');
   await assignedRow.locator('.btn-devolver').click();
-  await expect(pageA.locator('#modalDevolucion')).toBeVisible();
-  await pageA.fill('#fechaDevolucion', TODAY);
-  await pageA.fill('#obsDevolucion', 'Devuelto E2E');
-  await pageA.click('#formDevolucion button[type="submit"]');
-  await expect(pageA.locator('#modalDevolucion')).toBeHidden();
-  await expect(pageA.locator('#statActivas')).toHaveText(String(activeBefore));
-  const returnedRow = await rowByText(pageA, '#tablaAsignaciones', CODE);
+  await expect(pageA.locator('#asgModalDevolucion')).toBeVisible();
+  await pageA.fill('#asgFechaDevolucion', TODAY);
+  await pageA.fill('#asgObsDevolucion', 'Devuelto E2E');
+  await pageA.click('#asgFormDevolucion button[type="submit"]');
+  await expect(pageA.locator('#asgModalDevolucion')).toBeHidden();
+  await expect(pageA.locator('#asgStatsActivas')).toHaveText(String(activeBefore));
+  const returnedRow = await rowByText(pageA, '#asgTabla', CODE);
   await expect(returnedRow).toContainText('Devuelta');
 
   // Mantenimiento y actualización atómica del estado del equipo.
-  await pageA.click('aside.app-sidebar a[href="mantenimiento.html"]');
-  await pageA.waitForURL('**/mantenimiento.html');
-  await pageA.locator('#tablaMantenimientos tbody tr').first().waitFor();
+  await irSeccion(pageA, 'mantenimiento');
+  await pageA.locator('#manTabla tbody tr').first().waitFor();
 
-  await pageA.click('#btnNuevo');
-  await expect(pageA.locator('#modalMantenimiento')).toBeVisible();
-  const maintenanceBefore = Number((await pageA.textContent('#statTotal')).trim());
-  await pageA.selectOption('#equipo', CODE);
-  await pageA.fill('#fecha', TODAY);
-  await pageA.selectOption('#tipo', 'Reparación');
-  await pageA.selectOption('#tecnico', 'tecnico');
-  await pageA.selectOption('#resultado', 'En reparación');
-  await pageA.fill('#descripcion', 'Intervención E2E');
-  await pageA.click('#formMantenimiento button[type="submit"]');
-  await expect(pageA.locator('#modalMantenimiento')).toBeHidden();
-  await expect(pageA.locator('#statTotal')).toHaveText(String(maintenanceBefore + 1));
+  await pageA.click('#manBtnNuevo');
+  await expect(pageA.locator('#manModal')).toBeVisible();
+  const maintenanceBefore = Number((await pageA.textContent('#manStatsTotal')).trim());
+  await pageA.selectOption('#manEquipo', CODE);
+  await pageA.fill('#manFecha', TODAY);
+  await pageA.selectOption('#manTipo', 'Reparación');
+  await pageA.selectOption('#manTecnico', 'tecnico');
+  await pageA.selectOption('#manResultado', 'En reparación');
+  await pageA.fill('#manDescripcion', 'Intervención E2E');
+  await pageA.click('#manForm button[type="submit"]');
+  await expect(pageA.locator('#manModal')).toBeHidden();
+  await expect(pageA.locator('#manStatsTotal')).toHaveText(String(maintenanceBefore + 1));
 
-  await pageA.click('aside.app-sidebar a[href="equipos.html"]');
-  await pageA.waitForURL('**/equipos.html');
-  await pageA.locator('#tablaEquipos tbody tr').first().waitFor();
-  await filterTable(pageA, CODE);
-  createdRow = await rowByText(pageA, '#tablaEquipos', CODE);
+  await irSeccion(pageA, 'equipos');
+  await pageA.locator('#eqTabla tbody tr').first().waitFor();
+  await filterTable(pageA, '#eqTabla', CODE);
+  createdRow = await rowByText(pageA, '#eqTabla', CODE);
   await expect(createdRow).toContainText('En reparación');
 
   // Escáner: ficha existente y 404 controlado.
-  await pageA.click('aside.app-sidebar a[href="escaner.html"]');
-  await pageA.waitForURL('**/escaner.html');
-  await pageA.fill('#codigoManual', 'TI-LAP-001');
-  await pageA.press('#codigoManual', 'Enter');
-  await expect(pageA.locator('#fichaEquipo')).toBeVisible();
-  await expect(pageA.locator('#fichaCodigo')).toHaveText('TI-LAP-001');
-  await expect(pageA.locator('#fichaBody')).toContainText('Juan Pérez');
+  await irSeccion(pageA, 'escaner');
+  await pageA.fill('#escCodigoManual', 'TI-LAP-001');
+  await pageA.press('#escCodigoManual', 'Enter');
+  await expect(pageA.locator('#escFichaEquipo')).toBeVisible();
+  await expect(pageA.locator('#escFichaCodigo')).toHaveText('TI-LAP-001');
+  await expect(pageA.locator('#escFichaBody')).toContainText('Juan Pérez');
 
-  await pageA.fill('#codigoManual', UNKNOWN);
-  await pageA.press('#codigoManual', 'Enter');
-  await expect(pageA.locator('#pageAlert')).toContainText(/no existe/i);
-  await expect(pageA.locator('#fichaEquipo')).toBeHidden();
+  await pageA.fill('#escCodigoManual', UNKNOWN);
+  await pageA.press('#escCodigoManual', 'Enter');
+  await expect(pageA.locator('#escAlert')).toContainText(/no existe/i);
+  await expect(pageA.locator('#escFichaEquipo')).toBeHidden();
 
-  // El técnico puede registrar mantenimiento; el selector se fija a sí mismo.
-  await pageB.click('aside.app-sidebar a[href="mantenimiento.html"]');
-  await pageB.waitForURL('**/mantenimiento.html');
-  await pageB.locator('#tablaMantenimientos tbody tr').first().waitFor();
-  await pageB.click('#btnNuevo');
-  await expect(pageB.locator('#modalMantenimiento')).toBeVisible();
-  await expect(pageB.locator('#tecnico')).toBeDisabled();
-  await expect(pageB.locator('#tecnico')).toHaveValue('tecnico');
-  await pageB.click('#modalMantenimiento .btn-close');
-  await expect(pageB.locator('#modalMantenimiento')).toBeHidden();
+  // Gestión de usuarios (sección solo admin): alta, edición y desactivación.
+  await irSeccion(pageA, 'usuarios');
+  await pageA.locator('#usrTabla tbody tr').first().waitFor();
+  const usuarioNuevo = `e2e${Date.now().toString(36).slice(-6)}`;
+
+  await pageA.click('#usrBtnNuevo');
+  await expect(pageA.locator('#usrModal')).toBeVisible();
+  await pageA.fill('#usrUsername', usuarioNuevo);
+  await pageA.fill('#usrPassword', 'clave123');
+  await pageA.selectOption('#usrRol', 'Tecnico');
+  await pageA.fill('#usrNombre', 'Técnico');
+  await pageA.fill('#usrApellidos', 'E2E');
+  await pageA.click('#usrForm button[type="submit"]');
+  await expect(pageA.locator('#usrModal')).toBeHidden();
+  await filterTable(pageA, '#usrTabla', usuarioNuevo);
+  const usuarioRow = await rowByText(pageA, '#usrTabla', usuarioNuevo);
+  await expect(usuarioRow).toContainText('Técnico');
+
+  await usuarioRow.locator('.btn-editar').click();
+  await expect(pageA.locator('#usrModal')).toBeVisible();
+  await expect(pageA.locator('#usrUsername')).toBeDisabled();
+  await pageA.selectOption('#usrRol', 'Administrador');
+  await pageA.click('#usrForm button[type="submit"]');
+  await expect(pageA.locator('#usrModal')).toBeHidden();
+  await filterTable(pageA, '#usrTabla', usuarioNuevo);
+  const usuarioRow2 = await rowByText(pageA, '#usrTabla', usuarioNuevo);
+  await expect(usuarioRow2).toContainText('Administrador');
+
+  await usuarioRow2.locator('.btn-editar').click();
+  await expect(pageA.locator('#usrModal')).toBeVisible();
+  await pageA.uncheck('#usrActivo');
+  await pageA.click('#usrForm button[type="submit"]');
+  await expect(pageA.locator('#usrModal')).toBeHidden();
+  await filterTable(pageA, '#usrTabla', usuarioNuevo);
+  await expect(await rowByText(pageA, '#usrTabla', usuarioNuevo)).toContainText('Inactiva');
+
+  // El técnico registra mantenimiento; el selector se fija a sí mismo.
+  await irSeccion(pageB, 'mantenimiento');
+  await pageB.locator('#manTabla tbody tr').first().waitFor();
+  await expect(pageB.locator('#manTitulo')).toHaveText('Mis mantenimientos');
+  await pageB.click('#manBtnNuevo');
+  await expect(pageB.locator('#manModal')).toBeVisible();
+  await expect(pageB.locator('#manTecnico')).toBeDisabled();
+  await expect(pageB.locator('#manTecnico')).toHaveValue('tecnico');
+  await pageB.click('#manModal .btn-close');
+  await expect(pageB.locator('#manModal')).toBeHidden();
+
+  // El técnico solo ve sus propias intervenciones en la tabla.
+  const tecnicosVisibles = await pageB.$$eval('#manTabla tbody tr', (rows) =>
+    rows.map((row) => row.textContent || '')
+  );
+  expect(tecnicosVisibles.length).toBeGreaterThan(0);
+  for (const fila of tecnicosVisibles) {
+    expect(fila).not.toContain('Pedro Sánchez');
+  }
 
   // Logout real y guardia del servidor.
   await pageA.click('aside.app-sidebar a[data-logout]');
   await pageA.waitForURL((url) => url.pathname === '/');
-  await pageA.goto('/equipos.html');
-  await pageA.waitForURL(/\/\?next=\/equipos\.html$/);
+  await pageA.goto('/panel.html');
+  await pageA.waitForURL(/\/\?next=\/panel\.html$/);
 
   await pageB.click('aside.app-sidebar a[data-logout]');
   await pageB.waitForURL((url) => url.pathname === '/');
@@ -280,11 +348,11 @@ test('la etiqueta Code128 generada se imprime y se puede decodificar', async ({ 
   const page = await context.newPage();
   const errors = watch(page, 'etiqueta');
 
-  await login(page, '/escaner.html', 'admin', 'admin123');
-  await page.fill('#codigoManual', 'TI-LAP-001');
-  await page.press('#codigoManual', 'Enter');
-  await expect(page.locator('#fichaEquipo')).toBeVisible();
-  await expect(page.locator('#btnImprimirEtiqueta')).toBeEnabled();
+  await login(page, 'escaner', 'admin', 'admin123');
+  await page.fill('#escCodigoManual', 'TI-LAP-001');
+  await page.press('#escCodigoManual', 'Enter');
+  await expect(page.locator('#escFichaEquipo')).toBeVisible();
+  await expect(page.locator('#escBtnEtiqueta')).toBeEnabled();
 
   await page.evaluate(() => {
     window.__printCalled = false;
@@ -292,7 +360,7 @@ test('la etiqueta Code128 generada se imprime y se puede decodificar', async ({ 
       window.__printCalled = true;
     };
   });
-  await page.click('#btnImprimirEtiqueta');
+  await page.click('#escBtnEtiqueta');
 
   expect(await page.evaluate(() => window.__printCalled)).toBe(true);
   await expect(page.locator('#etiquetaImpresion .asset-label')).toHaveAttribute(
@@ -349,8 +417,8 @@ test('el escáner usa ZXing cuando BarcodeDetector no existe', async ({ browser 
   const page = await context.newPage();
   const errors = watch(page, 'zxing');
 
-  await login(page, '/escaner.html', 'admin', 'admin123');
-  expect(await page.locator('#viewport').getAttribute('data-scan-engine')).toBeNull();
+  await login(page, 'escaner', 'admin', 'admin123');
+  expect(await page.locator('#escViewport').getAttribute('data-scan-engine')).toBeNull();
 
   const setup = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -371,10 +439,10 @@ test('el escáner usa ZXing cuando BarcodeDetector no existe', async ({ browser 
   expect(setup.hasStream).toBe(true);
   expect(setup.width).toBeGreaterThan(100);
 
-  await page.click('#btnCamara');
-  await expect(page.locator('#viewport')).toHaveAttribute('data-scan-engine', 'zxing');
-  await expect(page.locator('#fichaEquipo')).toBeVisible({ timeout: 20000 });
-  await expect(page.locator('#fichaCodigo')).toHaveText('TI-LAP-001');
+  await page.click('#escBtnCamara');
+  await expect(page.locator('#escViewport')).toHaveAttribute('data-scan-engine', 'zxing');
+  await expect(page.locator('#escFichaEquipo')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('#escFichaCodigo')).toHaveText('TI-LAP-001');
 
   expect(errors.pageErrors).toEqual([]);
   expect(errors.consoleErrors).toEqual([]);

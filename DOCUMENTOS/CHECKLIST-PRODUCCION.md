@@ -1,21 +1,23 @@
-# Checklist de producción y aceptación — Fase 4
+# Checklist de producción y aceptación — Fases 4 y 5
 
 **Proyecto:** Sistema de Control de Equipos Informáticos (TI)  
-**Fecha de verificación local:** 26/10/2026  
+**Fecha de verificación local:** 26/10/2026 (Fase 4) · 16/11/2026 (Fase 5: roles y pantalla única)  
 **Entorno:** Windows 11 · Docker Desktop · PostgreSQL 16 · Python 3.13 en contenedor · Edge headless para E2E local; Chromium 1.64.1 en CI.
 
 > **Estado:** configuración de producción y respaldo verificados localmente.
-> La publicación HTTPS en Render está preparada en `render.yaml`, pero queda
-> pendiente de conectar el repositorio a una cuenta de Render. No se declara una
-> URL pública hasta comprobarla.
+> La Fase 5 añade la separación completa de roles (admin vs técnico) y la
+> pantalla única `panel.html` con secciones por rol, incluida la gestión de
+> usuarios. La publicación HTTPS en Render está preparada en `render.yaml`,
+> pero queda pendiente de conectar el repositorio a una cuenta de Render. No
+> se declara una URL pública hasta comprobarla.
 
 ---
 
 ## 1. Evidencia ejecutada
 
-| Verificación | Comando o medio | Resultado (26/10/2026) |
+| Verificación | Comando o medio | Resultado |
 |---|---|---|
-| Suite Django | `docker compose run --rm web python manage.py test` | **41 pruebas OK** |
+| Suite Django | `docker compose run --rm web python manage.py test` | **58 pruebas OK** (16/11/2026) |
 | E2E Playwright | `npm run test:e2e` | **3 pruebas OK** |
 | Esquema OpenAPI | `python manage.py spectacular --file /tmp/schema.yml --validate` | Sin errores |
 | Migraciones pendientes | `python manage.py makemigrations --check --dry-run` | `No changes detected` |
@@ -27,10 +29,11 @@
 | Redirección HTTPS | Petición HTTP a una página interna | Redirección a HTTPS |
 | Respaldo | `python scripts/backup_restore.py backup` | Dump custom + SHA-256 |
 | Restauración | `python scripts/backup_restore.py verify` | Restaurada en base temporal y comparada |
-| Códigos de aceptación | E2E de dos navegadores | Técnico `403`, duplicado `400`, escáner inexistente `404` |
+| Códigos de aceptación | E2E de dos navegadores | Técnico `403` (equipos, asignaciones, usuarios), duplicado `400`, escáner inexistente `404` |
 | Etiqueta | E2E con ZXing | `TI-LAP-001` decodificado desde la etiqueta generada |
 | Escáner extendido | E2E con cámara sintética | ZXing se activa sin `BarcodeDetector` |
-| Capturas del manual | `npm run capture:manual` | 7 PNG en `DOCUMENTOS/capturas/` |
+| Roles (Fase 5) | E2E con dos sesiones en la pantalla única | El técnico no ve Asignaciones/Usuarios ni puede forzarlas por URL; solo ve sus mantenimientos; admin gestiona usuarios |
+| Capturas del manual | `npm run capture:manual` | 10 PNG en `DOCUMENTOS/capturas/` |
 
 **Respaldo verificado:**
 

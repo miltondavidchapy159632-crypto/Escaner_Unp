@@ -20,6 +20,11 @@ async function screenshot(page, filename, options = {}) {
   console.log(`Captura: ${path.relative(process.cwd(), target)}`);
 }
 
+async function irSeccion(page, seccion) {
+  await page.click(`aside.app-sidebar a[data-nav-seccion="${seccion}"]`);
+  await page.waitForURL(`**/panel.html?seccion=${seccion}`);
+}
+
 async function main() {
   fs.mkdirSync(outputDir, { recursive: true });
 
@@ -47,35 +52,34 @@ async function main() {
   await page.evaluate(() => document.fonts.ready);
   await screenshot(page, '01-login.png', { fullPage: true });
 
+  // ----- Sesión del administrador -----
   await page.fill('#username', 'admin');
   await page.fill('#password', 'admin123');
   await page.click('#loginBtn');
-  await page.waitForURL('**/equipos.html');
-  await waitForTable(page, '#tablaEquipos');
+  await page.waitForURL('**/panel.html');
+  await irSeccion(page, 'equipos');
+  await waitForTable(page, '#eqTabla');
   await screenshot(page, '02-equipos.png', { fullPage: true });
 
-  await page.click('#btnNuevo');
-  await page.locator('#modalEquipo').waitFor({ state: 'visible' });
+  await page.click('#eqBtnNuevo');
+  await page.locator('#eqModal').waitFor({ state: 'visible' });
   await page.waitForTimeout(250);
   await screenshot(page, '03-modal-equipo.png');
-  await page.click('#modalEquipo .btn-close');
-  await page.locator('#modalEquipo').waitFor({ state: 'hidden' });
+  await page.click('#eqModal .btn-close');
+  await page.locator('#eqModal').waitFor({ state: 'hidden' });
 
-  await page.click('aside.app-sidebar a[href="asignaciones.html"]');
-  await page.waitForURL('**/asignaciones.html');
-  await waitForTable(page, '#tablaAsignaciones');
+  await irSeccion(page, 'asignaciones');
+  await waitForTable(page, '#asgTabla');
   await screenshot(page, '04-asignaciones.png', { fullPage: true });
 
-  await page.click('aside.app-sidebar a[href="mantenimiento.html"]');
-  await page.waitForURL('**/mantenimiento.html');
-  await waitForTable(page, '#tablaMantenimientos');
+  await irSeccion(page, 'mantenimiento');
+  await waitForTable(page, '#manTabla');
   await screenshot(page, '05-mantenimiento.png', { fullPage: true });
 
-  await page.click('aside.app-sidebar a[href="escaner.html"]');
-  await page.waitForURL('**/escaner.html');
-  await page.fill('#codigoManual', 'TI-LAP-001');
-  await page.press('#codigoManual', 'Enter');
-  await page.locator('#fichaEquipo').waitFor({ state: 'visible' });
+  await irSeccion(page, 'escaner');
+  await page.fill('#escCodigoManual', 'TI-LAP-001');
+  await page.press('#escCodigoManual', 'Enter');
+  await page.locator('#escFichaEquipo').waitFor({ state: 'visible' });
   await page.evaluate(() => document.fonts.ready);
   // Ventana alta para que el sidebar fijo y la ficha completa entren en una
   // sola captura sin el desplazamiento artificial de fullPage.
@@ -86,7 +90,7 @@ async function main() {
   await page.evaluate(() => {
     window.print = () => {};
   });
-  await page.click('#btnImprimirEtiqueta');
+  await page.click('#escBtnEtiqueta');
   await page.locator('#etiquetaImpresion .asset-label').waitFor({ state: 'attached' });
   await page.emulateMedia({ media: 'print' });
   await page.evaluate(() => {
@@ -101,12 +105,46 @@ async function main() {
   await page.emulateMedia({ media: 'screen' });
   console.log(`Captura: ${path.relative(process.cwd(), path.join(outputDir, '07-etiqueta-code128.png'))}`);
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await irSeccion(page, 'usuarios');
+  await waitForTable(page, '#usrTabla');
+  await screenshot(page, '08-usuarios.png', { fullPage: true });
+
+  await context.close();
+
+  // ----- Sesión del técnico: menú reducido y "Mis mantenimientos" -----
+  const contextTecnico = await browser.newContext({
+    baseURL,
+    viewport: { width: 1440, height: 900 },
+    locale: 'es-CO',
+    timezoneId: 'America/Bogota',
+  });
+  const pageTecnico = await contextTecnico.newPage();
+  pageTecnico.on('pageerror', (error) => errors.push(`pageerror(tecnico): ${error.message}`));
+  pageTecnico.on('console', (message) => {
+    if (message.type() === 'error') errors.push(`console(tecnico): ${message.text()}`);
+  });
+
+  await pageTecnico.goto('/panel.html?seccion=equipos');
+  await pageTecnico.locator('#loginBtn').waitFor({ state: 'visible' });
+  await pageTecnico.fill('#username', 'tecnico');
+  await pageTecnico.fill('#password', 'tec123');
+  await pageTecnico.click('#loginBtn');
+  await pageTecnico.waitForURL('**/panel.html?seccion=equipos');
+  await waitForTable(pageTecnico, '#eqTabla');
+  await screenshot(pageTecnico, '09-panel-tecnico.png', { fullPage: true });
+
+  await irSeccion(pageTecnico, 'mantenimiento');
+  await waitForTable(pageTecnico, '#manTabla');
+  await screenshot(pageTecnico, '10-mis-mantenimientos.png', { fullPage: true });
+
+  await contextTecnico.close();
+  await browser.close();
+
   if (errors.length) {
     throw new Error(`Errores en el navegador:\n${errors.join('\n')}`);
   }
 
-  await context.close();
-  await browser.close();
   console.log(`Capturas actualizadas en ${path.relative(process.cwd(), outputDir)}`);
 }
 

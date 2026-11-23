@@ -1,17 +1,21 @@
 # Sistema de Control de Equipos Informáticos (TI)
 
-Sistema web para la gestión del parque informático de una universidad. Las
-cinco pantallas de la interfaz están integradas con una API Django REST
-Framework y una base de datos PostgreSQL; ya no existe un frontend separado ni
-persistencia de datos en el navegador.
+Sistema web para la gestión del parque informático de una universidad. La
+interfaz es una **pantalla única** (`panel.html`) cuyas secciones y acciones se
+derivan del rol del usuario; está integrada con una API Django REST Framework y
+una base de datos PostgreSQL. No existe un frontend separado ni persistencia de
+datos en el navegador.
 
 > **Estado:** Fases 0–4 implementadas y verificadas localmente (26/10/2026).
-> La demo funciona con Docker, los datos son compartidos entre navegadores, las
-> etiquetas Code128 se imprimen desde la interfaz y el flujo crítico se ejecuta
-> con Playwright. La configuración de Render/Gunicorn/WhiteNoise, el respaldo
-> restaurado y las capturas del manual están listos; la publicación HTTPS
-> pública queda pendiente de conectar el repositorio a una cuenta de Render.
-> Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) y
+> Con la Fase 5 (roles y pantalla única) el administrador y el técnico tienen
+> funcionalidades claramente separadas: el admin gestiona equipos, asignaciones,
+> usuarios y catálogos; el técnico solo consulta equipos, escanea y registra sus
+> propios mantenimientos. La demo funciona con Docker, los datos son compartidos
+> entre navegadores, las etiquetas Code128 se imprimen desde la interfaz y el
+> flujo crítico se ejecuta con Playwright. La configuración de Render/Gunicorn/
+> WhiteNoise, el respaldo restaurado y las capturas del manual están listos; la
+> publicación HTTPS pública queda pendiente de conectar el repositorio a una
+> cuenta de Render. Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) y
 > [`DOCUMENTOS/CHECKLIST-PRODUCCION.md`](DOCUMENTOS/CHECKLIST-PRODUCCION.md).
 
 ---
@@ -33,7 +37,11 @@ PostgreSQL 16
 ```
 
 - Las páginas HTML son plantillas servidas por Django y protegidas con
-  `login_required`.
+  `login_required`. La interfaz es una única pantalla (`panel.html`) con
+  secciones internas: la visibilidad de cada sección y de cada acción depende
+  del rol del usuario autenticado.
+- Las URLs legacy (`/equipos.html`, `/asignaciones.html`, …) redirigen a la
+  sección correspondiente del panel para no romper enlaces ni favoritos.
 - La sesión real vive en una cookie `HttpOnly` de Django. El frontend no
   guarda usuarios, contraseñas ni registros en `localStorage`.
 - Las operaciones de escritura exigen el token CSRF; la API responde `401`
@@ -44,29 +52,58 @@ PostgreSQL 16
   JsBarcode 3.11.6, ZXing 0.21.3 y Swagger UI se sirven localmente desde
   `ticontrol/static/vendor/` y `drf-spectacular-sidecar`. Una vez levantado el
   entorno, la interfaz, las etiquetas y la documentación funcionan sin internet.
+- El estilo visual usa un **tema oscuro total** (fondo `#0D1017`, acentos
+  turquesa/esmeralda, pills de estado translúcidos) con **sidebar oscuro**,
+  barra superior con búsqueda global y login de tarjeta centrada, implementado
+  solo con CSS local y fuentes del sistema.
 
 ## 2. Funcionalidad
 
 - **Login y sesión:** autenticación contra Django, opción *Recordarme* con
   sesión extendida a 30 días, cierre de sesión y redirección segura a la
   pantalla solicitada.
+- **Panel único:** una sola pantalla con secciones (Panel, Equipos,
+  Asignaciones, Mantenimiento, Escáner y Usuarios). El menú y las acciones se
+  muestran u ocultan según el rol; forzar una sección ajena desde la URL es
+  bloqueado también en el servidor.
 - **Equipos:** inventario con métricas, búsqueda, filtro por estado, alta,
   edición y ficha técnica con responsable e historial. La ficha y la tabla
   permiten imprimir una etiqueta Code128 con el código del equipo.
 - **Etiquetas:** JsBarcode genera el código de barras localmente y la vista de
   impresión aísla la etiqueta del resto de la interfaz. El código impreso se
   puede leer con el escáner del sistema.
-- **Asignaciones:** vínculo equipo-empleado con fecha de devolución prevista,
-  validación de disponibilidad, devolución e historial.
+- **Asignaciones (solo admin):** vínculo equipo-empleado con fecha de
+  devolución prevista, validación de disponibilidad, devolución e historial.
+  El técnico no accede a esta sección ni a sus endpoints.
 - **Mantenimiento:** revisiones y reparaciones que actualizan el estado del
   equipo en una transacción. El técnico autenticado solo puede registrarse a
-  sí mismo; el administrador puede elegir el técnico responsable.
+  sí mismo y solo ve sus propias intervenciones; el administrador ve el
+  historial completo y elige el técnico responsable.
 - **Escáner:** cámara con `BarcodeDetector` y respaldo automático a ZXing cuando
   el navegador no implementa la API nativa. Conserva el lector USB, el ingreso
-  manual, la ficha completa y la impresión de etiquetas.
-- **Roles:** el administrador gestiona equipos, asignaciones y devoluciones;
-  el técnico puede consultar y registrar mantenimiento. La autorización real
-  se aplica en el servidor.
+  manual, la ficha completa y la impresión de etiquetas. Disponible para ambos
+  roles; la cámara se apaga al cambiar de sección.
+- **Usuarios (solo admin):** alta y edición de cuentas, rol (Administrador /
+  Técnico), estado activo/inactivo y cambio de contraseña. El backend protege
+  la cuenta propia y garantiza que siempre quede al menos un administrador
+  activo.
+- **Catálogos (solo admin):** alta de áreas y empleados desde la API (los
+  equipos y las asignaciones los consumen).
+
+### Matriz de roles
+
+| Funcionalidad | Administrador | Técnico |
+|---|---|---|
+| Panel de control | Completo | Solo sus indicadores |
+| Equipos (consultar) y escáner | ✅ | ✅ |
+| Equipos (crear/editar) | ✅ | ❌ |
+| Asignaciones y devoluciones | ✅ | ❌ (ni las ve) |
+| Mantenimientos | Ve y registra todos | Ve y registra solo los suyos |
+| Usuarios, áreas y empleados | ✅ | ❌ |
+
+La autorización real se aplica en el servidor: el frontend oculta controles,
+pero la API devuelve `403` si un técnico intenta una operación administrativa.
+
 - **Documentación:** OpenAPI interactivo en `/api/docs/`, esquema en
   `/api/schema/` y Redoc en `/api/redoc/`.
 
@@ -93,13 +130,18 @@ ejecución están en [`ticontrol/README.md`](ticontrol/README.md).
 | Pantalla | URL |
 |---|---|
 | Login | `http://localhost:8000/` |
-| Equipos | `http://localhost:8000/equipos.html` |
-| Asignaciones | `http://localhost:8000/asignaciones.html` |
-| Mantenimiento | `http://localhost:8000/mantenimiento.html` |
-| Escáner | `http://localhost:8000/escaner.html` |
+| Panel único (todas las secciones) | `http://localhost:8000/panel.html` |
+| Panel → equipos | `http://localhost:8000/panel.html?seccion=equipos` |
+| Panel → asignaciones | `http://localhost:8000/panel.html?seccion=asignaciones` |
+| Panel → mantenimiento | `http://localhost:8000/panel.html?seccion=mantenimiento` |
+| Panel → escáner | `http://localhost:8000/panel.html?seccion=escaner` |
+| Panel → usuarios | `http://localhost:8000/panel.html?seccion=usuarios` |
 | Admin de Django | `http://localhost:8000/admin/` |
 | Health check | `http://localhost:8000/health/` |
 | Documentación OpenAPI | `http://localhost:8000/api/docs/` |
+
+Las URLs anteriores (`equipos.html`, `asignaciones.html`, `mantenimiento.html`
+y `escaner.html`) redirigen a la sección correspondiente del panel.
 
 ### Credenciales de demostración
 
@@ -122,20 +164,26 @@ endpoints principales son:
 | `POST` | `/api/auth/login/` | Iniciar sesión |
 | `GET` | `/api/auth/me/` | Usuario autenticado |
 | `POST` | `/api/auth/logout/` | Cerrar sesión |
-| `GET` | `/api/equipos/` | Listar inventario |
+| `GET` | `/api/equipos/` | Listar inventario (ambos roles) |
 | `POST` | `/api/equipos/` | Crear equipo (solo admin) |
-| `GET/PATCH` | `/api/equipos/<codigo>/` | Consultar o editar equipo |
-| `GET` | `/api/equipos/disponibles/` | Equipos operativos sin asignación activa |
-| `GET/POST` | `/api/asignaciones/` | Historial o nueva asignación (admin para escritura) |
-| `POST` | `/api/asignaciones/<id>/devolver/` | Registrar devolución (admin) |
-| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención |
-| `GET` | `/api/escaner/<codigo>/` | Ficha del equipo o `404` |
-| `GET` | `/api/estadisticas/` | Métricas del dashboard |
+| `GET/PATCH` | `/api/equipos/<codigo>/` | Consultar o editar equipo (edición solo admin) |
+| `GET` | `/api/equipos/disponibles/` | Equipos operativos sin asignación activa (solo admin) |
+| `GET/POST` | `/api/asignaciones/` | Historial o nueva asignación (solo admin) |
+| `POST` | `/api/asignaciones/<id>/devolver/` | Registrar devolución (solo admin) |
+| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención (el técnico solo ve las suyas) |
+| `GET` | `/api/escaner/<codigo>/` | Ficha del equipo o `404` (ambos roles) |
+| `GET` | `/api/estadisticas/` | Métricas del panel (reducidas para el técnico) |
+| `GET/POST` | `/api/usuarios/` | Listar o crear usuarios (solo admin) |
+| `GET/PATCH` | `/api/usuarios/<username>/` | Consultar o editar rol, estado y contraseña (solo admin) |
+| `GET/POST` | `/api/areas/` | Catálogo de áreas (solo admin) |
+| `GET/POST` | `/api/empleados/` | Catálogo de empleados (solo admin) |
+| `GET` | `/api/tecnicos/` | Catálogo de técnicos (solo admin) |
 
 Las reglas de negocio se validan en serializers y vistas: código y serie
 únicos, una sola asignación activa por equipo, fechas coherentes, baja
-prohibida con asignación activa y actualización atómica del estado por
-mantenimiento.
+prohibida con asignación activa, actualización atómica del estado por
+mantenimiento, un técnico no puede ver intervenciones ajenas y el sistema
+no puede quedarse sin administradores activos.
 
 ## 5. Datos de demostración
 
@@ -171,15 +219,21 @@ docker compose exec web python manage.py spectacular --file /tmp/schema.yml --va
 docker compose exec web python manage.py makemigrations --check --dry-run
 ```
 
-La suite de Django tiene **41 pruebas en verde**. Incluye login/logout, CSRF,
-protección de páginas, consistencia entre dos clientes, `403` del técnico,
-código duplicado `400`, escáner `404`, asignación/devolución, mantenimiento,
-estadísticas, documentación y bloqueo de credenciales demo en producción.
+La suite de Django tiene **58 pruebas en verde**. Incluye login/logout, CSRF,
+protección de páginas, consistencia entre dos clientes, `403` del técnico en
+asignaciones y catálogos, filtro de mantenimientos por técnico, código
+duplicado `400`, escáner `404`, asignación/devolución, mantenimiento,
+estadísticas por rol, gestión de usuarios (alta, edición, protecciones de la
+cuenta propia y del último administrador), catálogos, documentación y bloqueo
+de credenciales demo en producción.
 
-Las **3 pruebas E2E** viven en `tests/e2e/` y usan Playwright. Cubren dos
-sesiones independientes (administrador y técnico), alta y duplicado, permisos
-reales, asignación, devolución, mantenimiento, escáner, etiqueta Code128
-decodificada por ZXing y respaldo ZXing con una cámara sintética:
+Las **3 pruebas E2E** viven en `tests/e2e/` y usan Playwright. Cubren la
+pantalla única con dos sesiones independientes (administrador y técnico), la
+visibilidad de secciones según el rol (el técnico no ve Asignaciones ni
+Usuarios ni puede forzarlas por URL), alta y duplicado de equipos, permisos
+reales, asignación, devolución, mantenimiento, gestión de usuarios, escáner,
+etiqueta Code128 decodificada por ZXing y respaldo ZXing con una cámara
+sintética:
 
 ```powershell
 npm ci
@@ -234,13 +288,14 @@ EScam-UNP/
     │   ├── inventario/         # áreas, empleados y equipos
     │   ├── asignaciones/       # asignaciones y restricciones
     │   └── mantenimiento/      # intervenciones técnicas
-    ├── templates/              # cinco pantallas servidas por Django
+    ├── templates/              # index.html (login) y panel.html (pantalla única)
     ├── static/
     │   ├── css/
     │   ├── js/
     │   │   ├── core/           # API, sesión, etiquetas y utilidades
     │   │   ├── data/           # adaptador TI.data -> API
-    │   │   └── ...             # lógica de cada pantalla
+    │   │   ├── panel.js        # enrutador de secciones de la pantalla única
+    │   │   └── ...             # lógica de cada sección (equipos, asignaciones, …)
     │   └── vendor/             # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
     ├── database/               # schema.sql, seed.sql y queries.sql
     ├── scripts/                # export_sql.py y backup_restore.py

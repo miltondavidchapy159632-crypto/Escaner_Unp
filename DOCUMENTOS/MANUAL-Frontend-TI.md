@@ -12,27 +12,33 @@
 | **Despliegue** | Render Blueprint (`render.yaml`) · HTTPS/HSTS · cookies `Secure` · health check `/health/` |
 | **Documentación API** | OpenAPI 3.0.3 con drf-spectacular en `/api/docs/` |
 | **Archivos entregados** | `ticontrol/templates/*.html`, `ticontrol/static/`, `ticontrol/apps/api/`, `render.yaml`, `ticontrol/gunicorn.conf.py`, `ticontrol/scripts/backup_restore.py` y este manual |
-| **Versión del manual** | 4.0 — Octubre 2026 (actualización Fase 4) |
+| **Versión del manual** | 5.1 — Noviembre 2026 (Fase 5: roles y pantalla única · Fase 6: rediseño visual FigCraft) |
 
 ---
 
 ## 1. Resumen ejecutivo
 
-El presente manual documenta el funcionamiento del sistema integrado. Las cinco
-pantallas —login, equipos, asignaciones, mantenimiento y escáner— son
-plantillas servidas por Django y consumen la misma API JSON. La sesión, los
-permisos, las validaciones y la persistencia viven en el servidor; el navegador
-no guarda usuarios ni registros en `localStorage`.
+El presente manual documenta el funcionamiento del sistema integrado. La
+interfaz es una **pantalla única** (`panel.html`) con secciones —Panel, Equipos,
+Asignaciones, Mantenimiento, Escáner y Usuarios— cuya visibilidad depende del
+rol del usuario. El login y el panel son plantillas servidas por Django y
+consumen la misma API JSON. La sesión, los permisos, las validaciones y la
+persistencia viven en el servidor; el navegador no guarda usuarios ni registros
+en `localStorage`.
 
-**Alcance cubierto en la Fase 4:** autenticación con sesión de Django y cookie
-`HttpOnly`, CSRF en todas las escrituras, autorización por roles, inventario con
-alta y edición, asignaciones con devolución, mantenimiento que actualiza el
-estado del equipo, escáner con ficha completa y respaldo ZXing, etiquetas
-Code128 imprimibles, dashboard, estados de carga y errores, documentación
-OpenAPI, pruebas de aceptación y E2E automatizado en GitHub Actions. La entrega
-incluye configuración reproducible de producción con Gunicorn, WhiteNoise,
-HTTPS/HSTS y health check, un script de respaldo/restauración comprobado,
-capturas reales y un checklist de aceptación.
+**Alcance cubierto en la Fase 5:** separación completa de roles —el
+administrador gestiona equipos, asignaciones, usuarios y catálogos; el técnico
+solo consulta equipos, escanea y registra sus propios mantenimientos— y
+consolidación de la interfaz en una pantalla única con gestión de usuarios.
+Se conserva de las fases anteriores: autenticación con sesión de Django y
+cookie `HttpOnly`, CSRF en todas las escrituras, inventario con alta y edición,
+asignaciones con devolución, mantenimiento que actualiza el estado del equipo,
+escáner con ficha completa y respaldo ZXing, etiquetas Code128 imprimibles,
+dashboard, estados de carga y errores, documentación OpenAPI, pruebas de
+aceptación y E2E automatizado en GitHub Actions. La entrega incluye
+configuración reproducible de producción con Gunicorn, WhiteNoise, HTTPS/HSTS
+y health check, un script de respaldo/restauración comprobado, capturas reales
+y un checklist de aceptación.
 
 **Estado de la publicación:** el repositorio está preparado para Render y la
 configuración se validó localmente con Gunicorn/WhiteNoise. La URL HTTPS pública
@@ -58,6 +64,27 @@ migración/ejecución. La demo usa datos sintéticos y credenciales académicas.
 - **Gunicorn 26 + WhiteNoise 6:** servidor WSGI y entrega comprimida de los
   estáticos en producción, sin un servidor web adicional. `dj-database-url`
   interpreta `DATABASE_URL` en Render y `python-dotenv` conserva el flujo local.
+
+### 2.2 Sistema de diseño (Fase 6: tema oscuro)
+
+La interfaz usa un **tema oscuro total** con **sidebar lateral** y barra
+superior delgada:
+
+- **Superficies:** fondo `#0D1017`, tarjetas `#161C29`, bordes `#232B3B`;
+  texto claro `#E8ECF4` con niveles de énfasis.
+- **Acentos neón:** turquesa `#2DD4BF` (primario), esmeralda `#10B981`,
+  éxitos `#34D399`, avisos `#FBBF24`, peligros `#F87171` e info `#38BDF8`.
+- **Botones primarios** con gradiente turquesa→esmeralda y texto oscuro;
+  radios 9 (botones), 14 (tarjetas) y 16 (modales).
+- **Pills de estado** translúcidos (Operativo/verde, En reparación/ámbar,
+  Dado de baja/gris, Activa/turquesa…).
+- **Login:** tarjeta centrada sobre fondo oscuro con resplandores, formulario
+  compacto y credenciales demo en un recuadro punteado.
+- **Navegación:** sidebar oscuro con las secciones (la activa se resalta con
+  gradiente turquesa) y barra superior delgada con título, búsqueda global
+  (filtra la tabla de la sección activa) y avatar con iniciales; en móvil la
+  navegación pasa a un menú offcanvas.
+- Todo sin dependencias externas (fuentes del sistema, sin internet).
 - **Bootstrap 5.3.3 (local):** rejilla, cards, modales, offcanvas, alertas y
   badges. No depende de un CDN.
 - **Bootstrap Icons 1.11.3 (local):** iconografía con fuentes incluidas.
@@ -73,7 +100,7 @@ migración/ejecución. La demo usa datos sintéticos y credenciales académicas.
   `core/labels.js` genera e imprime la etiqueta; `data/api-store.js` conserva
   la interfaz asíncrona `TI.data` sobre la API.
 
-### 2.2 Flujo de datos
+### 2.3 Flujo de datos
 
 ```text
 Navegador (HTML/CSS/JS + Bootstrap)
@@ -97,7 +124,7 @@ Reglas aplicadas en el servidor:
 Ocultar un botón en la interfaz no sustituye la autorización: si un técnico
 intenta `POST /api/equipos/` directamente, Django responde `403`.
 
-### 2.3 Diseño adaptativo
+### 2.4 Diseño adaptativo
 
 - **Escritorio (≥992 px):** sidebar lateral fijo de 250 px y barra superior con
   nombre y rol del usuario.
@@ -109,12 +136,12 @@ intenta `POST /api/equipos/` directamente, Django responde `403`.
 
 ---
 
-## 3. Detalle pantalla por pantalla
+## 3. Detalle de la pantalla única y sus secciones
 
 ### 3.1 Inicio de sesión — `/` o `/index.html`
 
-**Objetivo.** Autenticar al usuario contra Django y abrir la pantalla solicitada
-o, por defecto, el inventario.
+**Objetivo.** Autenticar al usuario contra Django y abrir el panel único en la
+sección solicitada o, por defecto, en Equipos.
 
 **Componentes clave.**
 
@@ -133,10 +160,10 @@ o, por defecto, el inventario.
   opción *Recordarme* extiende la sesión a 30 días; sin ella es una cookie de
   sesión del navegador.
 - La redirección conserva un parámetro `next` seguro; si no existe, va a
-  `equipos.html`.
+  `panel.html`.
 - Un `401` muestra «Usuario o contraseña incorrectos.» sin redirigir.
-- Las páginas internas no incluyen un guardia JavaScript: Django redirige al
-  login si no hay sesión.
+- El panel no incluye un guardia JavaScript: Django redirige al login si no
+  hay sesión, y `panel.js` solo muestra las secciones permitidas al rol.
 
 ![Pantalla de inicio de sesión](capturas/01-login.png)
 
@@ -145,7 +172,32 @@ Django + PostgreSQL.*
 
 ---
 
-### 3.2 Inventario — `/equipos.html`
+### 3.2 Panel único y secciones — `/panel.html`
+
+**Objetivo.** Reunir toda la operación en una sola pantalla: el menú lateral
+muestra las secciones según el rol y la URL `?seccion=` mantiene el historial
+del navegador sin recargar.
+
+**Componentes clave.**
+
+- Secciones: **Panel** (dashboard), **Equipos**, **Asignaciones**,
+  **Mantenimiento**, **Escáner** y **Usuarios**.
+- El administrador ve las seis; el técnico solo Panel, Equipos, Mantenimiento
+  y Escáner. Asignaciones y Usuarios no aparecen ni siquiera forzando la URL.
+- La barra superior muestra el título de la sección activa, el nombre y el rol
+  del usuario.
+- El sidebar pasa a Offcanvas en pantallas menores de 992 px.
+
+**Lógica real.**
+
+- `panel.js` interpreta `?seccion=`, valida el rol y publica el refresco de la
+  sección; cada módulo (`equipos.js`, `asignaciones.js`, …) se registra con
+  `TI.panel.registrar()`.
+- Al salir del escáner se apaga la cámara automáticamente.
+- Las URLs legacy (`/equipos.html`, `/asignaciones.html`, …) redirigen a la
+  sección correspondiente del panel.
+
+### 3.3 Inventario — `panel.html?seccion=equipos`
 
 **Objetivo.** Consultar el parque informático y, como administrador, registrar
 o editar equipos.
@@ -165,12 +217,11 @@ o editar equipos.
 
 **Lógica real.**
 
-- `GET /api/equipos/` carga la tabla y
-  `GET /api/estadisticas/` alimenta las tarjetas.
+- `GET /api/equipos/` carga la tabla (disponible para ambos roles).
 - `POST /api/equipos/` crea el equipo; el código se normaliza a mayúsculas y
   un duplicado devuelve `400`, mostrado dentro del modal.
-- `PATCH /api/equipos/<codigo>/` guarda la edición.
-- El botón queda deshabilitado hasta que la pantalla termina de cargar y
+- `PATCH /api/equipos/<codigo>/` guarda la edición (solo admin).
+- El botón queda deshabilitado hasta que la sección termina de cargar y
   conectar sus eventos, evitando formularios abiertos con catálogos vacíos.
 - `TI.labels.print()` construye la etiqueta con JsBarcode y abre el diálogo de
   impresión del navegador. La hoja de estilos oculta la interfaz y deja visible
@@ -179,19 +230,20 @@ o editar equipos.
 
 ![Inventario de equipos](capturas/02-equipos.png)
 
-*Figura 3.2a — Inventario con métricas, tabla, filtros y acciones de etiqueta.*
+*Figura 3.3a — Inventario con métricas, tabla, filtros y acciones de etiqueta.*
 
 ![Modal de registro de equipo](capturas/03-modal-equipo.png)
 
-*Figura 3.2b — Modal de alta de equipo; los campos y el servidor validan el
+*Figura 3.3b — Modal de alta de equipo; los campos y el servidor validan el
 código duplicado.*
 
 ---
 
-### 3.3 Asignaciones — `/asignaciones.html`
+### 3.4 Asignaciones — `panel.html?seccion=asignaciones` (solo admin)
 
 **Objetivo.** Vincular un equipo operativo con un empleado responsable y
-registrar su devolución, conservando el historial.
+registrar su devolución, conservando el historial. La sección solo existe para
+el administrador.
 
 **Componentes clave.**
 
@@ -206,7 +258,7 @@ registrar su devolución, conservando el historial.
 **Lógica real.**
 
 - `GET /api/equipos/disponibles/` ofrece solo equipos operativos sin asignación
-  activa; `GET /api/empleados/` carga los responsables.
+  activa; `GET /api/empleados/` carga los responsables (ambos solo admin).
 - `POST /api/asignaciones/` valida fechas, disponibilidad y bloquea el equipo
   dentro de una transacción.
 - `POST /api/asignaciones/<id>/devolver/` registra la devolución y libera el
@@ -217,12 +269,12 @@ registrar su devolución, conservando el historial.
 
 ![Asignaciones](capturas/04-asignaciones.png)
 
-*Figura 3.3 — Asignaciones activas y devueltas, con la fecha prevista y las
+*Figura 3.4 — Asignaciones activas y devueltas, con la fecha prevista y las
 acciones de detalle y devolución.*
 
 ---
 
-### 3.4 Mantenimiento — `/mantenimiento.html`
+### 3.5 Mantenimiento — `panel.html?seccion=mantenimiento`
 
 **Objetivo.** Registrar revisiones, reparaciones y otras intervenciones, y
 mantener actualizado el estado del equipo.
@@ -235,12 +287,15 @@ mantener actualizado el estado del equipo.
 - Filtros por tipo y resultado.
 - Modal de registro con equipo, fecha, tipo, técnico, descripción,
   observaciones y resultado final.
-- El técnico autenticado queda preseleccionado y no puede elegir otro técnico;
-  el administrador sí puede elegir.
+- El administrador ve todo el historial y puede elegir el técnico responsable.
+- El técnico ve la sección como **«Mis mantenimientos»**: solo sus propias
+  intervenciones, queda preseleccionado y no puede elegir otro técnico.
 
 **Lógica real.**
 
-- `GET /api/mantenimientos/` y `GET /api/tecnicos/` cargan la pantalla.
+- `GET /api/mantenimientos/` filtra por `registrado_por` cuando el usuario es
+  técnico; el detalle de una intervención ajena devuelve `404`.
+- `GET /api/tecnicos/` solo existe para el administrador.
 - `POST /api/mantenimientos/` exige sesión. El técnico solo se registra a sí
   mismo; el administrador puede elegir.
 - El servidor guarda la intervención y actualiza el estado del equipo en una
@@ -249,11 +304,12 @@ mantener actualizado el estado del equipo.
 
 ![Mantenimiento](capturas/05-mantenimiento.png)
 
-*Figura 3.4 — Historial de intervenciones y filtros por tipo y resultado.*
+*Figura 3.5 — Historial de intervenciones y filtros por tipo y resultado
+(vista del administrador).*
 
 ---
 
-### 3.5 Escáner — `/escaner.html`
+### 3.6 Escáner — `panel.html?seccion=escaner`
 
 **Objetivo.** Consultar rápidamente la ficha de un equipo desde el celular o
 con un lector USB.
@@ -266,7 +322,8 @@ con un lector USB.
 - Ficha con código, tipo, marca/modelo, serie, adquisición, estado, ubicación,
   responsable activo e historial de mantenimiento.
 - Botón *Imprimir etiqueta* para generar el Code128 del equipo encontrado.
-- Enlaces a Inventario y a Mantenimiento con el código preseleccionado.
+- Enlaces a Inventario y a Mantenimiento con el código preseleccionado
+  (navegan a la sección correspondiente del panel).
 
 **Lógica real.**
 
@@ -279,18 +336,59 @@ con un lector USB.
   los códigos se normalizan antes de consultar la API.
 - La etiqueta reutiliza el módulo `core/labels.js`, por lo que el código
   impreso y el código escaneado son exactamente el mismo.
+- Al cambiar de sección, el panel apaga la cámara y detiene la detección.
 - Códigos demo: `TI-LAP-001` (operativo y asignado), `TI-LAP-002` (en
   reparación) y `TI-IMP-005` (dado de baja).
 
 ![Escáner con ficha del equipo](capturas/06-escaner-ficha.png)
 
-*Figura 3.5 — Escáner después de consultar `TI-LAP-001` por ingreso manual o
+*Figura 3.6 — Escáner después de consultar `TI-LAP-001` por ingreso manual o
 lector USB, con ficha, responsable e historial.*
+
+---
+
+### 3.7 Usuarios — `panel.html?seccion=usuarios` (solo admin)
+
+**Objetivo.** Administrar las cuentas del sistema: altas, roles, estado y
+contraseñas, sin salir de la aplicación.
+
+**Componentes clave.**
+
+- Tabla con usuario, nombre, correo, rol y estado (activa/inactiva).
+- Modal de alta con usuario, rol, nombres, apellidos, correo, contraseña y
+  casilla *Cuenta activa*.
+- Modal de edición: el usuario no se puede modificar y la contraseña es
+  opcional (en blanco se conserva la actual).
+
+**Lógica real.**
+
+- `GET/POST /api/usuarios/` y `GET/PATCH /api/usuarios/<username>/` son
+  exclusivos del administrador (`403` para el técnico).
+- El rol acepta el código interno o la etiqueta visible («Técnico»).
+- Protecciones del servidor: nadie puede desactivarse ni cambiarse el rol a sí
+  mismo, el username no se modifica y el sistema no puede quedarse sin
+  administradores activos.
+- Los catálogos de áreas y empleados también se administran por API
+  (`POST /api/areas/`, `POST /api/empleados/`), solo para el admin.
+
+![Gestión de usuarios](capturas/08-usuarios.png)
+
+*Figura 3.7 — Sección Usuarios del administrador con roles y estados.*
 
 ![Etiqueta Code128 generada](capturas/07-etiqueta-code128.png)
 
-*Figura 3.6 — Etiqueta Code128 de 78 × 46 mm generada localmente por JsBarcode;
+*Figura 3.8 — Etiqueta Code128 de 78 × 46 mm generada localmente por JsBarcode;
 la etiqueta fue decodificada por ZXing en la prueba E2E.*
+
+![Panel del técnico](capturas/09-panel-tecnico.png)
+
+*Figura 3.9 — Misma pantalla única con sesión de técnico: el menú no muestra
+Asignaciones ni Usuarios y el inventario es de solo lectura.*
+
+![Mis mantenimientos](capturas/10-mis-mantenimientos.png)
+
+*Figura 3.10 — La sección Mantenimiento del técnico muestra únicamente sus
+propias intervenciones.*
 
 ---
 
@@ -303,13 +401,14 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 
 | Tramo | Acción frente al jurado | Evidencia que debe quedar visible |
 |---|---|---|
-| 0:00–1:00 | Presentar el problema: inventario disperso, préstamos sin trazabilidad y mantenimiento desconectado del estado. Mostrar la arquitectura de tres capas. | Las cinco pantallas y el esquema navegador → Django → PostgreSQL. |
-| 1:00–3:00 | Iniciar sesión como administrador y, en una ventana privada, como técnico. Mostrar roles y cerrar sesión. | Dos sesiones independientes; el técnico no ve *Nuevo equipo* ni editar. |
+| 0:00–1:00 | Presentar el problema: inventario disperso, préstamos sin trazabilidad y mantenimiento desconectado del estado. Mostrar la arquitectura de tres capas. | La pantalla única con sus secciones y el esquema navegador → Django → PostgreSQL. |
+| 1:00–3:00 | Iniciar sesión como administrador y, en una ventana privada, como técnico. Mostrar que es la misma pantalla con accesos distintos y cerrar sesión. | Dos sesiones independientes; el menú del técnico no muestra Asignaciones ni Usuarios, ni el botón *Nuevo equipo*. |
 | 3:00–5:00 | Crear un equipo con código nuevo y repetir el mismo código. Recargar la ventana del técnico. | Alta exitosa, error de duplicado `400` y dato compartido en PostgreSQL. |
 | 5:00–7:00 | Asignar el equipo a un empleado, intentar una segunda asignación y registrar la devolución. | Estado *Activa* → *Devuelta*; el equipo vuelve a disponibles. |
-| 7:00–8:30 | Registrar una reparación como técnico y volver al inventario. | Estado *En reparación*; la operación y el cambio son atómicos. |
+| 7:00–8:30 | Registrar una reparación como técnico y volver al inventario. | Estado *En reparación*; el técnico solo ve sus intervenciones («Mis mantenimientos»). |
 | 8:30–10:30 | Consultar `TI-LAP-001` con el ingreso manual, buscar un código inexistente y abrir la etiqueta Code128. | Ficha completa, `404` controlado y etiqueta imprimible que se puede volver a escanear. |
-| 10:30–12:00 | Abrir Swagger en `/api/docs/` y mostrar la suite Django, las 3 pruebas E2E y el workflow de CI. | Contrato OpenAPI, 41 pruebas backend y 3 E2E. |
+| 10:30–11:30 | Crear un usuario como admin, cambiarle el rol y desactivarlo. Mostrar que el técnico no tiene la sección Usuarios. | Alta en la tabla, cambio de rol y estado *Inactiva*; `403` si el técnico llama la API. |
+| 11:30–12:00 | Abrir Swagger en `/api/docs/` y mostrar la suite Django, las 3 pruebas E2E y el workflow de CI. | Contrato OpenAPI, 58 pruebas backend y 3 E2E. |
 | 12:00–14:00 | Explicar producción: Render, Gunicorn/WhiteNoise, HTTPS/HSTS, health check y respaldo restaurado. | `render.yaml`, checklist y evidencia de restauración. |
 | 14:00–15:00 | Cerrar con límites y trabajo futuro: notificaciones, auditoría detallada y separación de roles de base de datos. | Conclusiones y preguntas. |
 
@@ -347,11 +446,14 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 - [ ] Enviar el formulario vacío: aparecen los mensajes de validación.
 - [ ] Probar el ojo de la contraseña.
 - [ ] Ingresar con una contraseña incorrecta: alerta sin redirigir.
-- [ ] Entrar con `admin / admin123`: redirección a Equipos y rol
-      *Administrador*.
+- [ ] Entrar con `admin / admin123`: redirección a `panel.html` y rol
+      *Administrador*, con las seis secciones del menú.
 - [ ] En otra ventana o navegador entrar con `tecnico / tec123`: la sesión es
-      independiente y el rol muestra *Técnico*.
-- [ ] Cerrar sesión y abrir `/equipos.html`: Django redirige al login.
+      independiente, el rol muestra *Técnico* y el menú no muestra
+      *Asignaciones* ni *Usuarios*.
+- [ ] Como técnico, abrir `/panel.html?seccion=asignaciones` directamente: el
+      panel muestra el dashboard, no la sección restringida.
+- [ ] Cerrar sesión y abrir `/panel.html`: Django redirige al login.
 
 ### 4.3 Equipos y consistencia
 
@@ -376,20 +478,34 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 
 ### 4.5 Mantenimiento
 
+- [ ] Como técnico, la sección se titula *Mis mantenimientos* y solo aparecen
+      sus intervenciones.
 - [ ] Como técnico, abrir *Registrar intervención*: el técnico queda
       preseleccionado.
 - [ ] Registrar una reparación con resultado *En reparación*.
 - [ ] Volver a Inventario: el equipo muestra el nuevo estado y deja de estar
       disponible para asignación.
-- [ ] Como admin, abrir el formulario de mantenimiento y comprobar que puede
-      elegir el técnico.
+- [ ] Como admin, la sección muestra el historial completo y el formulario
+      permite elegir el técnico.
 - [ ] Intentar dar de baja un equipo con asignación activa: se rechaza.
 
-### 4.6 Escáner
+### 4.6 Usuarios (solo admin)
+
+- [ ] Crear un usuario con rol Técnico: aparece en la tabla con estado Activa.
+- [ ] Editar su rol a Administrador y guardar sin contraseña: el cambio se
+      refleja sin alterar la clave.
+- [ ] Desactivar la cuenta: pasa a *Inactiva*.
+- [ ] Intentar editar al propio `admin` y desactivarlo o quitarle el rol: el
+      servidor lo rechaza.
+- [ ] Confirmar que el técnico no ve la sección y que `GET /api/usuarios/`
+      con su sesión devuelve `403`.
+
+### 4.7 Escáner
 
 - [ ] Buscar `TI-LAP-001` manualmente o con el lector USB: aparece la ficha.
 - [ ] Buscar `NO-EXISTE`: alerta de equipo no encontrado (`404`).
-- [ ] Usar *Ver en inventario*: abre la ficha correspondiente.
+- [ ] Usar *Ver en inventario*: navega a la sección Equipos con la ficha
+      correspondiente.
 - [ ] Usar *Registrar mantenimiento*: abre el modal con el equipo
       preseleccionado.
 - [ ] Pulsar *Imprimir etiqueta*: se abre el diálogo con el Code128 y los datos
@@ -397,15 +513,17 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 - [ ] Si hay cámara y permisos, activar la vista previa; en Edge/Chrome se
       intenta decodificar con `BarcodeDetector` y, si no está disponible, con
       ZXing.
+- [ ] Cambiar de sección con la cámara encendida: el panel la apaga
+      automáticamente.
 
-### 4.7 Responsive y dependencias locales
+### 4.8 Responsive y dependencias locales
 
 - [ ] Reducir el ancho: el sidebar pasa a Offcanvas y las tablas se desplazan.
 - [ ] Desconectar internet después de cargar: estilos, iconos, DataTables,
       JsBarcode, ZXing, sesión y API local siguen funcionando.
 - [ ] Confirmar que `/api/docs/` conserva Swagger UI: sus assets son locales.
 
-### 4.8 Persistencia real
+### 4.9 Persistencia real
 
 - [ ] Los cambios de un navegador se ven en el otro al recargar.
 - [ ] Reiniciar solo el contenedor `db` conserva los registros.
@@ -419,18 +537,19 @@ docker compose run --rm web python manage.py seed_demo --reset
 - [ ] Confirmar que no hay usuarios ni datos de negocio en `localStorage` o
       `sessionStorage`.
 
-### 4.9 Pruebas automatizadas
+### 4.10 Pruebas automatizadas
 
 - [ ] Ejecutar la suite Django: `docker compose run --rm web python manage.py test`.
-      Deben pasar **41 pruebas**.
+      Deben pasar **58 pruebas**.
 - [ ] Ejecutar `npm ci` y `npm run test:e2e` desde la raíz del repositorio.
-- [ ] Confirmar las tres pruebas E2E: flujo integral con dos sesiones, etiqueta
+- [ ] Confirmar las tres pruebas E2E: flujo integral de la pantalla única con
+      dos sesiones y accesos por rol (incluida la gestión de usuarios), etiqueta
       Code128 decodificada y respaldo ZXing sin `BarcodeDetector`.
 - [ ] Verificar que GitHub Actions ejecuta la suite Django, la validación de
       producción/estáticos y el E2E en cada push o pull request.
 - [ ] Restaurar la demo con `seed_demo --reset` después de una ejecución local.
 
-### 4.10 Despliegue, respaldo y aceptación
+### 4.11 Despliegue, respaldo y aceptación
 
 - [ ] Construir la imagen de producción y comprobar que el usuario no es root:
       `docker compose build web`.
@@ -477,14 +596,11 @@ EScam-UNP/
 ├── DOCUMENTOS/
 │   ├── MANUAL-Frontend-TI.md
 │   ├── CHECKLIST-PRODUCCION.md
-│   └── capturas/                 # 7 PNG de este manual
+│   └── capturas/                 # 10 PNG de este manual
 └── ticontrol/
     ├── templates/
     │   ├── index.html            # Login
-    │   ├── equipos.html          # Inventario
-    │   ├── asignaciones.html     # Asignaciones
-    │   ├── mantenimiento.html    # Mantenimiento
-    │   └── escaner.html          # Escáner
+    │   └── panel.html            # Pantalla única (todas las secciones)
     ├── static/
     │   ├── css/styles.css        # Variables, login, sidebar, escáner y etiqueta
     │   ├── vendor/               # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
@@ -495,7 +611,13 @@ EScam-UNP/
     │       │   ├── session.js    # usuario del servidor, roles y logout
     │       │   └── utils.js      # fechas, escape HTML y helpers de UI
     │       ├── data/api-store.js # interfaz TI.data sobre la API
-    │       └── ...
+    │       ├── panel.js          # enrutador de secciones según el rol
+    │       ├── dashboard.js      # tarjetas del panel (por rol)
+    │       ├── equipos.js        # sección Inventario
+    │       ├── asignaciones.js   # sección Asignaciones (solo admin)
+    │       ├── mantenimiento.js  # sección Mantenimiento (propio si es técnico)
+    │       ├── escaner.js        # sección Escáner
+    │       └── usuarios.js       # sección Usuarios (solo admin)
     ├── apps/
     │   ├── api/                  # serializers, permisos, vistas y tests
     │   ├── core/management/commands/

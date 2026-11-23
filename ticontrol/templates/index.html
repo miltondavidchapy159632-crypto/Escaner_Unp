@@ -1,38 +1,44 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-bs-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Sistema de Control de Equipos Informáticos (TI) - Inicio de sesión" />
-  <meta name="theme-color" content="#0d6efd" />
+  <meta name="description" content="Sistema de Control TI - Inicio de sesión" />
+  <meta name="theme-color" content="#0D1017" />
   <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml" />
   <title>TI Control | Iniciar sesión</title>
 
   <!-- Librerías locales: la demo funciona sin internet -->
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet" />
   <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet" />
-  <!-- Estilos propios compartidos por las 5 pantallas -->
-  <link href="{% static 'css/styles.css' %}" rel="stylesheet" />
+  <link href="{% static 'css/styles.css' %}?v=20261116" rel="stylesheet" />
 </head>
 <body class="login-body">
 
   <main class="login-wrapper">
-    <div class="card login-card shadow-lg">
+    <div class="card login-card">
       <div class="card-body p-4 p-md-5">
 
-        <!-- Encabezado -->
-        <div class="text-center mb-4">
-          <span class="login-logo" aria-hidden="true"><i class="bi bi-hdd-network"></i></span>
-          <h1 class="h4 mt-3 mb-1">Sistema de Control TI</h1>
-          <p class="text-muted small mb-0">Gestión de equipos informáticos · Iniciar sesión</p>
+        <!-- Marca -->
+        <div class="login-brand mb-4">
+          <span class="login-logo"><i class="bi bi-hdd-network"></i></span>
+          <span>
+            <span class="login-title d-block">Control TI</span>
+            <span class="login-subtitle">Sistema de equipos</span>
+          </span>
         </div>
+
+        <h1 class="h4 mb-1 text-center">Iniciar sesión</h1>
+        <p class="small text-center mb-3" style="color: var(--ct-texto-mudo)">
+          Gestión de equipos informáticos · UNP
+        </p>
 
         <!-- Alerta de error/éxito (oculta por defecto, la controla login.js) -->
         <div id="loginAlert" class="alert d-none" role="alert" aria-live="polite"></div>
 
         <!-- Formulario -->
-        <form id="loginForm" novalidate>
+        <form id="loginForm" class="login-form" novalidate>
           <div class="mb-3">
             <label for="username" class="form-label">Usuario</label>
             <div class="input-group has-validation">
@@ -67,22 +73,17 @@
             </span>
           </div>
 
-          <button type="submit" class="btn btn-primary w-100" id="loginBtn">
+          <button type="submit" class="btn btn-primary login-btn" id="loginBtn">
             <span id="loginBtnText"><i class="bi bi-box-arrow-in-right me-1"></i>Ingresar</span>
             <span id="loginSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
           </button>
         </form>
 
-        <!-- Credenciales de demostración del seed_demo -->
-        <div class="demo-hint mt-4">
-          <p class="small text-muted mb-1"><i class="bi bi-database-check me-1"></i>Sistema conectado a Django + PostgreSQL:</p>
-          <p class="small text-muted mb-0"><code>admin / admin123</code> · <code>tecnico / tec123</code></p>
-          <p class="small text-muted mb-0 mt-1">Los cambios son compartidos entre navegadores y quedan en la base de datos.</p>
-        </div>
-
       </div>
     </div>
-    <p class="text-center small text-muted mt-3 mb-0">© 2026 Control TI · Arquitectura 3 capas: HTML/JS → Django → PostgreSQL</p>
+    <p class="text-center small mt-3 mb-0" style="color: var(--ct-texto-mudo)">
+      © 2026 Control TI · HTML/JS → Django → PostgreSQL
+    </p>
   </main>
 
   <!-- Librerías y lógica local -->

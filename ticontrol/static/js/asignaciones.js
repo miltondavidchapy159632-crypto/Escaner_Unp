@@ -1,8 +1,8 @@
 /**
- * Sistema de Control TI — asignaciones.js (Fase 2)
+ * Sistema de Control TI — asignaciones.js (pantalla única)
  * ----------------------------------------------------------------------------
- * Conectado a la API mediante TI.data. Incluye la fecha de devolución prevista,
- * evita dobles asignaciones y separa las observaciones de entrega y devolución.
+ * Sección exclusiva del administrador: alta de asignaciones y devoluciones.
+ * El técnico no accede a esta sección (oculta en el menú y 403 en la API).
  * ----------------------------------------------------------------------------
  */
 
@@ -14,36 +14,49 @@
   if (!sesion) return;
 
   const esAdmin = TI.auth.isAdmin();
+  if (!esAdmin) return;
+
   const esc = TI.utils.escapeHtml;
 
-  const selectEquipo = document.getElementById('equipo');
-  const selectEmpleado = document.getElementById('empleado');
-  const formAsignacion = document.getElementById('formAsignacion');
-  const formDevolucion = document.getElementById('formDevolucion');
-  const modalAsignacion = new bootstrap.Modal(document.getElementById('modalAsignacion'));
-  const modalDevolucion = new bootstrap.Modal(document.getElementById('modalDevolucion'));
-  const modalDetalle = new bootstrap.Modal(document.getElementById('modalDetalle'));
-  const inputEntrega = document.getElementById('fechaEntrega');
-  const inputPrevista = document.getElementById('fechaPrevista');
-  const inputDevolucion = document.getElementById('fechaDevolucion');
-  const btnNueva = document.getElementById('btnNueva');
+  const selectEquipo = document.getElementById('asgEquipo');
+  const selectEmpleado = document.getElementById('asgEmpleado');
+  const formAsignacion = document.getElementById('asgForm');
+  const formDevolucion = document.getElementById('asgFormDevolucion');
+  const modalAsignacion = new bootstrap.Modal(document.getElementById('asgModal'));
+  const modalDevolucion = new bootstrap.Modal(document.getElementById('asgModalDevolucion'));
+  const modalDetalle = new bootstrap.Modal(document.getElementById('asgModalDetalle'));
+  const inputEntrega = document.getElementById('asgFechaEntrega');
+  const inputPrevista = document.getElementById('asgFechaPrevista');
+  const inputDevolucion = document.getElementById('asgFechaDevolucion');
+  const btnNueva = document.getElementById('asgBtnNueva');
 
   let asignaciones = [];
   let tabla = null;
   let devolviendoId = null;
+  let conectado = false;
+
+  async function init() {
+    conectarEventos();
+    if (!TI.panel || TI.panel.seccionActual() === 'asignaciones') {
+      await cargarCatalogos();
+      await cargarTabla();
+      btnNueva.disabled = false;
+    }
+  }
 
   init().catch((err) => {
     console.error(err);
-    TI.ui.showAlert('pageAlert', `No se pudieron cargar las asignaciones: ${err.message}`, 'danger', {
+    TI.ui.showAlert('asgAlert', `No se pudieron cargar las asignaciones: ${err.message}`, 'danger', {
       timeout: 0,
     });
   });
 
-  async function init() {
-    conectarEventos();
-    await cargarCatalogos();
-    await cargarTabla();
-    btnNueva.disabled = false;
+  if (TI.panel && typeof TI.panel.registrar === 'function') {
+    TI.panel.registrar('asignaciones', async () => {
+      await cargarCatalogos();
+      await cargarTabla();
+      btnNueva.disabled = false;
+    });
   }
 
   async function cargarCatalogos() {
@@ -85,7 +98,7 @@
     asignaciones = await TI.data.listAsignaciones();
 
     if (!tabla) {
-      tabla = new DataTable('#tablaAsignaciones', {
+      tabla = new DataTable('#asgTabla', {
         data: asignaciones,
         columns: [
           { data: 'equipoCodigo', render: (d) => `<strong>${esc(d)}</strong>` },
@@ -131,7 +144,7 @@
     const id = Number(row.id);
     const ver = `<button class="btn btn-sm btn-outline-info btn-ver" data-id="${id}" title="Ver detalle">
         <i class="bi bi-eye"></i></button>`;
-    if (!esAdmin || !row.activa) return ver;
+    if (!row.activa) return ver;
     return (
       ver +
       ` <button class="btn btn-sm btn-outline-success btn-devolver" data-id="${id}" title="Registrar devolución">
@@ -140,7 +153,10 @@
   }
 
   function conectarEventos() {
-    document.getElementById('filtroAsignacion').addEventListener('change', (event) => {
+    if (conectado) return;
+    conectado = true;
+
+    document.getElementById('asgFiltro').addEventListener('change', (event) => {
       if (!tabla) return;
       tabla.column(5).search(event.target.value).draw();
     });
@@ -155,7 +171,7 @@
       }
     });
 
-    document.querySelector('#tablaAsignaciones tbody').addEventListener('click', (event) => {
+    document.querySelector('#asgTabla tbody').addEventListener('click', (event) => {
       const btnVer = event.target.closest('.btn-ver');
       const btnDevolver = event.target.closest('.btn-devolver');
       if (btnVer) verDetalle(Number(btnVer.dataset.id));
@@ -164,13 +180,9 @@
   }
 
   async function prepararNueva() {
-    if (!esAdmin) {
-      TI.ui.showAlert('pageAlert', 'Solo el administrador puede registrar asignaciones.', 'danger');
-      return;
-    }
     formAsignacion.reset();
     formAsignacion.classList.remove('was-validated');
-    TI.ui.hideAlert('modalAsignacionAlert');
+    TI.ui.hideAlert('asgModalAlert');
     await cargarCatalogos();
     const hoy = TI.utils.hoyLocal();
     inputEntrega.max = hoy;
@@ -179,15 +191,11 @@
 
   async function crearAsignacion(event) {
     event.preventDefault();
-    TI.ui.hideAlert('pageAlert');
-    TI.ui.hideAlert('modalAsignacionAlert');
+    TI.ui.hideAlert('asgAlert');
+    TI.ui.hideAlert('asgModalAlert');
 
     if (!formAsignacion.checkValidity()) {
       formAsignacion.classList.add('was-validated');
-      return;
-    }
-    if (!esAdmin) {
-      TI.ui.showAlert('pageAlert', 'Solo el administrador puede registrar asignaciones.', 'danger');
       return;
     }
 
@@ -196,7 +204,7 @@
       empleadoId: Number(selectEmpleado.value),
       fechaEntrega: inputEntrega.value,
       fechaPrevista: inputPrevista.value,
-      obsEntrega: document.getElementById('obsEntrega').value.trim(),
+      obsEntrega: document.getElementById('asgObsEntrega').value.trim(),
     };
 
     try {
@@ -205,32 +213,28 @@
       await cargarTabla();
       await cargarCatalogos();
       TI.ui.showAlert(
-        'pageAlert',
+        'asgAlert',
         `Equipo ${asignacion.equipoCodigo} asignado correctamente a ${asignacion.empleadoNombre}.`,
         'success'
       );
     } catch (err) {
-      TI.ui.showAlert('modalAsignacionAlert', err.message, 'danger', { timeout: 0, scroll: false });
+      TI.ui.showAlert('asgModalAlert', err.message, 'danger', { timeout: 0, scroll: false });
     }
   }
 
   async function abrirDevolucion(id) {
-    if (!esAdmin) {
-      TI.ui.showAlert('pageAlert', 'Solo el administrador puede registrar devoluciones.', 'danger');
-      return;
-    }
     try {
       const asignacion = await TI.data.getAsignacion(id);
       if (!asignacion.activa) {
-        TI.ui.showAlert('pageAlert', 'Esta asignación ya fue devuelta.', 'warning');
+        TI.ui.showAlert('asgAlert', 'Esta asignación ya fue devuelta.', 'warning');
         return;
       }
       devolviendoId = asignacion.id;
       const form = formDevolucion;
       form.reset();
       form.classList.remove('was-validated');
-      TI.ui.hideAlert('modalDevolucionAlert');
-      document.getElementById('devolucionInfo').innerHTML =
+      TI.ui.hideAlert('asgModalDevolucionAlert');
+      document.getElementById('asgDevolucionInfo').innerHTML =
         `Devolver <strong>${esc(asignacion.equipoCodigo)}</strong> asignado a ` +
         `<strong>${esc(asignacion.empleadoNombre)}</strong> (entrega: ${esc(
           TI.utils.formatDate(asignacion.fechaEntrega)
@@ -239,39 +243,35 @@
       inputDevolucion.max = TI.utils.hoyLocal();
       modalDevolucion.show();
     } catch (err) {
-      TI.ui.showAlert('pageAlert', err.message, 'danger', { timeout: 0 });
+      TI.ui.showAlert('asgAlert', err.message, 'danger', { timeout: 0 });
     }
   }
 
   async function registrarDevolucion(event) {
     event.preventDefault();
-    TI.ui.hideAlert('pageAlert');
-    TI.ui.hideAlert('modalDevolucionAlert');
+    TI.ui.hideAlert('asgAlert');
+    TI.ui.hideAlert('asgModalDevolucionAlert');
 
     if (!formDevolucion.checkValidity()) {
       formDevolucion.classList.add('was-validated');
-      return;
-    }
-    if (!esAdmin) {
-      TI.ui.showAlert('pageAlert', 'Solo el administrador puede registrar devoluciones.', 'danger');
       return;
     }
 
     try {
       const asignacion = await TI.data.devolverAsignacion(devolviendoId, {
         fechaDevolucion: inputDevolucion.value,
-        obsDevolucion: document.getElementById('obsDevolucion').value.trim(),
+        obsDevolucion: document.getElementById('asgObsDevolucion').value.trim(),
       });
       modalDevolucion.hide();
       await cargarTabla();
       await cargarCatalogos();
       TI.ui.showAlert(
-        'pageAlert',
+        'asgAlert',
         `Equipo ${asignacion.equipoCodigo} devuelto. Vuelve a estar disponible si está operativo.`,
         'success'
       );
     } catch (err) {
-      TI.ui.showAlert('modalDevolucionAlert', err.message, 'danger', {
+      TI.ui.showAlert('asgModalDevolucionAlert', err.message, 'danger', {
         timeout: 0,
         scroll: false,
       });
@@ -281,7 +281,7 @@
   async function verDetalle(id) {
     try {
       const a = await TI.data.getAsignacion(id);
-      document.getElementById('detalleBody').innerHTML = `
+      document.getElementById('asgDetalleBody').innerHTML = `
         <dl class="row mb-0">
           <dt class="col-5">Equipo</dt><dd class="col-7"><strong>${esc(a.equipoCodigo)}</strong><br>
             <span class="small text-muted">${esc(a.equipoDescripcion)}</span></dd>
@@ -313,15 +313,15 @@
         </dl>`;
       modalDetalle.show();
     } catch (err) {
-      TI.ui.showAlert('pageAlert', err.message, 'danger', { timeout: 0 });
+      TI.ui.showAlert('asgAlert', err.message, 'danger', { timeout: 0 });
     }
   }
 
   async function actualizarStats() {
     const stats = await TI.data.stats();
-    document.getElementById('statDisponibles').textContent = stats.asignaciones.disponibles;
-    document.getElementById('statAsignados').textContent = stats.asignaciones.asignados;
-    document.getElementById('statActivas').textContent = stats.asignaciones.activas;
-    document.getElementById('statDevueltas').textContent = stats.asignaciones.devueltas;
+    document.getElementById('asgStatsDisponibles').textContent = stats.asignaciones.disponibles;
+    document.getElementById('asgStatsAsignados').textContent = stats.asignaciones.asignados;
+    document.getElementById('asgStatsActivas').textContent = stats.asignaciones.activas;
+    document.getElementById('asgStatsDevueltas').textContent = stats.asignaciones.devueltas;
   }
 })(window);

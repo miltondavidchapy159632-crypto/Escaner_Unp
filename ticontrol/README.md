@@ -1,15 +1,18 @@
-# Control TI — Django + PostgreSQL (Fases 2–4)
+# Control TI — Django + PostgreSQL (Fases 2–5)
 
 Aplicación completa del Sistema de Control de Equipos Informáticos. Django
-sirve las cinco pantallas, expone la API JSON con Django REST Framework y
-persiste todo en PostgreSQL. El frontend y el backend comparten la misma
-sesión y la misma base de datos; las etiquetas Code128 se generan localmente.
+sirve el login y la pantalla única `panel.html` (con secciones según el rol),
+expone la API JSON con Django REST Framework y persiste todo en PostgreSQL.
+El frontend y el backend comparten la misma sesión y la misma base de datos;
+las etiquetas Code128 se generan localmente.
 
-> **Estado:** Fases 2–4 implementadas y verificadas localmente (26/10/2026).
+> **Estado:** Fases 2–5 implementadas y verificadas localmente (16/11/2026).
 > No quedan repositorios de datos en `localStorage` ni una aplicación frontend
-> separada. La fuente de verdad es PostgreSQL. El despliegue con Gunicorn,
-> WhiteNoise, HTTPS/HSTS y respaldo restaurado está preparado; la publicación
-> pública en Render queda pendiente de credenciales externas.
+> separada. La fuente de verdad es PostgreSQL. La Fase 5 separa por completo
+> los roles (administrador vs técnico) y consolida la interfaz en una sola
+> pantalla con gestión de usuarios. El despliegue con Gunicorn, WhiteNoise,
+> HTTPS/HSTS y respaldo restaurado está preparado; la publicación pública en
+> Render queda pendiente de credenciales externas.
 
 ## 1. Inicio rápido con Docker
 
@@ -127,21 +130,25 @@ aplicación, no solo los de la demo.
 - Las escrituras requieren el token CSRF. El login también lo exige y la
   pantalla de acceso establece la cookie.
 - Las páginas internas usan `login_required`; la API devuelve `401` sin sesión
-  y `403` cuando el rol no permite la operación.
+  y `403` cuando el rol no permite la operación. La pantalla única
+  (`panel.html?seccion=…`) solo muestra las secciones del rol.
 - El cierre de sesión es un `POST /api/auth/logout/` autenticado.
 
 Roles:
 
 | Operación | Administrador | Técnico |
 |---|---|---|
-| Consultar equipos, asignaciones y mantenimientos | Sí | Sí |
+| Panel de control | Completo | Solo sus indicadores |
+| Consultar equipos y escáner | Sí | Sí |
 | Crear o editar equipos | Sí | No (`403`) |
-| Crear asignaciones y devoluciones | Sí | No (`403`) |
-| Registrar mantenimiento | Sí, elige técnico | Sí, forzado a sí mismo |
+| Ver/crear asignaciones y devoluciones | Sí | No (`403`, ni la ve) |
+| Ver/registrar mantenimientos | Sí, todos y elige técnico | Solo los suyos, forzado a sí mismo |
+| Gestionar usuarios, áreas y empleados | Sí | No (`403`) |
 | Administrar el back-office | Sí (`/admin/`) | No |
 
-Ocultar un botón en la interfaz es solo una ayuda visual; la decisión real se
-toma en Django.
+Ocultar un botón o una sección en la interfaz es solo una ayuda visual; la
+decisión real se toma en Django (el técnico recibe `403` aunque llame la API
+directamente y no puede ver intervenciones ajenas).
 
 ## 5. API
 
@@ -157,28 +164,31 @@ La API está documentada y validada con `drf-spectacular`:
 | `GET` | `/api/auth/me/` | Usuario de la sesión |
 | `POST` | `/api/auth/logout/` | Cerrar sesión |
 | `GET` | `/api/auth/csrf/` | Establecer cookie CSRF |
-| `GET` | `/api/areas/` | Áreas activas |
-| `GET` | `/api/empleados/` | Empleados activos |
-| `GET` | `/api/tecnicos/` | Usuarios con rol técnico |
-| `GET/POST` | `/api/equipos/` | Listar o crear equipos |
-| `GET/PATCH` | `/api/equipos/<codigo>/` | Ficha o edición |
-| `GET` | `/api/equipos/disponibles/` | Operativos sin asignación activa |
-| `GET` | `/api/escaner/<codigo>/` | Ficha completa; `404` si no existe |
-| `GET/POST` | `/api/asignaciones/` | Historial o nueva asignación |
-| `GET` | `/api/asignaciones/<id>/` | Detalle de asignación |
-| `POST` | `/api/asignaciones/<id>/devolver/` | Registrar devolución |
-| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención |
-| `GET` | `/api/mantenimientos/<id>/` | Detalle de intervención |
-| `GET` | `/api/estadisticas/` | Métricas de los dashboards |
+| `GET/POST` | `/api/areas/` | Áreas activas o alta (solo admin) |
+| `GET/POST` | `/api/empleados/` | Empleados activos o alta (solo admin) |
+| `GET` | `/api/tecnicos/` | Usuarios con rol técnico (solo admin) |
+| `GET/POST` | `/api/equipos/` | Listar (ambos) o crear equipos (admin) |
+| `GET/PATCH` | `/api/equipos/<codigo>/` | Ficha o edición (edición solo admin) |
+| `GET` | `/api/equipos/disponibles/` | Operativos sin asignación activa (solo admin) |
+| `GET` | `/api/escaner/<codigo>/` | Ficha completa; `404` si no existe (ambos) |
+| `GET/POST` | `/api/asignaciones/` | Historial o nueva asignación (solo admin) |
+| `GET` | `/api/asignaciones/<id>/` | Detalle de asignación (solo admin) |
+| `POST` | `/api/asignaciones/<id>/devolver/` | Registrar devolución (solo admin) |
+| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención (el técnico solo ve las suyas) |
+| `GET` | `/api/mantenimientos/<id>/` | Detalle de intervención (`404` para ajenas si es técnico) |
+| `GET` | `/api/estadisticas/` | Métricas del panel (reducidas para el técnico) |
+| `GET/POST` | `/api/usuarios/` | Listar o crear usuarios (solo admin) |
+| `GET/PATCH` | `/api/usuarios/<username>/` | Editar rol, estado y contraseña (solo admin) |
 
 Códigos de respuesta relevantes:
 
 - `200`/`201`: operación correcta.
-- `400`: validación de negocio, por ejemplo código duplicado o fechas
-  incoherentes.
+- `400`: validación de negocio, por ejemplo código duplicado, fechas
+  incoherentes o intentar desactivarse a uno mismo.
 - `401`: no hay sesión activa.
 - `403`: el usuario está autenticado pero su rol no permite la acción.
-- `404`: equipo, asignación o mantenimiento inexistente.
+- `404`: equipo, asignación, mantenimiento o usuario inexistente (o
+  mantenimiento ajeno para un técnico).
 
 ## 6. Estructura
 
@@ -198,17 +208,20 @@ ticontrol/
 │   ├── inventario/           # Area, Empleado y Equipo
 │   ├── asignaciones/         # Asignacion con índice único parcial
 │   └── mantenimiento/        # Mantenimiento
-├── templates/                # login, equipos, asignaciones, mantenimiento y escáner
+├── templates/                # index.html (login) y panel.html (pantalla única)
 ├── static/
 │   ├── css/
 │   ├── js/
 │   │   ├── core/             # api.js, session.js, labels.js y utils.js
 │   │   ├── data/             # api-store.js (interfaz TI.data sobre la API)
+│   │   ├── panel.js          # enrutador de secciones según el rol
+│   │   ├── dashboard.js      # tarjetas del panel (por rol)
 │   │   ├── login.js
 │   │   ├── equipos.js
-│   │   ├── asignaciones.js
+│   │   ├── asignaciones.js   # solo admin
 │   │   ├── mantenimiento.js
-│   │   └── escaner.js
+│   │   ├── escaner.js
+│   │   └── usuarios.js       # solo admin
 │   └── vendor/               # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
 ├── database/
 │   ├── schema.sql            # DDL exportado
@@ -280,9 +293,10 @@ docker compose down -v
 
 ## 10. Pruebas y verificación
 
-La suite actual contiene **41 pruebas** de modelos, API, permisos, CSRF,
-sesión, reglas de negocio, seed, health check, admin, documentación y bloqueo
-de credenciales demo en producción:
+La suite actual contiene **58 pruebas** de modelos, API, permisos, CSRF,
+sesión, reglas de negocio, filtros por rol (técnico solo ve sus
+mantenimientos), gestión de usuarios y catálogos, seed, health check, admin,
+documentación y bloqueo de credenciales demo en producción:
 
 ```powershell
 docker compose run --rm web python manage.py test -v 1

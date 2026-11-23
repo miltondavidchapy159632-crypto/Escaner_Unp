@@ -91,6 +91,19 @@
       return api.post('/mantenimientos/', payload);
     },
 
+    // ---------- Usuarios (solo administración) ----------
+    listUsuarios() {
+      return api.get('/usuarios/');
+    },
+
+    createUsuario(payload) {
+      return api.post('/usuarios/', payload);
+    },
+
+    updateUsuario(username, payload) {
+      return api.patch(`/usuarios/${encodeURIComponent(username)}/`, payload);
+    },
+
     // ---------- Ficha completa / escáner ----------
     getFichaEquipo(codigo) {
       return api.get(`/escaner/${codigoUrl(codigo)}/`);

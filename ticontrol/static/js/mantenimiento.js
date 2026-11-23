@@ -1,8 +1,9 @@
 /**
- * Sistema de Control TI — mantenimiento.js (Fase 2)
+ * Sistema de Control TI — mantenimiento.js (pantalla única)
  * ----------------------------------------------------------------------------
- * Conectado a la API mediante TI.data. Registrar una intervención actualiza
- * también el estado del equipo en el inventario.
+ * El administrador ve y registra intervenciones de todo el sistema; el
+ * técnico solo ve y registra las suyas (el filtro real lo aplica el backend).
+ * Registrar una intervención actualiza también el estado del equipo.
  * ----------------------------------------------------------------------------
  */
 
@@ -13,53 +14,70 @@
   const sesion = TI.auth.get();
   if (!sesion) return;
 
+  const esAdmin = TI.auth.isAdmin();
   const esc = TI.utils.escapeHtml;
-  const form = document.getElementById('formMantenimiento');
-  const modal = new bootstrap.Modal(document.getElementById('modalMantenimiento'));
-  const modalDetalle = new bootstrap.Modal(document.getElementById('modalDetalle'));
-  const selectEquipo = document.getElementById('equipo');
-  const selectTecnico = document.getElementById('tecnico');
-  const inputFecha = document.getElementById('fecha');
-  const btnNuevo = document.getElementById('btnNuevo');
+  const form = document.getElementById('manForm');
+  const modal = new bootstrap.Modal(document.getElementById('manModal'));
+  const modalDetalle = new bootstrap.Modal(document.getElementById('manModalDetalle'));
+  const selectEquipo = document.getElementById('manEquipo');
+  const selectTecnico = document.getElementById('manTecnico');
+  const inputFecha = document.getElementById('manFecha');
+  const btnNuevo = document.getElementById('manBtnNuevo');
 
   let tabla = null;
   let mantenimientos = [];
+  let conectado = false;
+
+  async function init() {
+    conectarEventos();
+    ajustarRol();
+    if (!TI.panel || TI.panel.seccionActual() === 'mantenimiento') {
+      await cargarCatalogos();
+      await cargarTabla();
+      btnNuevo.disabled = false;
+      await manejarParams(TI.panel ? TI.panel.params() : new URLSearchParams(window.location.search));
+    }
+  }
 
   init().catch((err) => {
     console.error(err);
-    TI.ui.showAlert('pageAlert', `No se pudo cargar el historial: ${err.message}`, 'danger', {
+    TI.ui.showAlert('manAlert', `No se pudo cargar el historial: ${err.message}`, 'danger', {
       timeout: 0,
     });
   });
 
-  async function init() {
-    conectarEventos();
-    await cargarCatalogos();
-    await cargarTabla();
-    btnNuevo.disabled = false;
+  if (TI.panel && typeof TI.panel.registrar === 'function') {
+    TI.panel.registrar('mantenimiento', async (params) => {
+      await cargarCatalogos();
+      await cargarTabla();
+      btnNuevo.disabled = false;
+      await manejarParams(params);
+    });
+  }
 
-    const params = new URLSearchParams(window.location.search);
-    const equipo = TI.utils.normalizeCode(params.get('equipo'));
-    if (equipo) {
-      prepararNuevo();
-      if (Array.from(selectEquipo.options).some((o) => o.value === equipo)) {
-        selectEquipo.value = equipo;
-        modal.show();
-      } else {
-        TI.ui.showAlert(
-          'pageAlert',
-          `El equipo ${equipo} no está disponible para una nueva intervención.`,
-          'warning'
-        );
-      }
+  function ajustarRol() {
+    if (esAdmin) return;
+    document.getElementById('manTitulo').textContent = 'Mis mantenimientos';
+  }
+
+  async function manejarParams(params) {
+    const equipo = TI.utils.normalizeCode(params && params.get('equipo'));
+    if (!equipo) return;
+    prepararNuevo();
+    if (Array.from(selectEquipo.options).some((o) => o.value === equipo)) {
+      selectEquipo.value = equipo;
+      modal.show();
+    } else {
+      TI.ui.showAlert(
+        'manAlert',
+        `El equipo ${equipo} no está disponible para una nueva intervención.`,
+        'warning'
+      );
     }
   }
 
   async function cargarCatalogos() {
-    const [equipos, tecnicos] = await Promise.all([
-      TI.data.listEquipos(),
-      TI.data.listTecnicos(),
-    ]);
+    const equipos = await TI.data.listEquipos();
 
     selectEquipo.innerHTML =
       '<option value="">Seleccione…</option>' +
@@ -73,25 +91,31 @@
         )
         .join('');
 
+    if (!esAdmin) {
+      // El técnico solo puede intervenir a su nombre; no se consulta el
+      // catálogo de técnicos (es un recurso exclusivo del administrador).
+      selectTecnico.innerHTML =
+        `<option value="${esc(sesion.username)}" selected>${esc(sesion.nombre)}</option>`;
+      selectTecnico.disabled = true;
+      selectTecnico.title = 'El técnico se asigna automáticamente según la sesión.';
+      return;
+    }
+
+    const tecnicos = await TI.data.listTecnicos();
     selectTecnico.innerHTML =
       '<option value="">Seleccione…</option>' +
       tecnicos
         .map((t) => `<option value="${esc(t.username)}">${esc(t.nombre)}</option>`)
         .join('');
-
-    if (sesion.rol === 'tecnico') {
-      // El backend también fuerza este valor; el bloqueo evita una selección
-      // que sería sobrescrita silenciosamente al guardar.
-      selectTecnico.disabled = true;
-      selectTecnico.title = 'El técnico se asigna automáticamente según la sesión.';
-    }
+    selectTecnico.disabled = false;
+    selectTecnico.removeAttribute('title');
   }
 
   async function cargarTabla() {
     mantenimientos = await TI.data.listMantenimientos();
 
     if (!tabla) {
-      tabla = new DataTable('#tablaMantenimientos', {
+      tabla = new DataTable('#manTabla', {
         data: mantenimientos,
         columns: [
           { data: 'fecha', render: TI.utils.dateCell },
@@ -134,11 +158,14 @@
   }
 
   function conectarEventos() {
-    document.getElementById('filtroTipo').addEventListener('change', (event) => {
+    if (conectado) return;
+    conectado = true;
+
+    document.getElementById('manFiltroTipo').addEventListener('change', (event) => {
       if (!tabla) return;
       tabla.column(3).search(event.target.value).draw();
     });
-    document.getElementById('filtroResultado').addEventListener('change', (event) => {
+    document.getElementById('manFiltroResultado').addEventListener('change', (event) => {
       if (!tabla) return;
       tabla.column(5).search(event.target.value).draw();
     });
@@ -146,7 +173,7 @@
     btnNuevo.addEventListener('click', prepararNuevo);
     form.addEventListener('submit', registrar);
 
-    document.querySelector('#tablaMantenimientos tbody').addEventListener('click', (event) => {
+    document.querySelector('#manTabla tbody').addEventListener('click', (event) => {
       const btn = event.target.closest('.btn-ver');
       if (btn) verDetalle(Number(btn.dataset.id));
     });
@@ -155,9 +182,9 @@
   function prepararNuevo() {
     form.reset();
     form.classList.remove('was-validated');
-    TI.ui.hideAlert('modalMantenimientoAlert');
+    TI.ui.hideAlert('manModalAlert');
     inputFecha.max = TI.utils.hoyLocal();
-    if (sesion.rol === 'tecnico') {
+    if (!esAdmin) {
       const opcion = Array.from(selectTecnico.options).find(
         (o) => o.value === sesion.username
       );
@@ -167,8 +194,8 @@
 
   async function registrar(event) {
     event.preventDefault();
-    TI.ui.hideAlert('pageAlert');
-    TI.ui.hideAlert('modalMantenimientoAlert');
+    TI.ui.hideAlert('manAlert');
+    TI.ui.hideAlert('manModalAlert');
 
     if (!form.checkValidity()) {
       form.classList.add('was-validated');
@@ -179,10 +206,10 @@
       equipoCodigo: selectEquipo.value,
       fecha: inputFecha.value,
       tecnico: selectTecnico.value,
-      tipo: document.getElementById('tipo').value,
-      descripcion: document.getElementById('descripcion').value.trim(),
-      observaciones: document.getElementById('observaciones').value.trim(),
-      resultado: document.getElementById('resultado').value,
+      tipo: document.getElementById('manTipo').value,
+      descripcion: document.getElementById('manDescripcion').value.trim(),
+      observaciones: document.getElementById('manObservaciones').value.trim(),
+      resultado: document.getElementById('manResultado').value,
     };
 
     try {
@@ -191,12 +218,12 @@
       await cargarTabla();
       await cargarCatalogos();
       TI.ui.showAlert(
-        'pageAlert',
+        'manAlert',
         `Intervención registrada. Estado de ${registro.equipoCodigo} actualizado a "${registro.resultado}".`,
         'success'
       );
     } catch (err) {
-      TI.ui.showAlert('modalMantenimientoAlert', err.message, 'danger', {
+      TI.ui.showAlert('manModalAlert', err.message, 'danger', {
         timeout: 0,
         scroll: false,
       });
@@ -206,7 +233,7 @@
   async function verDetalle(id) {
     try {
       const m = await TI.data.getMantenimiento(id);
-      document.getElementById('detalleBody').innerHTML = `
+      document.getElementById('manDetalleBody').innerHTML = `
         <dl class="row mb-0">
           <dt class="col-5">Equipo</dt><dd class="col-7"><strong>${esc(m.equipoCodigo)}</strong><br>
             <span class="small text-muted">${esc(m.equipoDescripcion)}</span></dd>
@@ -225,15 +252,15 @@
         </dl>`;
       modalDetalle.show();
     } catch (err) {
-      TI.ui.showAlert('pageAlert', err.message, 'danger', { timeout: 0 });
+      TI.ui.showAlert('manAlert', err.message, 'danger', { timeout: 0 });
     }
   }
 
   async function actualizarStats() {
     const stats = await TI.data.stats();
-    document.getElementById('statTotal').textContent = stats.mantenimientos.total;
-    document.getElementById('statRevisiones').textContent = stats.mantenimientos.revisiones;
-    document.getElementById('statReparaciones').textContent = stats.mantenimientos.reparaciones;
-    document.getElementById('statOperativos').textContent = stats.mantenimientos.operativos;
+    document.getElementById('manStatsTotal').textContent = stats.mantenimientos.total;
+    document.getElementById('manStatsRevisiones').textContent = stats.mantenimientos.revisiones;
+    document.getElementById('manStatsReparaciones').textContent = stats.mantenimientos.reparaciones;
+    document.getElementById('manStatsOperativos').textContent = stats.mantenimientos.operativos;
   }
 })(window);

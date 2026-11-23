@@ -9,7 +9,7 @@ de entrada aceptan las etiquetas visibles de la interfaz ("Laptop",
 import unicodedata
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -62,14 +62,139 @@ class UsuarioResponseSerializer(serializers.Serializer):
     user = UsuarioResumenSerializer()
 
 
+class UsuarioAdminSerializer(serializers.ModelSerializer):
+    """Gestión de usuarios desde la pantalla de administración.
+
+    ``password`` es write-only: obligatoria al crear y opcional al editar
+    (solo se cambia si se envía). El username no se puede modificar una vez
+    creado el usuario.
+    """
+
+    nombre = serializers.CharField(source="nombre_completo", read_only=True)
+    rolLabel = serializers.CharField(source="get_rol_display", read_only=True)
+    rol = serializers.CharField(max_length=20)
+    password = serializers.CharField(
+        write_only=True,
+        required=False,
+        min_length=4,
+        help_text="Contraseña del usuario (obligatoria al crearlo).",
+    )
+
+    class Meta:
+        model = Usuario
+        fields = [
+            "id",
+            "username",
+            "nombre",
+            "first_name",
+            "last_name",
+            "email",
+            "rol",
+            "rolLabel",
+            "is_active",
+            "password",
+        ]
+
+    def validate_username(self, value):
+        username = str(value or "").strip()
+        if not username:
+            raise serializers.ValidationError("El usuario es obligatorio.")
+        qs = Usuario.objects.filter(username__iexact=username)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(
+                f"Ya existe un usuario con el nombre {username}."
+            )
+        return username
+
+    def validate_rol(self, value):
+        return _codigo_choice(value, Usuario.Rol.choices, "rol")
+
+    def _admins_activos(self, excluir_pk=None):
+        qs = Usuario.objects.filter(is_active=True).filter(
+            models.Q(rol=Usuario.Rol.ADMIN) | models.Q(is_superuser=True)
+        )
+        if excluir_pk is not None:
+            qs = qs.exclude(pk=excluir_pk)
+        return qs
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+
+        if self.instance:
+            if attrs.get("username", self.instance.username) != self.instance.username:
+                raise serializers.ValidationError(
+                    {"username": "El nombre de usuario no se puede modificar."}
+                )
+            if request and request.user.pk == self.instance.pk:
+                if attrs.get("is_active", self.instance.is_active) is False:
+                    raise serializers.ValidationError(
+                        {"is_active": "No puedes desactivar tu propia cuenta."}
+                    )
+                if attrs.get("rol", self.instance.rol) != self.instance.rol:
+                    raise serializers.ValidationError(
+                        {"rol": "No puedes cambiar tu propio rol."}
+                    )
+
+            # El sistema no puede quedarse sin administradores activos.
+            if self.instance.es_admin and (
+                attrs.get("is_active", self.instance.is_active) is False
+                or attrs.get("rol", self.instance.rol) != self.instance.rol
+            ):
+                if not self._admins_activos(excluir_pk=self.instance.pk).exists():
+                    raise serializers.ValidationError(
+                        {
+                            "rol": (
+                                "Debe existir al menos un administrador activo "
+                                "en el sistema."
+                            )
+                        }
+                    )
+        else:
+            if not attrs.get("password"):
+                raise serializers.ValidationError(
+                    {"password": "La contraseña es obligatoria al crear un usuario."}
+                )
+
+        return attrs
+
+    def create(self, validated_data):
+        password = validated_data.pop("password")
+        usuario = Usuario(**validated_data)
+        usuario.set_password(password)
+        usuario.save()
+        return usuario
+
+    def update(self, instance, validated_data):
+        password = validated_data.pop("password", None)
+        for campo, valor in validated_data.items():
+            setattr(instance, campo, valor)
+        if password:
+            instance.set_password(password)
+        instance.save()
+        return instance
+
+
 class AreaSerializer(serializers.ModelSerializer):
     class Meta:
         model = Area
         fields = ["id", "nombre", "activo"]
 
+    def validate_nombre(self, value):
+        nombre = str(value or "").strip()
+        if not nombre:
+            raise serializers.ValidationError("El nombre del área es obligatorio.")
+        qs = Area.objects.filter(nombre__iexact=nombre)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(f"Ya existe un área llamada {nombre}.")
+        return nombre
+
 
 class EmpleadoSerializer(serializers.ModelSerializer):
-    areaId = serializers.IntegerField(source="area_id", read_only=True)
+    areaId = serializers.PrimaryKeyRelatedField(source="area", queryset=Area.objects.all())
     areaNombre = serializers.CharField(source="area.nombre", read_only=True)
     nombreCompleto = serializers.CharField(source="nombre_completo", read_only=True)
 
@@ -87,6 +212,19 @@ class EmpleadoSerializer(serializers.ModelSerializer):
             "activo",
             "nombreCompleto",
         ]
+
+    def validate_documento(self, value):
+        documento = str(value or "").strip()
+        if not documento:
+            raise serializers.ValidationError("El documento es obligatorio.")
+        qs = Empleado.objects.filter(documento__iexact=documento)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError(
+                f"Ya existe un empleado con el documento {documento}."
+            )
+        return documento
 
 
 class EquipoSerializer(serializers.ModelSerializer):

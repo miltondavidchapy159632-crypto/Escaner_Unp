@@ -124,6 +124,18 @@
     document.querySelectorAll('[data-user-role], #userRol').forEach((el) => {
       el.textContent = rolLabel;
     });
+    document.querySelectorAll('[data-user-avatar]').forEach((el) => {
+      const partes = String(user.nombre || user.username)
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      const iniciales = partes
+        .slice(0, 2)
+        .map((p) => p.charAt(0))
+        .join('')
+        .toUpperCase();
+      el.textContent = iniciales || '?';
+    });
     document.querySelectorAll('[data-admin-only]').forEach((el) => {
       el.classList.toggle('d-none', !isAdmin());
     });

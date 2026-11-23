@@ -57,14 +57,21 @@ class AutenticacionApiTests(ApiBaseTests):
         self.assertEqual(response.status_code, 401)
 
     def test_pagina_protegida_redirige_al_login(self):
-        response = self.client.get("/equipos.html")
+        response = self.client.get("/panel.html")
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/?next=/equipos.html", response["Location"])
+        self.assertIn("/?next=/panel.html", response["Location"])
 
         self.login()
-        response = self.client.get("/equipos.html")
+        response = self.client.get("/panel.html")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Inventario de equipos")
+        self.assertContains(response, "Panel de control")
+
+    def test_paginas_legacy_redirigen_al_panel(self):
+        self.login()
+        for pagina in ["equipos.html", "asignaciones.html", "mantenimiento.html", "escaner.html"]:
+            response = self.client.get(f"/{pagina}")
+            self.assertEqual(response.status_code, 302)
+            self.assertIn("/panel.html?seccion=", response["Location"])
 
     def test_login_page_establece_cookie_csrf(self):
         response = self.client.get(reverse("home"))
@@ -250,6 +257,23 @@ class AsignacionesApiTests(ApiBaseTests):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_tecnico_no_puede_ver_asignaciones(self):
+        self.login("tecnico", "tec123")
+        response = self.client.get(reverse("api:asignaciones"))
+        self.assertEqual(response.status_code, 403)
+        response = self.client.get(
+            reverse("api:asignacion-detalle", kwargs={"pk": 1})
+        )
+        self.assertEqual(response.status_code, 403)
+        response = self.client.get(reverse("api:equipos-disponibles"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_tecnico_no_accede_a_catalogos(self):
+        self.login("tecnico", "tec123")
+        for nombre in ["api:areas", "api:empleados", "api:tecnicos"]:
+            response = self.client.get(reverse(nombre))
+            self.assertEqual(response.status_code, 403, nombre)
+
 
 class MantenimientoApiTests(ApiBaseTests):
     def test_tecnico_solo_puede_registrarse_a_si_mismo(self):
@@ -312,6 +336,197 @@ class MantenimientoApiTests(ApiBaseTests):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_tecnico_solo_ve_sus_mantenimientos(self):
+        self.login("tecnico", "tec123")
+        response = self.client.get(reverse("api:mantenimientos"))
+        self.assertEqual(response.status_code, 200)
+        registrados_por = {item["registradoPor"] for item in response.data}
+        self.assertEqual(registrados_por, {"tecnico"})
+
+    def test_tecnico_no_puede_ver_mantenimiento_ajeno(self):
+        ajeno = Mantenimiento.objects.exclude(
+            registrado_por__username="tecnico"
+        ).first()
+        self.assertIsNotNone(ajeno)
+        self.login("tecnico", "tec123")
+        response = self.client.get(
+            reverse("api:mantenimiento-detalle", kwargs={"pk": ajeno.pk})
+        )
+        self.assertEqual(response.status_code, 404)
+
+
+class UsuariosApiTests(ApiBaseTests):
+    def test_tecnico_no_puede_gestionar_usuarios(self):
+        self.login("tecnico", "tec123")
+        response = self.client.get(reverse("api:usuarios"))
+        self.assertEqual(response.status_code, 403)
+        response = self.client.post(
+            reverse("api:usuarios"),
+            {
+                "username": "intruso",
+                "password": "clave123",
+                "rol": "Técnico",
+                "first_name": "Intruso",
+                "last_name": "Test",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_admin_lista_y_crea_usuarios(self):
+        self.login()
+        response = self.client.get(reverse("api:usuarios"))
+        self.assertEqual(response.status_code, 200)
+        self.assertGreaterEqual(len(response.data), 4)
+
+        response = self.client.post(
+            reverse("api:usuarios"),
+            {
+                "username": "ntecnico",
+                "password": "clave123",
+                "rol": "Técnico",
+                "first_name": "Nuevo",
+                "last_name": "Técnico",
+                "email": "nuevo.tecnico@ticontrol.local",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.data["username"], "ntecnico")
+        self.assertEqual(response.data["rol"], Usuario.Rol.TECNICO)
+        self.assertTrue(response.data["is_active"])
+        self.assertNotIn("password", response.data)
+
+        usuario = Usuario.objects.get(username="ntecnico")
+        self.assertTrue(usuario.check_password("clave123"))
+
+    def test_admin_edita_rol_activo_y_contrasena(self):
+        self.login()
+        usuario = Usuario.objects.get(username="psanchez")
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "psanchez"}),
+            {
+                "rol": "Administrador",
+                "is_active": False,
+                "password": "nueva123",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        usuario.refresh_from_db()
+        self.assertEqual(usuario.rol, Usuario.Rol.ADMIN)
+        self.assertFalse(usuario.is_active)
+        self.assertTrue(usuario.check_password("nueva123"))
+
+    def test_admin_no_puede_desactivarse_a_si_mismo(self):
+        self.login()
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "admin"}),
+            {"is_active": False},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("is_active", response.data)
+
+    def test_admin_no_puede_quitarse_su_propio_rol(self):
+        self.login()
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "admin"}),
+            {"rol": "Técnico"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("rol", response.data)
+
+    def test_username_no_se_puede_modificar(self):
+        self.login()
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "psanchez"}),
+            {"username": "otro"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("username", response.data)
+
+    def test_username_duplicado_devuelve_400(self):
+        self.login()
+        response = self.client.post(
+            reverse("api:usuarios"),
+            {
+                "username": "tecnico",
+                "password": "clave123",
+                "rol": "Técnico",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("username", response.data)
+
+    def test_no_puede_quedar_sin_administradores_activos(self):
+        # Desactivar al resto de admins deja a "admin" como único activo.
+        for username in ["tecnico", "psanchez", "rdiaz"]:
+            Usuario.objects.filter(username=username).update(is_active=False)
+        self.login()
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "admin"}),
+            {"is_active": False},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+
+class CatalogosApiTests(ApiBaseTests):
+    def test_admin_crea_area_y_empleado(self):
+        self.login()
+        response = self.client.post(
+            reverse("api:areas"),
+            {"nombre": "Logística"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        area_id = response.data["id"]
+
+        response = self.client.post(
+            reverse("api:empleados"),
+            {
+                "nombres": "Pedro",
+                "apellidos": "Núñez",
+                "documento": "20000001",
+                "cargo": "Almacenero",
+                "areaId": area_id,
+                "email": "pedro.nunez@ticontrol.local",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.data["areaNombre"], "Logística")
+
+    def test_area_duplicada_devuelve_400(self):
+        self.login()
+        response = self.client.post(
+            reverse("api:areas"),
+            {"nombre": "Matemáticas"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("nombre", response.data)
+
+    def test_documento_duplicado_devuelve_400(self):
+        self.login()
+        response = self.client.post(
+            reverse("api:empleados"),
+            {
+                "nombres": "Juan",
+                "apellidos": "Pérez",
+                "documento": "10000001",
+                "cargo": "Docente",
+                "areaId": Area.objects.get(nombre="Matemáticas").pk,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("documento", response.data)
+
 
 class EstadisticasApiTests(ApiBaseTests):
     def test_estadisticas_iniciales(self):
@@ -323,6 +538,18 @@ class EstadisticasApiTests(ApiBaseTests):
         self.assertEqual(response.data["asignaciones"]["devueltas"], 2)
         self.assertEqual(response.data["asignaciones"]["disponibles"], 2)
         self.assertEqual(response.data["mantenimientos"]["total"], 6)
+
+    def test_tecnico_recibe_solo_sus_indicadores(self):
+        self.login("tecnico", "tec123")
+        response = self.client.get(reverse("api:estadisticas"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("asignaciones", response.data)
+        propios = Mantenimiento.objects.filter(
+            registrado_por__username="tecnico"
+        )
+        self.assertEqual(
+            response.data["mantenimientos"]["total"], propios.count()
+        )
 
 
 class DocumentacionApiTests(ApiBaseTests):

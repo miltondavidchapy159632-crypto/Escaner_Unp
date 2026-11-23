@@ -1,7 +1,7 @@
 # Plan de mejora — Sistema de Control de Equipos Informáticos (TI)
 
 > **Fecha:** 26/10/2026<br>
-> **Estado actual:** Fases 0–4 implementadas y verificadas localmente (26/10/2026). El frontend y el backend están unificados en `ticontrol/`: Django sirve las cinco pantallas, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 3 añade etiquetas Code128, respaldo ZXing y 3 pruebas E2E con GitHub Actions. La Fase 4 añade Render/Gunicorn/WhiteNoise, HTTPS/HSTS, respaldo restaurado, capturas reales y checklist de producción. La publicación HTTPS pública queda pendiente de conectar el repositorio a Render.<br>
+> **Estado actual:** Fases 0–5 implementadas y verificadas localmente (16/11/2026). El frontend y el backend están unificados en `ticontrol/`: Django sirve el login y la pantalla única `panel.html` con secciones por rol, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 3 añade etiquetas Code128, respaldo ZXing y pruebas E2E con GitHub Actions. La Fase 4 añade Render/Gunicorn/WhiteNoise, HTTPS/HSTS, respaldo restaurado, capturas reales y checklist de producción. La Fase 5 separa por completo los roles (admin vs técnico) y consolida la interfaz en una sola pantalla con gestión de usuarios. La publicación HTTPS pública queda pendiente de conectar el repositorio a Render.<br>
 > **Objetivo:** convertir la maqueta en un sistema completo Django + PostgreSQL, defendible en la universidad y desplegable.
 
 ---
@@ -597,3 +597,63 @@ la publicación externa.
 `render.yaml` en Render. Después de crear el administrador único por Render
 Shell, verificar `/health/`, login, `/api/docs/` y las cabeceras HTTPS, y
 registrar la URL en la documentación.
+
+---
+
+## Fase 5 (16/11/2026): Separación completa de roles + pantalla única
+
+**Problema:** administrador y técnico se percibían como roles con las mismas
+funcionalidades: el técnico veía asignaciones, catálogos y todo el historial
+de mantenimientos, y no existía gestión de usuarios ni de catálogos desde la
+aplicación.
+
+**Solución aplicada:**
+
+- **Pantalla única `panel.html`:** todas las secciones (Panel, Equipos,
+  Asignaciones, Mantenimiento, Escáner, Usuarios) viven en una sola pantalla;
+  el menú y las acciones se derivan del rol. `panel.js` enruta por
+  `?seccion=` y bloquea las secciones ajenas al rol aunque se fuerce la URL.
+- **Admin:** todo lo anterior + nueva sección *Usuarios* (alta, edición de
+  rol/estado, cambio de contraseña) y alta de áreas/empleados por API.
+  Protecciones: no desactivarse ni cambiarse el rol a uno mismo; el sistema
+  nunca queda sin administradores activos.
+- **Técnico:** solo consulta equipos, escáner y sus propios mantenimientos
+  («Mis mantenimientos»). Recibe `403` en asignaciones, catálogos y usuarios,
+  `404` en mantenimientos ajenos y estadísticas reducidas.
+- **Compatibilidad:** las URLs legacy (`equipos.html`, `asignaciones.html`,
+  `mantenimiento.html`, `escaner.html`) redirigen a la sección correspondiente
+  del panel.
+- **Pruebas:** suite Django ampliada a 58 pruebas; E2E actualizado a la
+  pantalla única con verificación de visibilidad por rol y flujo de gestión
+  de usuarios. Sin migraciones (el modelo ya tenía `rol`).
+
+**Ver detalle:** el plan completo está en
+`C:\Users\Milton\.opencode\plan\separacion-roles-pantalla-unica.md`.
+
+---
+
+## Fase 6 (16/11/2026): Rediseño visual — tema oscuro total
+
+**Primera iteración:** se aplicó el sistema de diseño del archivo
+`rediseno-admin.figcraft` (paleta Iris/Violeta, login dividido, sidebar
+tinta). Tras la revisión del usuario, se descartó por estructura y colores.
+
+**Versión final aplicada a Control TI:**
+
+- **Tema oscuro total** (`data-bs-theme="dark"` + tokens propios): fondo
+  `#0D1017`, tarjetas `#161C29`, texto `#E8ECF4`, acentos turquesa
+  `#2DD4BF`/esmeralda `#10B981`, pills de estado translúcidos.
+- **Estructura:** sidebar oscuro con las secciones (activa con gradiente
+  turquesa) + barra superior delgada con título, búsqueda global (filtra la
+  tabla activa) y user-chip con avatar de iniciales. En móvil, menú
+  offcanvas.
+- **Login:** tarjeta centrada sobre fondo oscuro con resplandores y
+  credenciales demo en recuadro punteado.
+- Tablas, modales, formularios y DataTables oscurecidos; KPI cards y banner
+  de equipos en reparación con acentos neón; escáner con láser turquesa.
+- Todo sin dependencias externas (fuentes del sistema, sin internet).
+
+**Verificación:** 58 pruebas Django OK, 3 E2E OK y 10 capturas del manual
+regeneradas con el tema oscuro.
+
+

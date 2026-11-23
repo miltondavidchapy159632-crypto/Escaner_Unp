@@ -20,6 +20,12 @@ urlpatterns = [
     ),
     path("equipos/<str:codigo>/", views.equipo_detalle_api, name="equipo-detalle"),
     path("escaner/<str:codigo>/", views.escaner_api, name="escaner"),
+    path("usuarios/", views.usuarios_api, name="usuarios"),
+    path(
+        "usuarios/<str:username>/",
+        views.usuario_detalle_api,
+        name="usuario-detalle",
+    ),
     path("asignaciones/", views.asignaciones_api, name="asignaciones"),
     path(
         "asignaciones/<int:pk>/devolver/",

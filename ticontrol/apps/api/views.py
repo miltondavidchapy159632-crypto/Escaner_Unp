@@ -23,7 +23,7 @@ from apps.mantenimiento.models import Mantenimiento
 from apps.usuarios.models import Usuario
 
 from .authentication import SessionAuthentication401
-from .permissions import AdminParaEscritura
+from .permissions import AdminParaEscritura, EsAdministrador
 from .serializers import (
     AreaSerializer,
     AsignacionSerializer,
@@ -32,6 +32,7 @@ from .serializers import (
     EquipoSerializer,
     LoginSerializer,
     MantenimientoSerializer,
+    UsuarioAdminSerializer,
     UsuarioResponseSerializer,
     UsuarioResumenSerializer,
 )
@@ -115,30 +116,58 @@ def logout_api(request):
 
 
 # ---------------------------------------------------------------------------
-# Catálogos
+# Catálogos (administración)
 # ---------------------------------------------------------------------------
 @extend_schema(
+    methods=["GET"],
     responses={200: AreaSerializer(many=True)},
     tags=["Catálogos"],
     operation_id="areas_list",
 )
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@extend_schema(
+    methods=["POST"],
+    request=AreaSerializer,
+    responses={201: AreaSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Catálogos"],
+    operation_id="areas_create",
+)
+@api_view(["GET", "POST"])
+@permission_classes([EsAdministrador])
 def areas_api(request):
-    areas = Area.objects.filter(activo=True)
-    return Response(AreaSerializer(areas, many=True).data)
+    if request.method == "GET":
+        areas = Area.objects.filter(activo=True)
+        return Response(AreaSerializer(areas, many=True).data)
+
+    serializer = AreaSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 @extend_schema(
+    methods=["GET"],
     responses={200: EmpleadoSerializer(many=True)},
     tags=["Catálogos"],
     operation_id="empleados_list",
 )
-@api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@extend_schema(
+    methods=["POST"],
+    request=EmpleadoSerializer,
+    responses={201: EmpleadoSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Catálogos"],
+    operation_id="empleados_create",
+)
+@api_view(["GET", "POST"])
+@permission_classes([EsAdministrador])
 def empleados_api(request):
-    empleados = Empleado.objects.filter(activo=True).select_related("area")
-    return Response(EmpleadoSerializer(empleados, many=True).data)
+    if request.method == "GET":
+        empleados = Empleado.objects.filter(activo=True).select_related("area")
+        return Response(EmpleadoSerializer(empleados, many=True).data)
+
+    serializer = EmpleadoSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
 @extend_schema(
@@ -147,7 +176,7 @@ def empleados_api(request):
     operation_id="tecnicos_list",
 )
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([EsAdministrador])
 def tecnicos_api(request):
     tecnicos = Usuario.objects.filter(
         rol=Usuario.Rol.TECNICO, is_active=True
@@ -201,7 +230,7 @@ def equipos_api(request):
     operation_id="equipos_disponibles",
 )
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([EsAdministrador])
 def equipos_disponibles_api(request):
     return Response(EquipoSerializer(_equipos_disponibles(), many=True).data)
 
@@ -328,7 +357,7 @@ def escaner_api(request, codigo):
     operation_id="asignaciones_create",
 )
 @api_view(["GET", "POST"])
-@permission_classes([AdminParaEscritura])
+@permission_classes([EsAdministrador])
 def asignaciones_api(request):
     if request.method == "GET":
         asignaciones = Asignacion.objects.select_related(
@@ -365,7 +394,7 @@ def asignaciones_api(request):
     operation_id="asignaciones_retrieve",
 )
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([EsAdministrador])
 def asignacion_detalle_api(request, pk):
     asignacion = get_object_or_404(
         Asignacion.objects.select_related(
@@ -390,7 +419,7 @@ def asignacion_detalle_api(request, pk):
     operation_id="asignaciones_devolver",
 )
 @api_view(["POST"])
-@permission_classes([AdminParaEscritura])
+@permission_classes([EsAdministrador])
 def devolver_asignacion_api(request, pk):
     try:
         with transaction.atomic():
@@ -458,7 +487,10 @@ def mantenimientos_api(request):
             "equipo",
             "tecnico",
             "registrado_por",
-        ).all()
+        )
+        if request.user.es_tecnico:
+            # Un técnico solo consulta sus propias intervenciones.
+            mantenimientos = mantenimientos.filter(registrado_por=request.user)
         return Response(MantenimientoSerializer(mantenimientos, many=True).data)
 
     data = request.data.copy()
@@ -489,14 +521,15 @@ def mantenimientos_api(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def mantenimiento_detalle_api(request, pk):
-    mantenimiento = get_object_or_404(
-        Mantenimiento.objects.select_related(
-            "equipo",
-            "tecnico",
-            "registrado_por",
-        ),
-        pk=pk,
+    mantenimientos = Mantenimiento.objects.select_related(
+        "equipo",
+        "tecnico",
+        "registrado_por",
     )
+    if request.user.es_tecnico:
+        # Un técnico no puede consultar intervenciones de otros.
+        mantenimientos = mantenimientos.filter(registrado_por=request.user)
+    mantenimiento = get_object_or_404(mantenimientos, pk=pk)
     return Response(MantenimientoSerializer(mantenimiento).data)
 
 
@@ -511,6 +544,42 @@ def mantenimiento_detalle_api(request, pk):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def estadisticas_api(request):
+    equipos = {
+        "total": Equipo.objects.count(),
+        "operativos": Equipo.objects.filter(
+            estado=Equipo.Estado.OPERATIVO
+        ).count(),
+        "reparacion": Equipo.objects.filter(
+            estado=Equipo.Estado.EN_REPARACION
+        ).count(),
+        "baja": Equipo.objects.filter(
+            estado=Equipo.Estado.DADO_DE_BAJA
+        ).count(),
+    }
+
+    mantenimientos = Mantenimiento.objects.all()
+    if request.user.es_tecnico:
+        # El técnico solo ve sus propios indicadores; el estado general de los
+        # equipos es contexto de su trabajo diario.
+        mantenimientos = mantenimientos.filter(registrado_por=request.user)
+        return Response(
+            {
+                "equipos": equipos,
+                "mantenimientos": {
+                    "total": mantenimientos.count(),
+                    "revisiones": mantenimientos.filter(
+                        tipo=Mantenimiento.Tipo.REVISION
+                    ).count(),
+                    "reparaciones": mantenimientos.filter(
+                        tipo=Mantenimiento.Tipo.REPARACION
+                    ).count(),
+                    "operativos": mantenimientos.filter(
+                        resultado=Equipo.Estado.OPERATIVO
+                    ).count(),
+                },
+            }
+        )
+
     activas = Asignacion.objects.filter(fecha_devolucion__isnull=True)
     disponibles = _equipos_disponibles().count()
     total_asignaciones = Asignacion.objects.count()
@@ -518,18 +587,7 @@ def estadisticas_api(request):
 
     return Response(
         {
-            "equipos": {
-                "total": Equipo.objects.count(),
-                "operativos": Equipo.objects.filter(
-                    estado=Equipo.Estado.OPERATIVO
-                ).count(),
-                "reparacion": Equipo.objects.filter(
-                    estado=Equipo.Estado.EN_REPARACION
-                ).count(),
-                "baja": Equipo.objects.filter(
-                    estado=Equipo.Estado.DADO_DE_BAJA
-                ).count(),
-            },
+            "equipos": equipos,
             "asignaciones": {
                 "disponibles": disponibles,
                 "asignados": activas.values("equipo_id").distinct().count(),
@@ -537,16 +595,80 @@ def estadisticas_api(request):
                 "devueltas": total_asignaciones - total_activas,
             },
             "mantenimientos": {
-                "total": Mantenimiento.objects.count(),
-                "revisiones": Mantenimiento.objects.filter(
+                "total": mantenimientos.count(),
+                "revisiones": mantenimientos.filter(
                     tipo=Mantenimiento.Tipo.REVISION
                 ).count(),
-                "reparaciones": Mantenimiento.objects.filter(
+                "reparaciones": mantenimientos.filter(
                     tipo=Mantenimiento.Tipo.REPARACION
                 ).count(),
-                "operativos": Mantenimiento.objects.filter(
+                "operativos": mantenimientos.filter(
                     resultado=Equipo.Estado.OPERATIVO
                 ).count(),
             },
         }
     )
+
+
+# ---------------------------------------------------------------------------
+# Usuarios (solo administración)
+# ---------------------------------------------------------------------------
+@extend_schema(
+    methods=["GET"],
+    responses={200: UsuarioAdminSerializer(many=True)},
+    tags=["Usuarios"],
+    operation_id="usuarios_list",
+)
+@extend_schema(
+    methods=["POST"],
+    request=UsuarioAdminSerializer,
+    responses={201: UsuarioAdminSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Usuarios"],
+    operation_id="usuarios_create",
+)
+@api_view(["GET", "POST"])
+@permission_classes([EsAdministrador])
+def usuarios_api(request):
+    if request.method == "GET":
+        usuarios = Usuario.objects.all().order_by("username")
+        return Response(UsuarioAdminSerializer(usuarios, many=True).data)
+
+    serializer = UsuarioAdminSerializer(
+        data=request.data,
+        context={"request": request},
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(
+    methods=["GET"],
+    responses={200: UsuarioAdminSerializer},
+    tags=["Usuarios"],
+    operation_id="usuarios_retrieve",
+)
+@extend_schema(
+    methods=["PATCH"],
+    request=UsuarioAdminSerializer,
+    responses={200: UsuarioAdminSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Usuarios"],
+    operation_id="usuarios_partial_update",
+)
+@api_view(["GET", "PATCH"])
+@permission_classes([EsAdministrador])
+def usuario_detalle_api(request, username):
+    usuario = get_object_or_404(Usuario, username=username)
+
+    if request.method == "GET":
+        return Response(UsuarioAdminSerializer(usuario).data)
+
+    serializer = UsuarioAdminSerializer(
+        usuario,
+        data=request.data,
+        partial=True,
+        context={"request": request},
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)

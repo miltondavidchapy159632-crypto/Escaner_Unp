@@ -158,14 +158,22 @@ DATABASES = {
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 if DATABASE_URL:
+    if DATABASE_URL.startswith("sqlite:///"):
+        # Las rutas relativas de SQLite dependen del directorio de trabajo;
+        # anclarlas a BASE_DIR evita bases distintas según desde dónde se
+        # arranque (manage.py, Playwright, Gunicorn…).
+        ruta = DATABASE_URL[len("sqlite:///") :]
+        if ruta and not os.path.isabs(ruta):
+            DATABASE_URL = f"sqlite:///{BASE_DIR / ruta}"
     DATABASES["default"] = dj_database_url.parse(
         DATABASE_URL,
         conn_max_age=env_int("POSTGRES_CONN_MAX_AGE", 60),
         conn_health_checks=True,
     )
-DATABASES["default"].setdefault("OPTIONS", {}).setdefault(
-    "connect_timeout", env_int("POSTGRES_CONNECT_TIMEOUT", 5)
-)
+if "postgresql" in DATABASES["default"].get("ENGINE", ""):
+    DATABASES["default"].setdefault("OPTIONS", {}).setdefault(
+        "connect_timeout", env_int("POSTGRES_CONNECT_TIMEOUT", 5)
+    )
 
 AUTH_USER_MODEL = "usuarios.Usuario"
 
@@ -199,7 +207,7 @@ if not DEBUG:
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "/"
-LOGIN_REDIRECT_URL = "/equipos.html"
+LOGIN_REDIRECT_URL = "/panel.html"
 LOGOUT_REDIRECT_URL = "/"
 
 SESSION_COOKIE_HTTPONLY = True

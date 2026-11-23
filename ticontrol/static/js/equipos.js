@@ -1,8 +1,9 @@
 /**
- * Sistema de Control TI — equipos.js (Fase 2)
+ * Sistema de Control TI — equipos.js (pantalla única)
  * ----------------------------------------------------------------------------
- * Inventario conectado a la API de Django a través de TI.data. La interfaz
- * conserva su contrato asíncrono y delega la persistencia en PostgreSQL.
+ * Sección de inventario conectada a la API de Django a través de TI.data.
+ * El administrador crea y edita equipos; el técnico solo consulta e imprime
+ * etiquetas. La sección se refresca cada vez que el panel la muestra.
  * ----------------------------------------------------------------------------
  */
 
@@ -16,32 +17,45 @@
   const esAdmin = TI.auth.isAdmin();
   const esc = TI.utils.escapeHtml;
 
-  const form = document.getElementById('formEquipo');
-  const modal = new bootstrap.Modal(document.getElementById('modalEquipo'));
-  const modalDetalle = new bootstrap.Modal(document.getElementById('modalDetalle'));
-  const tituloModal = document.getElementById('modalEquipoTitulo');
-  const btnNuevo = document.getElementById('btnNuevo');
-  const btnImprimirEtiqueta = document.getElementById('btnImprimirEtiqueta');
+  const form = document.getElementById('eqForm');
+  const modal = new bootstrap.Modal(document.getElementById('eqModal'));
+  const modalDetalle = new bootstrap.Modal(document.getElementById('eqModalDetalle'));
+  const tituloModal = document.getElementById('eqModalTitulo');
+  const btnNuevo = document.getElementById('eqBtnNuevo');
+  const btnImprimirEtiqueta = document.getElementById('eqBtnEtiqueta');
 
   let equipos = [];
   let tabla = null;
   let editandoCodigo = null;
   let fichaActual = null;
+  let conectado = false;
+
+  async function init() {
+    conectarEventos();
+    if (!TI.panel || TI.panel.seccionActual() === 'equipos') {
+      await cargarTabla();
+      btnNuevo.disabled = false;
+      await manejarParams(TI.panel ? TI.panel.params() : new URLSearchParams(window.location.search));
+    }
+  }
 
   init().catch((err) => {
     console.error(err);
-    TI.ui.showAlert('pageAlert', `No se pudo cargar el inventario: ${err.message}`, 'danger', {
+    TI.ui.showAlert('eqAlert', `No se pudo cargar el inventario: ${err.message}`, 'danger', {
       timeout: 0,
     });
   });
 
-  async function init() {
-    conectarEventos();
-    await cargarTabla();
-    btnNuevo.disabled = false;
+  if (TI.panel && typeof TI.panel.registrar === 'function') {
+    TI.panel.registrar('equipos', async (params) => {
+      await cargarTabla();
+      btnNuevo.disabled = false;
+      await manejarParams(params);
+    });
+  }
 
-    const params = new URLSearchParams(window.location.search);
-    const codigo = params.get('codigo');
+  async function manejarParams(params) {
+    const codigo = params && params.get('codigo');
     if (codigo) {
       await verFicha(codigo);
     }
@@ -51,7 +65,7 @@
     equipos = await TI.data.listEquipos();
 
     if (!tabla) {
-      tabla = new DataTable('#tablaEquipos', {
+      tabla = new DataTable('#eqTabla', {
         data: equipos,
         columns: [
           { data: 'codigo', render: (d) => `<strong>${esc(d)}</strong>` },
@@ -102,7 +116,10 @@
   }
 
   function conectarEventos() {
-    document.getElementById('filtroEstado').addEventListener('change', (event) => {
+    if (conectado) return;
+    conectado = true;
+
+    document.getElementById('eqFiltroEstado').addEventListener('change', (event) => {
       if (!tabla) return;
       tabla.column(6).search(event.target.value).draw();
     });
@@ -111,7 +128,7 @@
     form.addEventListener('submit', guardar);
     btnImprimirEtiqueta.addEventListener('click', () => imprimirEtiqueta(fichaActual));
 
-    document.querySelector('#tablaEquipos tbody').addEventListener('click', (event) => {
+    document.querySelector('#eqTabla tbody').addEventListener('click', (event) => {
       const btnVer = event.target.closest('.btn-ver');
       const btnEtiqueta = event.target.closest('.btn-etiqueta');
       const btnEditar = event.target.closest('.btn-editar');
@@ -124,18 +141,18 @@
   function prepararNuevo() {
     editandoCodigo = null;
     tituloModal.textContent = 'Registrar nuevo equipo';
-    TI.ui.hideAlert('modalEquipoAlert');
+    TI.ui.hideAlert('eqModalAlert');
     form.reset();
     form.classList.remove('was-validated');
-    document.getElementById('codigo').disabled = false;
-    document.getElementById('fecha').max = TI.utils.hoyLocal();
-    document.getElementById('estado').value = 'Operativo';
+    document.getElementById('eqCodigo').disabled = false;
+    document.getElementById('eqFecha').max = TI.utils.hoyLocal();
+    document.getElementById('eqEstado').value = 'Operativo';
   }
 
   async function guardar(event) {
     event.preventDefault();
-    TI.ui.hideAlert('pageAlert');
-    TI.ui.hideAlert('modalEquipoAlert');
+    TI.ui.hideAlert('eqAlert');
+    TI.ui.hideAlert('eqModalAlert');
 
     if (!form.checkValidity()) {
       form.classList.add('was-validated');
@@ -143,34 +160,34 @@
     }
 
     const payload = {
-      codigo: TI.utils.normalizeCode(document.getElementById('codigo').value),
-      tipo: document.getElementById('tipo').value,
-      marca: document.getElementById('marca').value.trim(),
-      modelo: document.getElementById('modelo').value.trim(),
-      serie: document.getElementById('serie').value.trim(),
-      fechaAdquisicion: document.getElementById('fecha').value,
-      estado: document.getElementById('estado').value,
-      ubicacion: document.getElementById('ubicacion').value.trim(),
-      observaciones: document.getElementById('observaciones').value.trim(),
+      codigo: TI.utils.normalizeCode(document.getElementById('eqCodigo').value),
+      tipo: document.getElementById('eqTipo').value,
+      marca: document.getElementById('eqMarca').value.trim(),
+      modelo: document.getElementById('eqModelo').value.trim(),
+      serie: document.getElementById('eqSerie').value.trim(),
+      fechaAdquisicion: document.getElementById('eqFecha').value,
+      estado: document.getElementById('eqEstado').value,
+      ubicacion: document.getElementById('eqUbicacion').value.trim(),
+      observaciones: document.getElementById('eqObservaciones').value.trim(),
     };
 
     try {
       if (editandoCodigo) {
         await TI.data.updateEquipo(editandoCodigo, payload);
-        TI.ui.showAlert('pageAlert', `Equipo ${payload.codigo} actualizado correctamente.`, 'success');
+        TI.ui.showAlert('eqAlert', `Equipo ${payload.codigo} actualizado correctamente.`, 'success');
       } else {
         await TI.data.createEquipo(payload);
-        TI.ui.showAlert('pageAlert', `Equipo ${payload.codigo} registrado correctamente.`, 'success');
+        TI.ui.showAlert('eqAlert', `Equipo ${payload.codigo} registrado correctamente.`, 'success');
       }
       modal.hide();
       await cargarTabla();
     } catch (err) {
-      TI.ui.showAlert('modalEquipoAlert', err.message, 'danger', { timeout: 0, scroll: false });
+      TI.ui.showAlert('eqModalAlert', err.message, 'danger', { timeout: 0, scroll: false });
     }
   }
 
   async function verFicha(codigo) {
-    TI.ui.hideAlert('pageAlert');
+    TI.ui.hideAlert('eqAlert');
     try {
       const ficha = await TI.data.getFichaEquipo(codigo);
       const eq = ficha.equipo;
@@ -203,7 +220,7 @@
 
       fichaActual = eq;
       btnImprimirEtiqueta.disabled = false;
-      document.getElementById('detalleBody').innerHTML = `
+      document.getElementById('eqDetalleBody').innerHTML = `
         <dl class="row mb-3">
           <dt class="col-5">Código</dt><dd class="col-7"><strong>${esc(eq.codigo)}</strong></dd>
           <dt class="col-5">Tipo</dt><dd class="col-7">${esc(eq.tipo)}</dd>
@@ -222,7 +239,7 @@
     } catch (err) {
       fichaActual = null;
       btnImprimirEtiqueta.disabled = true;
-      TI.ui.showAlert('pageAlert', err.message, 'danger', { timeout: 0 });
+      TI.ui.showAlert('eqAlert', err.message, 'danger', { timeout: 0 });
     }
   }
 
@@ -231,7 +248,7 @@
       const equipo = await TI.data.getEquipo(codigo);
       imprimirEtiqueta(equipo);
     } catch (err) {
-      TI.ui.showAlert('pageAlert', `No se pudo preparar la etiqueta: ${err.message}`, 'danger', {
+      TI.ui.showAlert('eqAlert', `No se pudo preparar la etiqueta: ${err.message}`, 'danger', {
         timeout: 0,
       });
     }
@@ -239,13 +256,13 @@
 
   function imprimirEtiqueta(equipo) {
     if (!equipo) {
-      TI.ui.showAlert('pageAlert', 'Abra la ficha de un equipo antes de imprimir su etiqueta.', 'warning');
+      TI.ui.showAlert('eqAlert', 'Abra la ficha de un equipo antes de imprimir su etiqueta.', 'warning');
       return;
     }
     try {
       TI.labels.print(equipo);
     } catch (err) {
-      TI.ui.showAlert('pageAlert', err.message, 'danger', { timeout: 0 });
+      TI.ui.showAlert('eqAlert', err.message, 'danger', { timeout: 0 });
     }
   }
 
@@ -254,30 +271,30 @@
       const eq = await TI.data.getEquipo(codigo);
       editandoCodigo = eq.codigo;
       tituloModal.textContent = `Editar equipo ${eq.codigo}`;
-      document.getElementById('codigo').value = eq.codigo;
-      document.getElementById('codigo').disabled = true;
-      document.getElementById('tipo').value = eq.tipo;
-      document.getElementById('marca').value = eq.marca;
-      document.getElementById('modelo').value = eq.modelo;
-      document.getElementById('serie').value = eq.serie;
-      document.getElementById('fecha').value = eq.fechaAdquisicion;
-      document.getElementById('fecha').max = TI.utils.hoyLocal();
-      document.getElementById('estado').value = eq.estado;
-      document.getElementById('ubicacion').value = eq.ubicacion || '';
-      document.getElementById('observaciones').value = eq.observaciones || '';
-      TI.ui.hideAlert('modalEquipoAlert');
+      document.getElementById('eqCodigo').value = eq.codigo;
+      document.getElementById('eqCodigo').disabled = true;
+      document.getElementById('eqTipo').value = eq.tipo;
+      document.getElementById('eqMarca').value = eq.marca;
+      document.getElementById('eqModelo').value = eq.modelo;
+      document.getElementById('eqSerie').value = eq.serie;
+      document.getElementById('eqFecha').value = eq.fechaAdquisicion;
+      document.getElementById('eqFecha').max = TI.utils.hoyLocal();
+      document.getElementById('eqEstado').value = eq.estado;
+      document.getElementById('eqUbicacion').value = eq.ubicacion || '';
+      document.getElementById('eqObservaciones').value = eq.observaciones || '';
+      TI.ui.hideAlert('eqModalAlert');
       form.classList.remove('was-validated');
       modal.show();
     } catch (err) {
-      TI.ui.showAlert('pageAlert', err.message, 'danger', { timeout: 0 });
+      TI.ui.showAlert('eqAlert', err.message, 'danger', { timeout: 0 });
     }
   }
 
   function actualizarStats() {
     const contar = (estado) => equipos.filter((e) => e.estado === estado).length;
-    document.getElementById('statTotal').textContent = equipos.length;
-    document.getElementById('statOperativos').textContent = contar('Operativo');
-    document.getElementById('statReparacion').textContent = contar('En reparación');
-    document.getElementById('statBaja').textContent = contar('Dado de baja');
+    document.getElementById('eqStatsTotal').textContent = equipos.length;
+    document.getElementById('eqStatsOperativos').textContent = contar('Operativo');
+    document.getElementById('eqStatsReparacion').textContent = contar('En reparación');
+    document.getElementById('eqStatsBaja').textContent = contar('Dado de baja');
   }
 })(window);

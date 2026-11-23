@@ -1,58 +1,245 @@
 /* ==========================================================================
-   Sistema de Control TI — Estilos compartidos (las 5 pantallas)
-   - Variables + layout con sidebar (pasos 2-5) + estilos del login (paso 1)
-   - Bootstrap 5 aporta el responsive; aquí solo personalización.
+   Sistema de Control TI — Tema oscuro total (v2)
+   - Estructura: barra de navegación superior + contenido (sin sidebar)
+   - Login: tarjeta centrada sobre fondo oscuro
+   - Acentos turquesa #2DD4BF / esmeralda #10B981
+   - Bootstrap 5.3 en modo oscuro (data-bs-theme="dark") + personalización
    ========================================================================== */
 
 :root {
-  --ti-sidebar-width: 250px;
-  --ti-primary: #0d6efd;
-  --ti-sidebar-bg: #212529;
-  --ti-sidebar-active: #0d6efd;
+  /* Superficies */
+  --ct-fondo: #0d1017;
+  --ct-fondo-2: #10141d;
+  --ct-superficie: #141924;
+  --ct-tarjeta: #161c29;
+  --ct-borde: #232b3b;
+  --ct-borde-suave: #1b2230;
+
+  /* Texto */
+  --ct-texto: #e8ecf4;
+  --ct-texto-suave: #a7b1c5;
+  --ct-texto-mudo: #6f7a90;
+
+  /* Acentos */
+  --ct-turquesa: #2dd4bf;
+  --ct-esmeralda: #10b981;
+  --ct-exito: #34d399;
+  --ct-aviso: #fbbf24;
+  --ct-peligro: #f87171;
+  --ct-info: #38bdf8;
+
+  --ct-grad: linear-gradient(135deg, #2dd4bf 0%, #10b981 100%);
+  --ct-sombra: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --ct-glow: 0 0 40px rgba(45, 212, 191, 0.25);
+
+  --ct-font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+
+  /* Re-colorea Bootstrap (modo oscuro) con la paleta turquesa */
+  --bs-primary: #2dd4bf;
+  --bs-primary-rgb: 45, 212, 191;
+  --bs-success: #34d399;
+  --bs-success-rgb: 52, 211, 153;
+  --bs-warning: #fbbf24;
+  --bs-warning-rgb: 251, 191, 36;
+  --bs-danger: #f87171;
+  --bs-danger-rgb: 248, 113, 113;
+  --bs-info: #38bdf8;
+  --bs-info-rgb: 56, 189, 248;
+  --bs-secondary: #6f7a90;
+  --bs-secondary-rgb: 111, 122, 144;
+  --bs-body-bg: #0d1017;
+  --bs-body-color: #e8ecf4;
+  --bs-border-color: #232b3b;
+  --bs-emphasis-color: #e8ecf4;
 }
 
-/* ---------- Base ---------- */
+html,
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: var(--ct-font);
+  background: var(--ct-fondo);
+  color: var(--ct-texto);
 }
 
-/* ---------- Login (index.html, sin sidebar) ---------- */
-.login-body {
-  min-height: 100vh;
-  background: linear-gradient(135deg, #0d6efd 0%, #084298 60%, #212529 130%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
+/* ---------- Botones ---------- */
+.btn {
+  border-radius: 9px;
+  font-weight: 600;
 }
 
-.login-wrapper {
-  width: 100%;
-  max-width: 430px;
-}
-
-.login-card {
+.btn-primary {
+  background-image: var(--ct-grad);
   border: 0;
-  border-radius: 1rem;
+  color: #052e27;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.3);
 }
 
-.login-logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 1rem;
-  background: rgba(13, 110, 253, 0.12);
-  color: var(--ti-primary);
-  font-size: 2rem;
+.btn-primary:hover,
+.btn-primary:focus {
+  background-image: linear-gradient(135deg, #24c5b1 0%, #0ea573 100%);
+  color: #04241f;
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.4);
 }
 
-.demo-hint {
-  background: #f8f9fa;
-  border: 1px dashed #dee2e6;
-  border-radius: 0.5rem;
-  padding: 0.6rem 0.8rem;
+.btn-outline-secondary {
+  border-color: var(--ct-borde);
+  color: var(--ct-texto-suave);
+}
+
+.btn-outline-secondary:hover {
+  background: var(--ct-superficie);
+  color: var(--ct-texto);
+  border-color: #33405a;
+}
+
+/* ---------- Formularios ---------- */
+.form-control,
+.form-select {
+  border-radius: 8px;
+  border-color: var(--ct-borde);
+  background-color: var(--ct-fondo-2);
+  color: var(--ct-texto);
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--ct-turquesa);
+  box-shadow: 0 0 0 0.2rem rgba(45, 212, 191, 0.18);
+  background-color: var(--ct-fondo-2);
+  color: var(--ct-texto);
+}
+
+.form-control::placeholder {
+  color: var(--ct-texto-mudo);
+}
+
+.form-label {
+  color: var(--ct-texto-suave);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.input-group-text {
+  background-color: var(--ct-fondo-2);
+  border-color: var(--ct-borde);
+  color: var(--ct-texto-mudo);
+}
+
+/* ---------- Pills de estado (dark) ---------- */
+.pill {
+  display: inline-block;
+  padding: 0.26rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.pill-menta {
+  background: rgba(52, 211, 153, 0.14);
+  color: #4ade9b;
+}
+
+.pill-ambar {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fcd34d;
+}
+
+.pill-coral {
+  background: rgba(248, 113, 113, 0.14);
+  color: #fb8b8b;
+}
+
+.pill-azul {
+  background: rgba(56, 189, 248, 0.14);
+  color: #6fd0f8;
+}
+
+.pill-iris {
+  background: rgba(45, 212, 191, 0.14);
+  color: #2dd4bf;
+}
+
+.pill-gris {
+  background: rgba(148, 163, 184, 0.14);
+  color: #94a3b8;
+}
+
+/* ---------- Modales ---------- */
+.modal-content {
+  border: 1px solid var(--ct-borde);
+  border-radius: 16px;
+  background: var(--ct-tarjeta);
+  box-shadow: var(--ct-sombra);
+}
+
+.modal-header,
+.modal-footer {
+  border-color: var(--ct-borde);
+}
+
+/* ---------- Tablas ---------- */
+.table thead th {
+  background: var(--ct-superficie);
+  color: var(--ct-texto-suave);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--ct-borde);
+}
+
+.table-striped > tbody > tr:nth-of-type(odd) > * {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+.table tbody tr:hover td {
+  background: rgba(45, 212, 191, 0.05);
+}
+
+.table tbody tr td {
+  vertical-align: middle;
+  border-color: var(--ct-borde-suave);
+}
+
+/* DataTables en oscuro */
+.dt-container {
+  color: var(--ct-texto);
+}
+
+.dt-container .dt-search input,
+.dt-container .dt-length select {
+  background: var(--ct-fondo-2);
+  border: 1px solid var(--ct-borde);
+  border-radius: 8px;
+  color: var(--ct-texto);
+}
+
+.dt-container .dt-length select option {
+  background: var(--ct-tarjeta);
+}
+
+.dt-container .dt-info {
+  color: var(--ct-texto-mudo);
+}
+
+.dt-container .dt-paging .page-link {
+  background: var(--ct-superficie);
+  border-color: var(--ct-borde);
+  color: var(--ct-texto-suave);
+}
+
+.dt-container .dt-paging .page-link:hover {
+  background: var(--ct-tarjeta);
+  color: var(--ct-texto);
+}
+
+.dt-container .dt-paging .page-link.active {
+  background: var(--ct-turquesa);
+  border-color: var(--ct-turquesa);
+  color: #04241f;
 }
 
 /* Indicador global de peticiones a la API */
@@ -63,7 +250,7 @@ body {
   z-index: 3000;
   width: 100%;
   height: 3px;
-  background: linear-gradient(90deg, #0d6efd, #6ea8fe);
+  background: linear-gradient(90deg, #2dd4bf, #10b981, #38bdf8);
   transform: scaleX(0);
   transform-origin: left;
   opacity: 0;
@@ -81,22 +268,109 @@ body {
   100% { transform: scaleX(1); }
 }
 
-/* Evita que el contenido se muestre como si ya estuviera cargado. */
-.table tbody tr td {
-  vertical-align: middle;
+/* ==========================================================================
+   LOGIN — tarjeta centrada sobre fondo oscuro con resplandores
+   ========================================================================== */
+.login-body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 480px at 12% -8%, rgba(45, 212, 191, 0.12), transparent 55%),
+    radial-gradient(760px 420px at 95% 110%, rgba(16, 185, 129, 0.14), transparent 55%),
+    radial-gradient(520px 320px at 80% 10%, rgba(56, 189, 248, 0.08), transparent 60%),
+    var(--ct-fondo);
 }
 
-/* ---------- Layout App con sidebar (equipos, asignaciones, mantenimiento, escáner) ---------- */
+.login-wrapper {
+  width: 100%;
+  max-width: 420px;
+  position: relative;
+  z-index: 1;
+}
+
+.login-card {
+  background: var(--ct-tarjeta);
+  border: 1px solid var(--ct-borde);
+  border-radius: 18px;
+  box-shadow: var(--ct-sombra), var(--ct-glow);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+}
+
+.login-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--ct-grad);
+  color: #04241f;
+  font-size: 1.6rem;
+  box-shadow: 0 8px 26px rgba(16, 185, 129, 0.4);
+}
+
+.login-title {
+  font-weight: 800;
+  font-size: 1.35rem;
+  letter-spacing: -0.01em;
+}
+
+.login-subtitle {
+  color: var(--ct-texto-mudo);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.login-form .form-label {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.login-btn {
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: 10px;
+}
+
+.demo-hint {
+  background: rgba(45, 212, 191, 0.06);
+  border: 1px dashed rgba(45, 212, 191, 0.35);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+}
+
+.demo-hint code {
+  color: var(--ct-turquesa);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   PANEL — sidebar oscuro + barra superior delgada + contenido
+   ========================================================================== */
 .app-shell {
   display: flex;
   min-height: 100vh;
 }
 
 .app-sidebar {
-  width: var(--ti-sidebar-width);
+  width: 250px;
   flex-shrink: 0;
-  background: var(--ti-sidebar-bg);
-  color: #fff;
+  background: var(--ct-fondo-2);
+  border-right: 1px solid var(--ct-borde);
   position: sticky;
   top: 0;
   height: 100vh;
@@ -105,107 +379,343 @@ body {
 }
 
 .app-sidebar .brand {
-  padding: 1rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1.05rem 1.15rem;
+  border-bottom: 1px solid var(--ct-borde-suave);
+}
+
+.brand-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--ct-grad);
+  color: #04241f;
+  font-size: 1.05rem;
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
+  flex-shrink: 0;
+}
+
+.brand-name {
+  display: block;
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1.1;
+  color: var(--ct-texto);
+}
+
+.brand-sub {
+  display: block;
+  font-size: 0.56rem;
   font-weight: 700;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  letter-spacing: 0.18em;
+  color: var(--ct-texto-mudo);
+  text-transform: uppercase;
+}
+
+.sidebar-label {
+  padding: 1rem 1.5rem 0.4rem;
+  color: var(--ct-texto-mudo);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
 }
 
 .app-sidebar .nav-link {
-  color: rgba(255, 255, 255, 0.75);
-  border-radius: 0.5rem;
-  margin: 0.1rem 0.75rem;
-  padding: 0.6rem 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--ct-texto-suave);
+  border-radius: 9px;
+  margin: 0.15rem 0.9rem;
+  padding: 0.6rem 0.85rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.app-sidebar .nav-link i {
+  font-size: 1.05rem;
+  width: 1.25rem;
+  text-align: center;
 }
 
 .app-sidebar .nav-link:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--ct-texto);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .app-sidebar .nav-link.active {
-  color: #fff;
-  background: var(--ti-sidebar-active);
+  color: #04241f;
+  background: var(--ct-grad);
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
+}
+
+.app-sidebar .nav-link.active i {
+  color: #04241f;
+}
+
+.sidebar-foot {
+  margin-top: auto;
+  padding: 1rem;
+  border-top: 1px solid var(--ct-borde);
+}
+
+.sidebar-foot .nav-link {
+  margin: 0;
 }
 
 .app-main {
   flex: 1;
-  min-width: 0; /* evita desbordes de tablas anchas */
-  background: #f4f6f9;
+  min-width: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 88% -6%, rgba(45, 212, 191, 0.07), transparent 55%),
+    var(--ct-fondo);
 }
 
 .app-topbar {
-  background: #fff;
-  border-bottom: 1px solid #dee2e6;
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+  background: var(--ct-fondo-2);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--ct-borde);
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
 }
 
-.content-card {
-  background: #fff;
-  border-radius: 0.75rem;
+.topbar-titulo {
+  color: var(--ct-texto);
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* En móvil el sidebar se usa como offcanvas de Bootstrap (ver pantallas 2-5) */
-@media (max-width: 991.98px) {
-  .app-sidebar {
-    display: none;
-  }
-}
-
-/* ---------- Módulo Equipos (equipos.html) ---------- */
-.stat-icon {
-  display: inline-flex;
+.topbar-search {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 0.65rem;
-  font-size: 1.35rem;
+  gap: 0.5rem;
+  background: var(--ct-fondo-2);
+  border: 1px solid var(--ct-borde);
+  border-radius: 999px;
+  padding: 0.42rem 1rem;
+  min-width: 220px;
+  color: var(--ct-texto-mudo);
 }
 
-#sidebarMobile {
-  width: 260px;
+.topbar-search input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ct-texto);
+  font-size: 0.88rem;
+  flex: 1;
+  min-width: 0;
 }
 
-#sidebarMobile .nav-link {
-  color: rgba(255, 255, 255, 0.75);
-  border-radius: 0.5rem;
-  padding: 0.6rem 0.9rem;
+.topbar-search input::placeholder {
+  color: var(--ct-texto-mudo);
 }
 
-#sidebarMobile .nav-link:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-#sidebarMobile .nav-link.active {
-  color: #fff;
-  background: var(--ti-sidebar-active);
+.topbar-search:focus-within {
+  border-color: var(--ct-turquesa);
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.15);
 }
 
 .user-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  background: #f1f3f5;
-  border-radius: 2rem;
-  padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+  gap: 0.55rem;
+  background: var(--ct-superficie);
+  border: 1px solid var(--ct-borde);
+  border-radius: 999px;
+  padding: 0.28rem 0.85rem 0.28rem 0.28rem;
 }
 
 .user-chip .avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background: var(--ti-primary);
-  color: #fff;
+  background: var(--ct-grad);
+  color: #04241f;
+  font-size: 0.75rem;
+  font-weight: 800;
 }
 
-#tablaEquipos {
-  width: 100%;
+.user-chip .user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
 }
 
-/* ---------- Pantalla Escáner (escaner.html, mobile-first) ---------- */
+.user-chip .user-name {
+  font-weight: 700;
+  font-size: 0.83rem;
+  color: var(--ct-texto);
+}
+
+.user-chip .user-role {
+  font-size: 0.66rem;
+  color: var(--ct-texto-mudo);
+}
+
+/* --- Tarjetas --- */
+.content-card {
+  background: var(--ct-tarjeta);
+  border: 1px solid var(--ct-borde);
+  border-radius: 14px;
+}
+
+.stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+/* Tarjeta KPI del panel (dark) */
+.kpi-card {
+  background: var(--ct-tarjeta);
+  border: 1px solid var(--ct-borde);
+  border-radius: 14px;
+  padding: 1rem 1.05rem;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(45, 212, 191, 0.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+
+.kpi-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ct-texto);
+}
+
+.kpi-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ct-texto-suave);
+}
+
+/* Banner informativo del panel (dark) */
+.insight-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  border-radius: 14px;
+  border: 1px solid rgba(45, 212, 191, 0.3);
+  background: rgba(45, 212, 191, 0.07);
+  padding: 0.85rem 1.1rem;
+}
+
+.insight-banner .stat-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ct-grad);
+  color: #04241f;
+  font-size: 1rem;
+}
+
+.saludo {
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ct-texto);
+}
+
+.saludo-sub {
+  color: var(--ct-texto-suave);
+  font-size: 0.92rem;
+}
+
+.estado-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ct-turquesa);
+  box-shadow: 0 0 10px rgba(45, 212, 191, 0.8);
+  margin-right: 0.35rem;
+}
+
+/* --- Menú móvil (offcanvas) --- */
+#sidebarMobile {
+  width: 280px;
+  background: var(--ct-fondo-2);
+}
+
+#sidebarMobile .nav-link {
+  color: var(--ct-texto-suave);
+  border-radius: 9px;
+  margin: 0.15rem 0.9rem;
+  padding: 0.62rem 0.9rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+#sidebarMobile .nav-link:hover {
+  color: var(--ct-texto);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+#sidebarMobile .nav-link.active {
+  color: #04241f;
+  background: var(--ct-grad);
+}
+
+.sidebar-label {
+  padding: 0.9rem 1.5rem 0.4rem;
+  color: var(--ct-texto-mudo);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.sidebar-foot {
+  margin-top: auto;
+  padding: 1rem;
+  border-top: 1px solid var(--ct-borde);
+}
+
+@media (max-width: 991.98px) {
+  .topbar-search {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   ESCÁNER — acentos turquesa sobre oscuro
+   ========================================================================== */
 .scanner-container {
   max-width: 640px;
   margin: 0 auto;
@@ -214,8 +724,10 @@ body {
 .scanner-viewport {
   position: relative;
   background: #000;
-  border-radius: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid var(--ct-borde);
   overflow: hidden;
+  min-height: 300px; /* fallback si el navegador no soporta aspect-ratio */
   aspect-ratio: 4 / 3;
 }
 
@@ -233,28 +745,28 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.25rem;
-  color: rgba(255, 255, 255, 0.6);
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .scan-corners span {
   position: absolute;
   width: 36px;
   height: 36px;
-  border: 4px solid #0d6efd;
+  border: 4px solid var(--ct-turquesa);
 }
 
-.scan-corners .tl { top: 12%; left: 8%; border-right: 0; border-bottom: 0; border-radius: 0.4rem 0 0 0; }
-.scan-corners .tr { top: 12%; right: 8%; border-left: 0; border-bottom: 0; border-radius: 0 0.4rem 0 0; }
-.scan-corners .bl { bottom: 12%; left: 8%; border-right: 0; border-top: 0; border-radius: 0 0 0 0.4rem; }
-.scan-corners .br { bottom: 12%; right: 8%; border-left: 0; border-top: 0; border-radius: 0 0 0.4rem 0; }
+.scan-corners .tl { top: 12%; left: 8%; border-right: 0; border-bottom: 0; border-radius: 0.5rem 0 0 0; }
+.scan-corners .tr { top: 12%; right: 8%; border-left: 0; border-bottom: 0; border-radius: 0 0.5rem 0 0; }
+.scan-corners .bl { bottom: 12%; left: 8%; border-right: 0; border-top: 0; border-radius: 0 0 0 0.5rem; }
+.scan-corners .br { bottom: 12%; right: 8%; border-left: 0; border-top: 0; border-radius: 0 0 0.5rem 0; }
 
 .scan-laser {
   position: absolute;
   left: 10%;
   right: 10%;
   height: 3px;
-  background: #ff3b30;
-  box-shadow: 0 0 12px #ff3b30;
+  background: var(--ct-turquesa);
+  box-shadow: 0 0 12px var(--ct-turquesa);
   border-radius: 2px;
   opacity: 0;
 }
@@ -269,7 +781,9 @@ body {
   to { top: 84%; }
 }
 
-/* ---------- Etiqueta Code128 imprimible (Fase 3) ---------- */
+/* ==========================================================================
+   ETIQUETA Code128 imprimible (sin cambios funcionales)
+   ========================================================================== */
 .asset-label-print {
   display: none;
 }

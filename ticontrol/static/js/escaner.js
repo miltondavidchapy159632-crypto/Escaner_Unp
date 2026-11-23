@@ -1,12 +1,13 @@
 /**
- * Sistema de Control TI — escaner.js (Fase 3)
+ * Sistema de Control TI — escaner.js (pantalla única, Fase 3)
  * ----------------------------------------------------------------------------
  * - Consulta la ficha real en la API de Django (equipo + responsable + historial).
  * - Usa BarcodeDetector cuando el navegador lo soporta y ZXing como respaldo
  *   local cuando no está disponible. Mantiene lector USB e ingreso manual.
  * - Genera etiquetas Code128 con JsBarcode desde la ficha encontrada.
- * - Los enlaces "Ver en inventario" y "Registrar mantenimiento" llevan el código
- *   para que las otras pantallas abran directamente la ficha correspondiente.
+ * - Los enlaces "Ver en inventario" y "Registrar mantenimiento" navegan a la
+ *   sección correspondiente del panel con el código del equipo.
+ * - El panel apaga la cámara automáticamente al salir de la sección.
  * ----------------------------------------------------------------------------
  */
 
@@ -18,20 +19,20 @@
   if (!sesion) return;
 
   const esc = TI.utils.escapeHtml;
-  const viewport = document.getElementById('viewport');
-  const video = document.getElementById('camera');
-  const placeholder = document.getElementById('cameraPlaceholder');
-  const status = document.getElementById('cameraStatus');
-  const btnCamara = document.getElementById('btnCamara');
-  const alertBox = document.getElementById('pageAlert');
-  const ficha = document.getElementById('fichaEquipo');
-  const fichaCodigo = document.getElementById('fichaCodigo');
-  const fichaEstado = document.getElementById('fichaEstado');
-  const fichaBody = document.getElementById('fichaBody');
-  const btnVerInventario = document.getElementById('btnVerInventario');
-  const btnRegistrarMantenimiento = document.getElementById('btnRegistrarMantenimiento');
-  const btnImprimirEtiqueta = document.getElementById('btnImprimirEtiqueta');
-  const codigoManual = document.getElementById('codigoManual');
+  const viewport = document.getElementById('escViewport');
+  const video = document.getElementById('escCamera');
+  const placeholder = document.getElementById('escCameraPlaceholder');
+  const status = document.getElementById('escCameraStatus');
+  const btnCamara = document.getElementById('escBtnCamara');
+  const alertBox = document.getElementById('escAlert');
+  const ficha = document.getElementById('escFichaEquipo');
+  const fichaCodigo = document.getElementById('escFichaCodigo');
+  const fichaEstado = document.getElementById('escFichaEstado');
+  const fichaBody = document.getElementById('escFichaBody');
+  const btnVerInventario = document.getElementById('escBtnVerInventario');
+  const btnRegistrarMantenimiento = document.getElementById('escBtnRegistrarMantenimiento');
+  const btnImprimirEtiqueta = document.getElementById('escBtnEtiqueta');
+  const codigoManual = document.getElementById('escCodigoManual');
 
   let stream = null;
   let camaraActiva = false;
@@ -95,7 +96,7 @@
     await iniciarCamara();
   });
 
-  document.getElementById('btnSimular').addEventListener('click', () => {
+  document.getElementById('escBtnSimular').addEventListener('click', () => {
     const manual = TI.utils.normalizeCode(codigoManual.value);
     detenerDeteccion();
     viewport.classList.add('scanning');
@@ -106,7 +107,7 @@
     }, 1200);
   });
 
-  document.getElementById('btnBuscar').addEventListener('click', () => {
+  document.getElementById('escBtnBuscar').addEventListener('click', () => {
     const codigo = TI.utils.normalizeCode(codigoManual.value);
     if (!codigo) {
       TI.ui.showAlert(alertBox, 'Escriba o escanee un código primero (ej. TI-LAP-001).', 'warning');
@@ -119,11 +120,11 @@
   codigoManual.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      document.getElementById('btnBuscar').click();
+      document.getElementById('escBtnBuscar').click();
     }
   });
 
-  document.getElementById('btnNuevoEscaneo').addEventListener('click', () => {
+  document.getElementById('escBtnNuevoEscaneo').addEventListener('click', () => {
     ficha.classList.add('d-none');
     fichaActual = null;
     btnImprimirEtiqueta.disabled = true;
@@ -397,12 +398,12 @@
         <h3 class="h6"><i class="bi bi-clock-history me-1"></i>Historial de mantenimiento</h3>
         ${historialHtml}`;
 
-      btnVerInventario.href = `equipos.html?codigo=${encodeURIComponent(eq.codigo)}`;
+      btnVerInventario.href = `panel.html?seccion=equipos&codigo=${encodeURIComponent(eq.codigo)}`;
       const puedeMantener = eq.estado !== 'Dado de baja';
       btnRegistrarMantenimiento.classList.toggle('disabled', !puedeMantener);
       btnRegistrarMantenimiento.setAttribute('aria-disabled', String(!puedeMantener));
       btnRegistrarMantenimiento.href = puedeMantener
-        ? `mantenimiento.html?equipo=${encodeURIComponent(eq.codigo)}`
+        ? `panel.html?seccion=mantenimiento&equipo=${encodeURIComponent(eq.codigo)}`
         : '#';
 
       fichaActual = eq;
@@ -450,4 +451,7 @@
       /* opcional */
     }
   }
+
+  // El panel llama a detener() al salir de la sección para apagar la cámara.
+  TI.escaner = { detener: detenerCamara };
 })(window);

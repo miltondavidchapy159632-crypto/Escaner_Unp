@@ -60,7 +60,7 @@
       const destino =
         next && next.startsWith('/') && !next.startsWith('//')
           ? next
-          : 'equipos.html';
+          : 'panel.html';
       window.setTimeout(() => {
         window.location.assign(destino);
       }, 400);
