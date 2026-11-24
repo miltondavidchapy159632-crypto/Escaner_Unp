@@ -1,90 +1,250 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="es" data-bs-theme="dark">
+<html lang="es" data-bs-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Sistema de Control TI - Inicio de sesión" />
-  <meta name="theme-color" content="#0D1017" />
+  <meta name="description" content="Sistema de Control TI — Acceso al sistema de gestión de equipos informáticos de la UNP" />
+  <meta name="theme-color" content="#ffffff" />
   <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml" />
-  <title>TI Control | Iniciar sesión</title>
+  <title>Sistema de Control TI | Iniciar sesión</title>
 
   <!-- Librerías locales: la demo funciona sin internet -->
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet" />
   <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet" />
-  <link href="{% static 'css/styles.css' %}?v=20261116" rel="stylesheet" />
+  <link href="{% static 'css/styles.css' %}?v=20261123" rel="stylesheet" />
 </head>
-<body class="login-body">
+<body class="login-page">
 
-  <main class="login-wrapper">
-    <div class="card login-card">
-      <div class="card-body p-4 p-md-5">
+  <main class="login-layout">
 
-        <!-- Marca -->
-        <div class="login-brand mb-4">
-          <span class="login-logo"><i class="bi bi-hdd-network"></i></span>
-          <span>
-            <span class="login-title d-block">Control TI</span>
-            <span class="login-subtitle">Sistema de equipos</span>
+    <!-- ================= Columna visual (60%) ================= -->
+    <section class="login-showcase" aria-labelledby="showcaseTitle">
+      <header class="showcase-top">
+        <a class="brand-lockup" href="/" aria-label="Control TI, ir al inicio">
+          <span class="brand-mark" aria-hidden="true"><i class="bi bi-hdd-network"></i></span>
+          <span class="brand-copy">
+            <span class="brand-name">Control TI</span>
+            <span class="brand-meta">UNP · Gestión de equipos</span>
           </span>
+        </a>
+        <span class="showcase-pill"><span class="pulse-dot" aria-hidden="true"></span> Sistema institucional</span>
+      </header>
+
+      <div class="showcase-stage" aria-hidden="true">
+        <span class="stage-glow"></span>
+        <span class="stage-ring"></span>
+
+        <figure class="collage-photo">
+          <img src="{% static 'img/login/laboratorio-unp.png' %}"
+               alt="" width="526" height="337" fetchpriority="high" />
+          <figcaption>Laboratorio de cómputo · Universidad Nacional de Piura</figcaption>
+        </figure>
+
+        <article class="float-card float-scan">
+          <span class="float-icon is-blue"><i class="bi bi-upc-scan"></i></span>
+          <div class="float-copy">
+            <strong>Escaneo Code128</strong>
+            <span>Inventario en segundos</span>
+          </div>
+          <div class="barcode"></div>
+        </article>
+
+        <article class="float-card float-maint">
+          <span class="float-icon is-mint"><i class="bi bi-tools"></i></span>
+          <div class="float-copy">
+            <strong>Mantenimiento</strong>
+            <span><span class="dot"></span>Todo al día</span>
+          </div>
+        </article>
+
+        <article class="float-card float-assign">
+          <span class="float-avatars">
+            <span>AD</span><span>MT</span><span>+</span>
+          </span>
+          <div class="float-copy">
+            <strong>Asignaciones</strong>
+            <span>Responsables claros</span>
+          </div>
+        </article>
+      </div>
+
+      <div class="showcase-copy">
+        <p class="showcase-eyebrow">Inventario · Soporte · Control</p>
+        <h1 id="showcaseTitle">Todo tu parque informático, <span>bajo control.</span></h1>
+        <p class="showcase-sub">
+          Equipos, asignaciones, mantenimiento y escaneo en una sola plataforma
+          para la Universidad Nacional de Piura.
+        </p>
+      </div>
+    </section>
+
+    <!-- ================= Columna de acceso (40%) ================= -->
+    <section class="login-access" aria-label="Acceso al sistema">
+      <div class="access-wrap">
+
+        <div class="mobile-brand">
+          <a class="brand-lockup" href="/" aria-label="Control TI, ir al inicio">
+            <span class="brand-mark" aria-hidden="true"><i class="bi bi-hdd-network"></i></span>
+            <span class="brand-copy">
+              <span class="brand-name">Control TI</span>
+              <span class="brand-meta">UNP · Gestión de equipos</span>
+            </span>
+          </a>
         </div>
 
-        <h1 class="h4 mb-1 text-center">Iniciar sesión</h1>
-        <p class="small text-center mb-3" style="color: var(--ct-texto-mudo)">
-          Gestión de equipos informáticos · UNP
-        </p>
+        <div class="access-main">
+          <div class="access-inner">
 
-        <!-- Alerta de error/éxito (oculta por defecto, la controla login.js) -->
-        <div id="loginAlert" class="alert d-none" role="alert" aria-live="polite"></div>
+            <!-- Alerta de error/éxito (la controla login.js) -->
+            <div id="loginAlert" class="alert d-none" role="alert" aria-live="polite"></div>
 
-        <!-- Formulario -->
-        <form id="loginForm" class="login-form" novalidate>
-          <div class="mb-3">
-            <label for="username" class="form-label">Usuario</label>
-            <div class="input-group has-validation">
-              <span class="input-group-text"><i class="bi bi-person"></i></span>
-              <input type="text" class="form-control" id="username" name="username"
-                     placeholder="ej. admin" autocomplete="username" required minlength="3" />
-              <div class="invalid-feedback">Ingrese un usuario válido (mínimo 3 caracteres).</div>
-            </div>
-          </div>
+            <!-- ---------- Vista rápida: perfil recordado ---------- -->
+            <div id="quickLoginView" class="login-view" hidden>
+              <p class="access-eyebrow">Bienvenido de nuevo</p>
+              <h1 class="access-title">Hola, <span id="quickFirstName">de nuevo</span></h1>
+              <p class="access-sub">Reconocimos tu perfil en este dispositivo.</p>
 
-          <div class="mb-3">
-            <label for="password" class="form-label">Contraseña</label>
-            <div class="input-group has-validation">
-              <span class="input-group-text"><i class="bi bi-lock"></i></span>
-              <input type="password" class="form-control" id="password" name="password"
-                     placeholder="••••••••" autocomplete="current-password" required minlength="4" />
-              <button class="btn btn-outline-secondary" type="button" id="togglePassword"
-                      aria-label="Mostrar u ocultar contraseña">
-                <i class="bi bi-eye"></i>
+              <div class="quick-profile">
+                <span class="quick-avatar" id="quickAvatar" aria-hidden="true">TI</span>
+                <span class="quick-id">
+                  <strong id="quickName">Usuario</strong>
+                  <span id="quickMeta">@usuario · Técnico</span>
+                </span>
+                <span class="quick-check" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-pill w-100" id="quickContinue">
+                <span class="spinner-border spinner-border-sm d-none" id="quickSpinner" role="status" aria-hidden="true"></span>
+                <span id="quickContinueText">Continuar</span>
+                <i class="bi bi-arrow-right" id="quickContinueIcon" aria-hidden="true"></i>
               </button>
-              <div class="invalid-feedback">Ingrese su contraseña (mínimo 4 caracteres).</div>
-            </div>
-          </div>
 
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" id="remember" />
-              <label class="form-check-label small" for="remember">Recordarme</label>
-            </div>
-            <span class="small text-muted" title="Disponible cuando se conecte el backend">
-              ¿Olvidó su contraseña?
-            </span>
-          </div>
+              <button type="button" class="btn btn-ghost btn-pill w-100 mt-2" id="switchProfile">
+                <i class="bi bi-people" aria-hidden="true"></i>
+                Usar otro perfil
+              </button>
 
-          <button type="submit" class="btn btn-primary login-btn" id="loginBtn">
-            <span id="loginBtnText"><i class="bi bi-box-arrow-in-right me-1"></i>Ingresar</span>
-            <span id="loginSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+              <p class="privacy-note">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                <span>No guardamos tu contraseña. El acceso rápido usa la credencial que administra tu navegador.</span>
+              </p>
+            </div>
+
+            <!-- ---------- Vista tradicional: usuario y contraseña ---------- -->
+            <div id="loginFormView" class="login-view">
+              <p class="access-eyebrow">Acceso al sistema</p>
+              <h1 class="access-title">Inicia sesión</h1>
+              <p class="access-sub">Usa tus credenciales institucionales para entrar a Control TI.</p>
+
+              <form id="loginForm" class="login-form mt-4" novalidate>
+                <div class="login-field mb-3">
+                  <label for="username" class="form-label">Usuario</label>
+                  <div class="login-input">
+                    <span class="login-input-icon" aria-hidden="true"><i class="bi bi-person"></i></span>
+                    <input type="text" class="form-control" id="username" name="username"
+                           placeholder="ej. admin" autocomplete="username" required minlength="3" />
+                  </div>
+                  <div class="invalid-feedback">Ingrese un usuario válido (mínimo 3 caracteres).</div>
+                </div>
+
+                <div class="login-field mb-3">
+                  <label for="password" class="form-label">Contraseña</label>
+                  <div class="login-input">
+                    <span class="login-input-icon" aria-hidden="true"><i class="bi bi-lock"></i></span>
+                    <input type="password" class="form-control" id="password" name="password"
+                           placeholder="••••••••" autocomplete="current-password" required minlength="4" />
+                    <button class="btn btn-toggle-password" type="button" id="togglePassword"
+                            aria-label="Mostrar u ocultar contraseña">
+                      <i class="bi bi-eye"></i>
+                    </button>
+                  </div>
+                  <div class="invalid-feedback">Ingrese su contraseña (mínimo 4 caracteres).</div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center gap-3 mb-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="remember" />
+                    <label class="form-check-label" for="remember">Recordarme</label>
+                  </div>
+                  <button type="button" class="btn-link-subtle" data-bs-toggle="modal" data-bs-target="#accessHelpModal">
+                    ¿Olvidó su contraseña?
+                  </button>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-pill btn-login w-100" id="loginBtn">
+                  <span id="loginBtnText"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Ingresar</span>
+                  <span id="loginSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+                </button>
+              </form>
+
+              <button type="button" class="btn-back d-none" id="backToQuick">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                Volver al perfil recordado
+              </button>
+            </div>
+
+          </div>
+        </div>
+
+        <div class="access-bottom">
+          <button type="button" class="btn btn-outline-soft btn-pill w-100"
+                  data-bs-toggle="modal" data-bs-target="#accountHelpModal">
+            <i class="bi bi-person-plus" aria-hidden="true"></i>
+            Crear una cuenta
           </button>
-        </form>
+          <p class="access-footer">© 2026 Sistema de Control TI · Universidad Nacional de Piura</p>
+        </div>
 
       </div>
-    </div>
-    <p class="text-center small mt-3 mb-0" style="color: var(--ct-texto-mudo)">
-      © 2026 Control TI · HTML/JS → Django → PostgreSQL
-    </p>
+    </section>
   </main>
+
+  <!-- ---------- Modal: crear cuenta ---------- -->
+  <div class="modal fade" id="accountHelpModal" tabindex="-1" aria-labelledby="accountHelpTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header border-0 pb-0">
+          <h2 class="modal-title" id="accountHelpTitle">Crear una cuenta</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body pt-3">
+          <span class="modal-icon" aria-hidden="true"><i class="bi bi-person-plus"></i></span>
+          <p>Las cuentas de <strong>Control TI</strong> las crea el administrador del sistema.</p>
+          <p class="mb-0">
+            Solicita tu alta al área de TI de la UNP con tu nombre completo, el rol
+            (administrador o técnico) y tu correo institucional.
+          </p>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-primary btn-pill px-4" data-bs-dismiss="modal">Entendido</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- Modal: recuperar contraseña ---------- -->
+  <div class="modal fade" id="accessHelpModal" tabindex="-1" aria-labelledby="accessHelpTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header border-0 pb-0">
+          <h2 class="modal-title" id="accessHelpTitle">¿Olvidó su contraseña?</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body pt-3">
+          <span class="modal-icon" aria-hidden="true"><i class="bi bi-key"></i></span>
+          <p>Por seguridad, el restablecimiento lo realiza el administrador de TI.</p>
+          <p class="mb-0">
+            Comuníquese con el área de soporte de la UNP para validar su identidad y
+            recibir una contraseña nueva.
+          </p>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn btn-primary btn-pill px-4" data-bs-dismiss="modal">Entendido</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Librerías y lógica local -->
   <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>

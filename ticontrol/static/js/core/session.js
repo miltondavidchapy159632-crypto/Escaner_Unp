@@ -4,7 +4,8 @@
  * La sesión real vive en una cookie HttpOnly administrada por Django. El
  * servidor renderiza el usuario en cada pantalla protegida para que la barra
  * superior y los controles de rol estén disponibles desde el primer render.
- * No se guardan usuarios, contraseñas ni datos en localStorage.
+ * La sesión no se guarda en localStorage; la pantalla de acceso puede recordar
+ * un perfil no sensible (usuario, nombre y rol) para el selector de cuentas.
  * ----------------------------------------------------------------------------
  */
 

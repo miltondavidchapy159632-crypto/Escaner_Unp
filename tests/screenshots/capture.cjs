@@ -50,6 +50,8 @@ async function main() {
   await page.goto('/');
   await page.locator('#loginBtn').waitFor({ state: 'visible' });
   await page.evaluate(() => document.fonts.ready);
+  // Espera la animación de entrada de la vista antes de capturar.
+  await page.waitForTimeout(400);
   await screenshot(page, '01-login.png', { fullPage: true });
 
   // ----- Sesión del administrador -----

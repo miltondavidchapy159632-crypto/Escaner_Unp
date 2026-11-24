@@ -125,8 +125,10 @@ aplicación, no solo los de la demo.
   autenticación de Django y crea la sesión.
 - La opción *Recordarme* extiende la sesión a 30 días; sin ella, la cookie es
   de sesión del navegador.
-- La sesión viaja en una cookie `HttpOnly`; el frontend no puede leerla ni
-  almacena el usuario en `localStorage`.
+- La sesión viaja en una cookie `HttpOnly`; el frontend no puede leerla. La
+  pantalla de acceso puede recordar en `localStorage` solo el usuario, el
+  nombre y el rol para el selector de cuentas; nunca guarda contraseñas ni
+  tokens.
 - Las escrituras requieren el token CSRF. El login también lo exige y la
   pantalla de acceso establece la cookie.
 - Las páginas internas usan `login_required`; la API devuelve `401` sin sesión

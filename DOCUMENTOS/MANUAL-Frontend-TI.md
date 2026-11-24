@@ -78,8 +78,10 @@ superior delgada:
   radios 9 (botones), 14 (tarjetas) y 16 (modales).
 - **Pills de estado** translúcidos (Operativo/verde, En reparación/ámbar,
   Dado de baja/gris, Activa/turquesa…).
-- **Login:** tarjeta centrada sobre fondo oscuro con resplandores, formulario
-  compacto y credenciales demo en un recuadro punteado.
+- **Login:** composición split-screen clara. La columna izquierda muestra el
+  collage del laboratorio, tarjetas flotantes y el título con palabras clave en
+  azul institucional; la derecha concentra el acceso con botones tipo píldora.
+  En móvil el collage se oculta y el formulario ocupa todo el ancho.
 - **Navegación:** sidebar oscuro con las secciones (la activa se resalta con
   gradiente turquesa) y barra superior delgada con título, búsqueda global
   (filtra la tabla de la sección activa) y avatar con iniciales; en móvil la
@@ -130,7 +132,8 @@ intenta `POST /api/equipos/` directamente, Django responde `403`.
   nombre y rol del usuario.
 - **Tablet/móvil (<992 px):** el sidebar se convierte en un menú Offcanvas; las
   tablas se desplazan horizontalmente y los modales ocupan el ancho disponible.
-- **Login:** tarjeta centrada sin sidebar.
+- **Login:** en escritorio, dos columnas (60 % collage / 40 % acceso); por
+  debajo de 992 px el collage se oculta y el acceso pasa a una sola columna.
 - **Escáner:** contenedor mobile-first de máximo 640 px, con cámara, lector USB
   e ingreso manual.
 
@@ -145,12 +148,13 @@ sección solicitada o, por defecto, en Equipos.
 
 **Componentes clave.**
 
-- Campos *Usuario* y *Contraseña*, botón para mostrar/ocultar la contraseña,
-  casilla *Recordarme*, enlace de recuperación no disponible en la demo y
-  alerta `#loginAlert`.
+- Vista rápida cuando existe un perfil recordado: avatar con iniciales, nombre,
+  rol, botón primario *Continuar* y acción *Usar otro perfil*.
+- Formulario tradicional con campos *Usuario* y *Contraseña*, botón para
+  mostrar/ocultar la contraseña, casilla *Recordarme* y alerta `#loginAlert`.
+- Modales informativos para *Crear una cuenta* y *¿Olvidó su contraseña?*.
 - Validación nativa con `checkValidity()` y clase `was-validated`.
 - Spinner y botón deshabilitado mientras se envía el formulario.
-- Credenciales demo visibles en la propia tarjeta de acceso.
 
 **Lógica real.**
 
@@ -161,14 +165,19 @@ sección solicitada o, por defecto, en Equipos.
   sesión del navegador.
 - La redirección conserva un parámetro `next` seguro; si no existe, va a
   `panel.html`.
+- *Recordarme* guarda en `localStorage` solo el usuario, el nombre y el rol
+  para la vista rápida; nunca la contraseña ni el token de sesión. El botón
+  *Continuar* usa la Credential Management API del navegador y, si no hay una
+  credencial disponible, precarga el usuario y pide la contraseña en el
+  formulario.
 - Un `401` muestra «Usuario o contraseña incorrectos.» sin redirigir.
 - El panel no incluye un guardia JavaScript: Django redirige al login si no
   hay sesión, y `panel.js` solo muestra las secciones permitidas al rol.
 
 ![Pantalla de inicio de sesión](capturas/01-login.png)
 
-*Figura 3.1 — Login centrado, credenciales demo y mensaje de conexión con
-Django + PostgreSQL.*
+*Figura 3.1 — Login split-screen: collage del laboratorio, título con palabras
+clave y formulario de acceso con botones tipo píldora.*
 
 ---
 

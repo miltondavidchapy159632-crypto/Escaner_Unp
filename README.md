@@ -52,16 +52,19 @@ PostgreSQL 16
   JsBarcode 3.11.6, ZXing 0.21.3 y Swagger UI se sirven localmente desde
   `ticontrol/static/vendor/` y `drf-spectacular-sidecar`. Una vez levantado el
   entorno, la interfaz, las etiquetas y la documentación funcionan sin internet.
-- El estilo visual usa un **tema oscuro total** (fondo `#0D1017`, acentos
-  turquesa/esmeralda, pills de estado translúcidos) con **sidebar oscuro**,
-  barra superior con búsqueda global y login de tarjeta centrada, implementado
-  solo con CSS local y fuentes del sistema.
+- El panel usa un **tema oscuro total** (fondo `#0D1017`, acentos
+  turquesa/esmeralda, pills de estado translúcidos) con **sidebar oscuro** y
+  barra superior con búsqueda global. El **login** es una composición
+  split-screen clara: collage visual a la izquierda (oculto en móvil) y acceso
+  con selector de perfil recordado a la derecha, implementado solo con CSS local
+  y fuentes del sistema.
 
 ## 2. Funcionalidad
 
 - **Login y sesión:** autenticación contra Django, opción *Recordarme* con
-  sesión extendida a 30 días, cierre de sesión y redirección segura a la
-  pantalla solicitada.
+  sesión extendida a 30 días, selector de perfil recordado (solo usuario,
+  nombre y rol; nunca contraseñas), acceso rápido con la credencial del
+  navegador, cierre de sesión y redirección segura a la pantalla solicitada.
 - **Panel único:** una sola pantalla con secciones (Panel, Equipos,
   Asignaciones, Mantenimiento, Escáner y Usuarios). El menú y las acciones se
   muestran u ocultan según el rol; forzar una sección ajena desde la URL es
