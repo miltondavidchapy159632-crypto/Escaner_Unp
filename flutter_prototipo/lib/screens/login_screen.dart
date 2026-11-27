@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../theme.dart';
@@ -32,10 +32,30 @@ class _LoginScreenState extends State<LoginScreen> {
     final clave = _claveCtrl.text;
 
     final credenciales = {
-      'admin': ('admin123', UsuarioApp(username: 'admin', nombre: 'Administrador TI', rol: RolUsuario.admin)),
-      'tecnico': ('tec123', UsuarioApp(username: 'tecnico', nombre: 'Luis García', rol: RolUsuario.tecnico)),
-      'psanchez': ('tec123', UsuarioApp(username: 'psanchez', nombre: 'Pedro Sánchez', rol: RolUsuario.tecnico)),
-      'rdiaz': ('tec123', UsuarioApp(username: 'rdiaz', nombre: 'Rosa Díaz', rol: RolUsuario.tecnico)),
+      'admin': (
+        'admin123',
+        UsuarioApp(
+            username: 'admin',
+            nombre: 'Administrador TI',
+            rol: RolUsuario.admin)
+      ),
+      'tecnico': (
+        'tec123',
+        UsuarioApp(
+            username: 'tecnico', nombre: 'Luis García', rol: RolUsuario.tecnico)
+      ),
+      'psanchez': (
+        'tec123',
+        UsuarioApp(
+            username: 'psanchez',
+            nombre: 'Pedro Sánchez',
+            rol: RolUsuario.tecnico)
+      ),
+      'rdiaz': (
+        'tec123',
+        UsuarioApp(
+            username: 'rdiaz', nombre: 'Rosa Díaz', rol: RolUsuario.tecnico)
+      ),
     };
 
     final datos = credenciales[usuario];
@@ -61,7 +81,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 gradient: RadialGradient(
                   center: const Alignment(-0.8, -0.9),
                   radius: 1.2,
-                  colors: [ctTurquesa.withOpacity(0.14), Colors.transparent],
+                  colors: [
+                    ctTurquesa.withValues(alpha: 0.14),
+                    Colors.transparent
+                  ],
                 ),
               ),
             ),
@@ -72,7 +95,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 gradient: RadialGradient(
                   center: const Alignment(1.1, 1.2),
                   radius: 1.3,
-                  colors: [ctEsmeralda.withOpacity(0.16), Colors.transparent],
+                  colors: [
+                    ctEsmeralda.withValues(alpha: 0.16),
+                    Colors.transparent
+                  ],
                 ),
               ),
             ),
@@ -89,7 +115,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: ctBorde),
                     boxShadow: const [
-                      BoxShadow(color: Colors.black45, blurRadius: 30, offset: Offset(0, 10)),
+                      BoxShadow(
+                          color: Colors.black45,
+                          blurRadius: 30,
+                          offset: Offset(0, 10)),
                     ],
                   ),
                   child: Column(
@@ -103,12 +132,14 @@ class _LoginScreenState extends State<LoginScreen> {
                           gradient: ctGradiente,
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: const Icon(Icons.dns_rounded, color: Color(0xFF04241F), size: 28),
+                        child: const Icon(Icons.dns_rounded,
+                            color: Color(0xFF04241F), size: 28),
                       ),
                       const SizedBox(height: 12),
                       const Text(
                         'Control TI',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800),
                       ),
                       const Text(
                         'SISTEMA DE EQUIPOS',
@@ -122,7 +153,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 18),
                       const Text(
                         'Iniciar sesión',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
                       const Text(
@@ -136,13 +168,15 @@ class _LoginScreenState extends State<LoginScreen> {
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: ctPeligro.withOpacity(0.12),
+                            color: ctPeligro.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: ctPeligro.withOpacity(0.4)),
+                            border: Border.all(
+                                color: ctPeligro.withValues(alpha: 0.4)),
                           ),
                           child: Text(
                             _error!,
-                            style: const TextStyle(color: ctPeligro, fontSize: 12.5),
+                            style: const TextStyle(
+                                color: ctPeligro, fontSize: 12.5),
                           ),
                         ),
                       TextField(
@@ -150,7 +184,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         decoration: const InputDecoration(
                           labelText: 'Usuario',
                           hintText: 'ej. admin',
-                          prefixIcon: Icon(Icons.person_outline, color: ctTextoMudo),
+                          prefixIcon:
+                              Icon(Icons.person_outline, color: ctTextoMudo),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -161,14 +196,18 @@ class _LoginScreenState extends State<LoginScreen> {
                         decoration: InputDecoration(
                           labelText: 'Contraseña',
                           hintText: '••••••••',
-                          prefixIcon: const Icon(Icons.lock_outline, color: ctTextoMudo),
+                          prefixIcon: const Icon(Icons.lock_outline,
+                              color: ctTextoMudo),
                           suffixIcon: IconButton(
                             icon: Icon(
-                              _ocultarClave ? Icons.visibility_off : Icons.visibility,
+                              _ocultarClave
+                                  ? Icons.visibility_off
+                                  : Icons.visibility,
                               color: ctTextoMudo,
                               size: 20,
                             ),
-                            onPressed: () => setState(() => _ocultarClave = !_ocultarClave),
+                            onPressed: () =>
+                                setState(() => _ocultarClave = !_ocultarClave),
                           ),
                         ),
                       ),
@@ -180,10 +219,13 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: Checkbox(
                               value: _recordar,
                               activeColor: ctTurquesa,
-                              onChanged: (v) => setState(() => _recordar = v ?? false),
+                              onChanged: (v) =>
+                                  setState(() => _recordar = v ?? false),
                             ),
                           ),
-                          const Text('Recordarme', style: TextStyle(fontSize: 12.5, color: ctTextoSuave)),
+                          const Text('Recordarme',
+                              style: TextStyle(
+                                  fontSize: 12.5, color: ctTextoSuave)),
                           const Spacer(),
                           const Text(
                             '¿Olvidó su contraseña?',

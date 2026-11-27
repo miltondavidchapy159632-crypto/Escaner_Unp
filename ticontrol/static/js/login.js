@@ -3,12 +3,12 @@
  * ----------------------------------------------------------------------------
  * La autenticación sigue siendo la misma: POST /api/auth/login/ con la sesión
  * de Django y la cookie CSRF que administra TI.api. Este archivo agrega:
- *  - Un perfil recordado local (solo usuario, nombre y rol; nunca contraseña)
+ *  - Un perfil recordado local (solo correo, nombre y rol; nunca contraseña)
  *    para mostrar la vista rápida "Continuar".
  *  - El cambio suave entre la vista rápida y el formulario tradicional.
  *  - El acceso rápido mediante la Credential Management API del navegador.
  *    Si el navegador no la soporta o no tiene la credencial guardada, se
- *    muestra el formulario con el usuario precargado.
+ *    muestra el formulario con el correo precargado.
  * ----------------------------------------------------------------------------
  */
 
@@ -21,11 +21,11 @@
     return;
   }
 
-  const REMEMBER_KEY = 'ti.login.profile.v1';
+  const REMEMBER_KEY = 'ti.login.profile.v2';
   const REMEMBER_TTL = 180 * 24 * 60 * 60 * 1000; // 180 días
 
   const form = document.getElementById('loginForm');
-  const usernameInput = document.getElementById('username');
+  const emailInput = document.getElementById('username');
   const passwordInput = document.getElementById('password');
   const toggleBtn = document.getElementById('togglePassword');
   const rememberInput = document.getElementById('remember');
@@ -56,6 +56,7 @@
       .toLowerCase();
     if (role === 'admin' || role === 'administrador') return 'administrador';
     if (role === 'tecnico') return 'tecnico';
+    if (role === 'solicitante') return 'solicitante';
     return '';
   }
 
@@ -64,15 +65,15 @@
       const raw = window.localStorage.getItem(REMEMBER_KEY);
       if (!raw) return null;
       const data = JSON.parse(raw);
-      if (!data || !data.username) return null;
+      if (!data || !data.email) return null;
       const savedAt = Number(data.savedAt) || 0;
       if (savedAt && Date.now() - savedAt > REMEMBER_TTL) {
         window.localStorage.removeItem(REMEMBER_KEY);
         return null;
       }
       return {
-        username: String(data.username),
-        nombre: String(data.nombre || data.username),
+        email: String(data.email).trim().toLowerCase(),
+        nombre: String(data.nombre || data.email),
         rol: normalizeRole(data.rol),
         savedAt,
       };
@@ -84,12 +85,12 @@
   function saveProfile(profile) {
     try {
       const data = {
-        username: String(profile.username || ''),
-        nombre: String(profile.nombre || profile.username || ''),
+        email: String(profile.email || '').trim().toLowerCase(),
+        nombre: String(profile.nombre || profile.email || ''),
         rol: normalizeRole(profile.rol),
         savedAt: Date.now(),
       };
-      if (!data.username) return null;
+      if (!data.email) return null;
       window.localStorage.setItem(REMEMBER_KEY, JSON.stringify(data));
       return data;
     } catch (_err) {
@@ -129,14 +130,15 @@
   function roleLabel(role) {
     if (role === 'administrador') return 'Administrador';
     if (role === 'tecnico') return 'Técnico';
+    if (role === 'solicitante') return 'Solicitante';
     return 'Usuario';
   }
 
   function paintProfile(profile) {
-    const displayName = profile.nombre || profile.username;
+    const displayName = profile.nombre || profile.email;
     quickAvatar.textContent = initials(displayName);
     quickName.textContent = displayName;
-    quickMeta.textContent = `@${profile.username} · ${roleLabel(profile.rol)}`;
+    quickMeta.textContent = `${profile.email} · ${roleLabel(profile.rol)}`;
     quickFirstName.textContent = firstName(displayName);
   }
 
@@ -173,10 +175,10 @@
 
     if (opts.focus) {
       window.requestAnimationFrame(() => {
-        if (opts.focus === 'password' && usernameInput.value.trim()) {
+        if (opts.focus === 'password' && emailInput.value.trim()) {
           passwordInput.focus();
         } else {
-          usernameInput.focus();
+          emailInput.focus();
         }
       });
     }
@@ -208,7 +210,7 @@
     }
   }
 
-  function storeBrowserCredential(username, password, displayName) {
+  function storeBrowserCredential(email, password, displayName) {
     if (!rememberInput.checked) return;
     if (
       !window.PasswordCredential ||
@@ -219,9 +221,9 @@
     }
     try {
       const credential = new window.PasswordCredential({
-        id: username,
+        id: email,
         password,
-        name: displayName || username,
+        name: displayName || email,
       });
       const result = window.navigator.credentials.store(credential);
       if (result && typeof result.catch === 'function') {
@@ -267,10 +269,10 @@
 
   // ---------- Vista rápida ----------
   switchProfile.addEventListener('click', () => {
-    usernameInput.value = '';
+    emailInput.value = '';
     passwordInput.value = '';
     resetValidation();
-    showView('form', { focus: 'username' });
+    showView('form', { focus: 'email' });
   });
 
   backToQuick.addEventListener('click', () => {
@@ -289,11 +291,17 @@
 
     try {
       const credential = await readBrowserCredential();
-      if (credential && credential.password) {
-        const username = String(credential.id || remembered.username);
-        const user = await TI.auth.login(username, credential.password, true);
+      const credentialEmail = String((credential && credential.id) || '')
+        .trim()
+        .toLowerCase();
+      if (
+        credential &&
+        credential.password &&
+        credentialEmail === remembered.email
+      ) {
+        const user = await TI.auth.login(credentialEmail, credential.password, true);
         remembered = saveProfile({
-          username: user.username,
+          email: user.email,
           nombre: user.nombre,
           rol: user.rol,
         });
@@ -302,15 +310,15 @@
         return;
       }
 
-      // Sin credencial guardada: se continúa en el formulario con el usuario
-      // precargado. La contraseña la sigue validando Django.
-      usernameInput.value = remembered.username;
+      // Sin una credencial de esta cuenta: se continúa en el formulario con el
+      // correo precargado. La contraseña la sigue validando Django.
+      emailInput.value = remembered.email;
       passwordInput.value = '';
       resetValidation();
       showView('form', { focus: 'password' });
       TI.ui.showAlert(
         'loginAlert',
-        `Confirma tu contraseña para continuar como @${remembered.username}.`,
+        `Confirma tu contraseña para continuar con ${remembered.email}.`,
         'info',
         { timeout: 7000, scroll: false }
       );
@@ -337,22 +345,22 @@
       return;
     }
 
-    const username = usernameInput.value.trim();
+    const email = emailInput.value.trim();
     const password = passwordInput.value;
     let redirigiendo = false;
 
     setLoading(true);
 
     try {
-      const user = await TI.auth.login(username, password, rememberInput.checked);
+      const user = await TI.auth.login(email, password, rememberInput.checked);
 
       if (rememberInput.checked) {
         remembered = saveProfile({
-          username: user.username,
+          email: user.email,
           nombre: user.nombre,
           rol: user.rol,
         });
-        storeBrowserCredential(username, password, user.nombre);
+        storeBrowserCredential(user.email, password, user.nombre);
       } else {
         clearProfile();
         remembered = null;

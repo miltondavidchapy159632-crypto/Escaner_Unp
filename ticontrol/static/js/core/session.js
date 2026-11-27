@@ -29,12 +29,16 @@
         ? 'administrador'
         : rolRaw === 'tecnico'
           ? 'tecnico'
-          : '';
+          : rolRaw === 'solicitante'
+            ? 'solicitante'
+            : '';
     if (!rol) return null;
     return {
       username: String(user.username),
       rol,
       nombre: String(user.nombre || user.nombreCompleto || user.username),
+      email: String(user.email || ''),
+      empleadoId: user.empleadoId || null,
     };
   }
 
@@ -60,6 +64,14 @@
     return Boolean(currentUser && currentUser.rol === 'administrador');
   }
 
+  function isTecnico() {
+    return Boolean(currentUser && currentUser.rol === 'tecnico');
+  }
+
+  function isSolicitante() {
+    return Boolean(currentUser && currentUser.rol === 'solicitante');
+  }
+
   function clear() {
     currentUser = null;
   }
@@ -82,7 +94,7 @@
       return currentUser;
     } catch (err) {
       if (err && err.status === 401) {
-        throw new Error('Usuario o contraseña incorrectos.');
+        throw new Error('Correo o contraseña incorrectos.');
       }
       throw err;
     }
@@ -113,17 +125,117 @@
     return currentUser;
   }
 
+  /**
+   * Menú desplegable del usuario: apertura/cierre con clic, Escape, clic
+   * fuera y navegación con flechas. El estado visual se controla con
+   * `.is-open` y `aria-expanded` para mantener la accesibilidad.
+   */
+  function initUserMenu() {
+    const menu = document.querySelector('[data-user-menu]');
+    if (!menu) return;
+    const toggle = menu.querySelector('[data-user-menu-toggle]');
+    const panel = menu.querySelector('.user-menu-panel');
+    if (!toggle || !panel) return;
+
+    const items = Array.from(panel.querySelectorAll('[data-user-menu-item]'));
+    let abierto = false;
+
+    function pintarEstado() {
+      menu.classList.toggle('is-open', abierto);
+      toggle.setAttribute('aria-expanded', String(abierto));
+      panel.setAttribute('aria-hidden', String(!abierto));
+    }
+
+    function abrir(enfocarPrimero) {
+      if (abierto) return;
+      abierto = true;
+      pintarEstado();
+      if (enfocarPrimero && items[0]) {
+        window.requestAnimationFrame(() => {
+          items[0].focus({ preventScroll: true });
+        });
+      }
+    }
+
+    function cerrar(devolverFoco) {
+      if (!abierto) return;
+      abierto = false;
+      pintarEstado();
+      if (devolverFoco) {
+        toggle.focus({ preventScroll: true });
+      }
+    }
+
+    toggle.addEventListener('click', () => {
+      if (abierto) {
+        cerrar(false);
+      } else {
+        abrir(false);
+      }
+    });
+
+    toggle.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        abrir(true);
+      }
+    });
+
+    panel.addEventListener('keydown', (event) => {
+      const navegables = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+      if (!navegables.includes(event.key) || items.length === 0) return;
+      event.preventDefault();
+      const actual = items.indexOf(document.activeElement);
+      let destino = 0;
+      if (event.key === 'ArrowUp') {
+        destino = actual <= 0 ? items.length - 1 : actual - 1;
+      } else if (event.key === 'ArrowDown') {
+        destino = actual === items.length - 1 ? 0 : actual + 1;
+      } else if (event.key === 'End') {
+        destino = items.length - 1;
+      }
+      items[destino].focus({ preventScroll: true });
+    });
+
+    panel.addEventListener('click', (event) => {
+      if (event.target.closest('[data-user-menu-item]')) {
+        cerrar(false);
+      }
+    });
+
+    document.addEventListener('click', (event) => {
+      if (abierto && !menu.contains(event.target)) {
+        cerrar(false);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (abierto && event.key === 'Escape') {
+        event.preventDefault();
+        cerrar(true);
+      }
+    });
+  }
+
   /** Pinta nombre/rol, oculta acciones de admin y conecta los enlaces de salida. */
   function initUI() {
     const user = currentUser;
     if (!user) return null;
-    const rolLabel = user.rol === 'administrador' ? 'Administrador' : 'Técnico';
+    const rolLabel =
+      user.rol === 'administrador'
+        ? 'Administrador'
+        : user.rol === 'solicitante'
+          ? 'Solicitante'
+          : 'Técnico';
 
     document.querySelectorAll('[data-user-name], #userName').forEach((el) => {
       el.textContent = user.nombre;
     });
     document.querySelectorAll('[data-user-role], #userRol').forEach((el) => {
       el.textContent = rolLabel;
+    });
+    document.querySelectorAll('[data-user-email]').forEach((el) => {
+      el.textContent = user.email || 'Sin correo registrado';
     });
     document.querySelectorAll('[data-user-avatar]').forEach((el) => {
       const partes = String(user.nombre || user.username)
@@ -140,12 +252,21 @@
     document.querySelectorAll('[data-admin-only]').forEach((el) => {
       el.classList.toggle('d-none', !isAdmin());
     });
+    document.querySelectorAll('[data-roles]').forEach((el) => {
+      const permitidos = String(el.dataset.roles || '')
+        .split(',')
+        .map((r) => limpiarRol(r.trim()))
+        .map((r) => (r === 'admin' ? 'administrador' : r))
+        .filter(Boolean);
+      el.classList.toggle('d-none', !permitidos.includes(user.rol));
+    });
     document.querySelectorAll('[data-logout]').forEach((el) => {
       el.addEventListener('click', (event) => {
         event.preventDefault();
         logout();
       });
     });
+    initUserMenu();
     return user;
   }
 
@@ -160,6 +281,8 @@
     save,
     clear,
     isAdmin,
+    isTecnico,
+    isSolicitante,
     requireAuth,
     login,
     logout,

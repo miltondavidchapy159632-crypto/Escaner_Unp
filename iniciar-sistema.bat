@@ -38,10 +38,10 @@ if errorlevel 1 (
 echo [4/4] Iniciando servidor en http://127.0.0.1:%PUERTO%/
 echo.
 echo  Credenciales de demostracion:
-echo    admin    / admin123   (Administrador)
-echo    tecnico  / tec123     (Tecnico)
-echo    psanchez / tec123     (Tecnico)
-echo    rdiaz    / tec123     (Tecnico)
+echo    admin@ticontrol.local    / admin123   (Administrador)
+echo    luis.garcia@ticontrol.local / tec123     (Tecnico)
+echo    pedro.sanchez@ticontrol.local / tec123   (Tecnico)
+echo    rosa.diaz@ticontrol.local / tec123      (Tecnico)
 echo.
 echo  Se abrira el navegador automaticamente.
 echo  Para detener el sistema, cierre esta ventana (o Ctrl+C),

@@ -150,3 +150,22 @@ jobs:
             test-results/
             playwright-report/
           if-no-files-found: ignore
+
+  flutter:
+    name: Flutter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Instalar dependencias Flutter
+        working-directory: flutter_prototipo
+        run: flutter pub get
+
+      - name: Pruebas de modelos
+        working-directory: flutter_prototipo
+        run: flutter test --reporter expanded

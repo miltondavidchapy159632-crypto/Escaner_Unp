@@ -83,3 +83,81 @@ class Mantenimiento(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.equipo} · {self.fecha} · {self.get_tipo_display()}"
+
+
+class SolicitudMantenimiento(TimeStampedModel):
+    class Prioridad(models.TextChoices):
+        BAJA = "BAJA", "Baja"
+        MEDIA = "MEDIA", "Media"
+        ALTA = "ALTA", "Alta"
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente"
+        EN_PROCESO = "EN_PROCESO", "En proceso"
+        RESUELTA = "RESUELTA", "Resuelta"
+        CANCELADA = "CANCELADA", "Cancelada"
+
+    equipo = models.ForeignKey(
+        Equipo,
+        on_delete=models.PROTECT,
+        related_name="solicitudes",
+        verbose_name="equipo",
+    )
+    solicitante = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="solicitudes_creadas",
+        verbose_name="solicitante",
+    )
+    descripcion = models.TextField("descripción de la falla")
+    prioridad = models.CharField(
+        "prioridad",
+        max_length=10,
+        choices=Prioridad.choices,
+        default=Prioridad.MEDIA,
+    )
+    estado = models.CharField(
+        "estado",
+        max_length=15,
+        choices=Estado.choices,
+        default=Estado.PENDIENTE,
+    )
+    tecnico_asignado = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="solicitudes_asignadas",
+        verbose_name="técnico asignado",
+        null=True,
+        blank=True,
+        limit_choices_to={"rol": Usuario.Rol.TECNICO},
+    )
+    mantenimiento = models.OneToOneField(
+        Mantenimiento,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="solicitud_origen",
+        verbose_name="mantenimiento asociado",
+    )
+
+    class Meta:
+        db_table = "solicitudes_mantenimiento"
+        verbose_name = "solicitud de mantenimiento"
+        verbose_name_plural = "solicitudes de mantenimiento"
+        ordering = ["-creado_en", "-id"]
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        if (
+            self.tecnico_asignado_id
+            and self.tecnico_asignado.rol != Usuario.Rol.TECNICO
+        ):
+            errors["tecnico_asignado"] = (
+                "El técnico asignado debe tener rol técnico."
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self) -> str:
+        return f"#{self.pk} · {self.equipo.codigo_identificacion} · {self.get_estado_display()}"

@@ -139,13 +139,15 @@
 
               <form id="loginForm" class="login-form mt-4" novalidate>
                 <div class="login-field mb-3">
-                  <label for="username" class="form-label">Usuario</label>
+                  <label for="username" class="form-label">Correo electrónico</label>
                   <div class="login-input">
-                    <span class="login-input-icon" aria-hidden="true"><i class="bi bi-person"></i></span>
-                    <input type="text" class="form-control" id="username" name="username"
-                           placeholder="ej. admin" autocomplete="username" required minlength="3" />
+                    <span class="login-input-icon" aria-hidden="true"><i class="bi bi-envelope"></i></span>
+                    <input type="email" class="form-control" id="username" name="username"
+                           placeholder="usuario@unp.edu.co" autocomplete="username"
+                           aria-describedby="usernameHelp" required maxlength="254" />
                   </div>
-                  <div class="invalid-feedback">Ingrese un usuario válido (mínimo 3 caracteres).</div>
+                  <div id="usernameHelp" class="form-text">Ingresa el correo registrado en tu cuenta institucional.</div>
+                  <div class="invalid-feedback">Ingresa un correo electrónico válido.</div>
                 </div>
 
                 <div class="login-field mb-3">
@@ -251,8 +253,8 @@
   {{ ti_user|json_script:"ti-user-data" }}
   <script src="{% static 'js/core/utils.js' %}"></script>
   <script src="{% static 'js/core/api.js' %}"></script>
-  <script src="{% static 'js/data/api-store.js' %}"></script>
-  <script src="{% static 'js/core/session.js' %}"></script>
-  <script src="{% static 'js/login.js' %}"></script>
+  <script src="{% static 'js/data/api-store.js' %}?v=20261130"></script>
+  <script src="{% static 'js/core/session.js' %}?v=20261130"></script>
+  <script src="{% static 'js/login.js' %}?v=20261125"></script>
 </body>
 </html>

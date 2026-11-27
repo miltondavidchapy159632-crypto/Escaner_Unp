@@ -12,7 +12,7 @@
 | **Despliegue** | Render Blueprint (`render.yaml`) · HTTPS/HSTS · cookies `Secure` · health check `/health/` |
 | **Documentación API** | OpenAPI 3.0.3 con drf-spectacular en `/api/docs/` |
 | **Archivos entregados** | `ticontrol/templates/*.html`, `ticontrol/static/`, `ticontrol/apps/api/`, `render.yaml`, `ticontrol/gunicorn.conf.py`, `ticontrol/scripts/backup_restore.py` y este manual |
-| **Versión del manual** | 5.1 — Noviembre 2026 (Fase 5: roles y pantalla única · Fase 6: rediseño visual FigCraft) |
+| **Versión del manual** | 5.2 — Noviembre 2026 (Fase 5: roles y pantalla única · Fase 6: refinamiento visual del panel) |
 
 ---
 
@@ -75,7 +75,10 @@ superior delgada:
 - **Acentos neón:** turquesa `#2DD4BF` (primario), esmeralda `#10B981`,
   éxitos `#34D399`, avisos `#FBBF24`, peligros `#F87171` e info `#38BDF8`.
 - **Botones primarios** con gradiente turquesa→esmeralda y texto oscuro;
-  radios 9 (botones), 14 (tarjetas) y 16 (modales).
+  radios 9–10 (botones y campos), 14–16 (tarjetas) y 18 (modales).
+- **Jerarquía del panel:** encabezados con contexto, una acción principal por
+  sección, indicadores compactos y bloques de detalle plegables cuando aportan
+  información secundaria.
 - **Pills de estado** translúcidos (Operativo/verde, En reparación/ámbar,
   Dado de baja/gris, Activa/turquesa…).
 - **Login:** composición split-screen clara. La columna izquierda muestra el
@@ -130,8 +133,10 @@ intenta `POST /api/equipos/` directamente, Django responde `403`.
 
 - **Escritorio (≥992 px):** sidebar lateral fijo de 250 px y barra superior con
   nombre y rol del usuario.
-- **Tablet/móvil (<992 px):** el sidebar se convierte en un menú Offcanvas; las
-  tablas se desplazan horizontalmente y los modales ocupan el ancho disponible.
+- **Tablet/móvil (<992 px):** el sidebar se convierte en un menú Offcanvas y los
+  modales ocupan el ancho disponible. En Inventario, las columnas secundarias se
+  ocultan para priorizar equipo, estado y acciones; el detalle completo sigue en
+  la ficha. La página no debe generar desplazamiento horizontal.
 - **Login:** en escritorio, dos columnas (60 % collage / 40 % acceso); por
   debajo de 992 px el collage se oculta y el acceso pasa a una sola columna.
 - **Escáner:** contenedor mobile-first de máximo 640 px, con cámara, lector USB
@@ -150,8 +155,8 @@ sección solicitada o, por defecto, en Equipos.
 
 - Vista rápida cuando existe un perfil recordado: avatar con iniciales, nombre,
   rol, botón primario *Continuar* y acción *Usar otro perfil*.
-- Formulario tradicional con campos *Usuario* y *Contraseña*, botón para
-  mostrar/ocultar la contraseña, casilla *Recordarme* y alerta `#loginAlert`.
+- Formulario tradicional con campos *Correo electrónico* y *Contraseña*, botón
+  para mostrar/ocultar la contraseña, casilla *Recordarme* y alerta `#loginAlert`.
 - Modales informativos para *Crear una cuenta* y *¿Olvidó su contraseña?*.
 - Validación nativa con `checkValidity()` y clase `was-validated`.
 - Spinner y botón deshabilitado mientras se envía el formulario.
@@ -165,11 +170,11 @@ sección solicitada o, por defecto, en Equipos.
   sesión del navegador.
 - La redirección conserva un parámetro `next` seguro; si no existe, va a
   `panel.html`.
-- *Recordarme* guarda en `localStorage` solo el usuario, el nombre y el rol
-  para la vista rápida; nunca la contraseña ni el token de sesión. El botón
-  *Continuar* usa la Credential Management API del navegador y, si no hay una
-  credencial disponible, precarga el usuario y pide la contraseña en el
-  formulario.
+- *Recordarme* guarda en `localStorage` solo el correo, el nombre y el rol para
+  la vista rápida; nunca la contraseña ni el token de sesión. El botón
+  *Continuar* usa la Credential Management API del navegador solo cuando la
+  credencial pertenece al mismo correo mostrado; si no está disponible,
+  precarga el correo y pide la contraseña en el formulario.
 - Un `401` muestra «Usuario o contraseña incorrectos.» sin redirigir.
 - El panel no incluye un guardia JavaScript: Django redirige al login si no
   hay sesión, y `panel.js` solo muestra las secciones permitidas al rol.
@@ -190,11 +195,16 @@ del navegador sin recargar.
 **Componentes clave.**
 
 - Secciones: **Panel** (dashboard), **Equipos**, **Asignaciones**,
-  **Mantenimiento**, **Escáner** y **Usuarios**.
-- El administrador ve las seis; el técnico solo Panel, Equipos, Mantenimiento
-  y Escáner. Asignaciones y Usuarios no aparecen ni siquiera forzando la URL.
+  **Mantenimiento**, **Mis equipos**, **Solicitudes**, **Escáner**, **Usuarios**
+  y **Auditoría**.
+- El administrador accede a la gestión completa; el técnico a Panel, Equipos,
+  Mantenimiento, Solicitudes y Escáner; el solicitante a Panel, Mis equipos,
+  Solicitudes y Escáner. Las secciones restringidas no aparecen ni siquiera
+  forzando la URL.
+- El dashboard comienza con un bloque de prioridad según el rol y luego muestra
+  una sola fila de indicadores, evitando repetir los mismos totales.
 - La barra superior muestra el título de la sección activa, el nombre y el rol
-  del usuario.
+  del usuario; el buscador global adapta su texto al alcance de la sección.
 - El sidebar pasa a Offcanvas en pantallas menores de 992 px.
 
 **Lógica real.**
@@ -214,9 +224,11 @@ o editar equipos.
 **Componentes clave.**
 
 - Cuatro métricas: Total, Operativos, En reparación y Dados de baja.
-- Tabla DataTables con Código, Tipo, Marca, Modelo, Serie, Adquisición, Estado
-  y Acciones.
+- Tabla DataTables con Equipo (código y tipo), Marca/modelo, Adquisición,
+  Estado y Acciones. En móvil se ocultan Marca/modelo y Adquisición.
 - Filtro por estado, búsqueda, ordenamiento y paginación local.
+- Estado vacío diferenciado entre inventario sin registros y búsqueda sin
+  resultados, con acción para limpiar los filtros.
 - Modal de alta/edición con código, tipo, marca, modelo, serie, fecha,
   estado, ubicación y observaciones.
 - Ficha con datos del equipo, asignación activa e historial de mantenimiento.
@@ -417,7 +429,7 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 | 7:00–8:30 | Registrar una reparación como técnico y volver al inventario. | Estado *En reparación*; el técnico solo ve sus intervenciones («Mis mantenimientos»). |
 | 8:30–10:30 | Consultar `TI-LAP-001` con el ingreso manual, buscar un código inexistente y abrir la etiqueta Code128. | Ficha completa, `404` controlado y etiqueta imprimible que se puede volver a escanear. |
 | 10:30–11:30 | Crear un usuario como admin, cambiarle el rol y desactivarlo. Mostrar que el técnico no tiene la sección Usuarios. | Alta en la tabla, cambio de rol y estado *Inactiva*; `403` si el técnico llama la API. |
-| 11:30–12:00 | Abrir Swagger en `/api/docs/` y mostrar la suite Django, las 3 pruebas E2E y el workflow de CI. | Contrato OpenAPI, 58 pruebas backend y 3 E2E. |
+| 11:30–12:00 | Abrir Swagger en `/api/docs/` y mostrar la suite Django, las 8 pruebas E2E y el workflow de CI. | Contrato OpenAPI, 114 pruebas backend y 8 E2E. |
 | 12:00–14:00 | Explicar producción: Render, Gunicorn/WhiteNoise, HTTPS/HSTS, health check y respaldo restaurado. | `render.yaml`, checklist y evidencia de restauración. |
 | 14:00–15:00 | Cerrar con límites y trabajo futuro: notificaciones, auditoría detallada y separación de roles de base de datos. | Conclusiones y preguntas. |
 
@@ -455,9 +467,10 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 - [ ] Enviar el formulario vacío: aparecen los mensajes de validación.
 - [ ] Probar el ojo de la contraseña.
 - [ ] Ingresar con una contraseña incorrecta: alerta sin redirigir.
-- [ ] Entrar con `admin / admin123`: redirección a `panel.html` y rol
-      *Administrador*, con las seis secciones del menú.
-- [ ] En otra ventana o navegador entrar con `tecnico / tec123`: la sesión es
+- [ ] Entrar con `admin@ticontrol.local / admin123`: redirección a
+      `panel.html` y rol *Administrador*, con las seis secciones del menú.
+- [ ] En otra ventana o navegador entrar con
+      `luis.garcia@ticontrol.local / tec123`: la sesión es
       independiente, el rol muestra *Técnico* y el menú no muestra
       *Asignaciones* ni *Usuarios*.
 - [ ] Como técnico, abrir `/panel.html?seccion=asignaciones` directamente: el
@@ -527,7 +540,8 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 
 ### 4.8 Responsive y dependencias locales
 
-- [ ] Reducir el ancho: el sidebar pasa a Offcanvas y las tablas se desplazan.
+- [ ] Reducir el ancho: el sidebar pasa a Offcanvas, Inventario muestra tres
+      columnas esenciales y la página no presenta desplazamiento horizontal.
 - [ ] Desconectar internet después de cargar: estilos, iconos, DataTables,
       JsBarcode, ZXing, sesión y API local siguen funcionando.
 - [ ] Confirmar que `/api/docs/` conserva Swagger UI: sus assets son locales.
@@ -549,11 +563,12 @@ docker compose run --rm web python manage.py seed_demo --reset
 ### 4.10 Pruebas automatizadas
 
 - [ ] Ejecutar la suite Django: `docker compose run --rm web python manage.py test`.
-      Deben pasar **58 pruebas**.
+      Deben pasar **114 pruebas** (incluye JWT, paginación y filtros opt-in).
 - [ ] Ejecutar `npm ci` y `npm run test:e2e` desde la raíz del repositorio.
-- [ ] Confirmar las tres pruebas E2E: flujo integral de la pantalla única con
-      dos sesiones y accesos por rol (incluida la gestión de usuarios), etiqueta
-      Code128 decodificada y respaldo ZXing sin `BarcodeDetector`.
+- [ ] Confirmar las ocho pruebas E2E: flujo integral con sesiones y roles,
+      dashboard e inventario responsive, perfil individual, etiqueta Code128,
+      respaldo ZXing, acceso institucional, administrador registrado y perfil
+      recordado.
 - [ ] Verificar que GitHub Actions ejecuta la suite Django, la validación de
       producción/estáticos y el E2E en cada push o pull request.
 - [ ] Restaurar la demo con `seed_demo --reset` después de una ejecución local.
@@ -600,7 +615,7 @@ EScam-UNP/
 ├── playwright.config.cjs
 ├── .github/workflows/ci.yml      # Django, producción y Playwright
 ├── tests/
-│   ├── e2e/ticontrol.spec.cjs    # 3 pruebas E2E
+│   ├── e2e/ticontrol.spec.cjs    # 8 pruebas E2E
 │   └── screenshots/capture.cjs   # capturas reales del manual
 ├── DOCUMENTOS/
 │   ├── MANUAL-Frontend-TI.md

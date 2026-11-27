@@ -405,6 +405,14 @@
       btnRegistrarMantenimiento.href = puedeMantener
         ? `panel.html?seccion=mantenimiento&equipo=${encodeURIComponent(eq.codigo)}`
         : '#';
+      const btnReportar = document.getElementById('escBtnReportarFalla');
+      if (btnReportar) {
+        const puedeReportar = (TI.auth.isSolicitante() || TI.auth.isAdmin()) && puedeMantener;
+        btnReportar.classList.toggle('disabled', !puedeReportar);
+        btnReportar.href = puedeReportar
+          ? `panel.html?seccion=solicitudes&equipo=${encodeURIComponent(eq.codigo)}`
+          : '#';
+      }
 
       fichaActual = eq;
       btnImprimirEtiqueta.disabled = false;

@@ -12,7 +12,7 @@
 
   const TI = window.TI;
   const sesion = TI.auth.get();
-  if (!sesion) return;
+  if (!sesion || TI.auth.isSolicitante()) return;
 
   const esAdmin = TI.auth.isAdmin();
   const esc = TI.utils.escapeHtml;
@@ -23,6 +23,14 @@
   const tituloModal = document.getElementById('eqModalTitulo');
   const btnNuevo = document.getElementById('eqBtnNuevo');
   const btnImprimirEtiqueta = document.getElementById('eqBtnEtiqueta');
+  const inputBuscar = document.getElementById('eqBuscar');
+  const btnLimpiarBuscar = document.getElementById('eqBuscarLimpiar');
+  const tableWrap = document.getElementById('eqTableWrap');
+  const cargando = document.getElementById('eqCargando');
+  const emptyState = document.getElementById('eqEmptyState');
+  const emptyTitulo = document.getElementById('eqEmptyTitulo');
+  const emptyTexto = document.getElementById('eqEmptyTexto');
+  const emptyLimpiar = document.getElementById('eqEmptyLimpiar');
 
   let equipos = [];
   let tabla = null;
@@ -62,57 +70,130 @@
   }
 
   async function cargarTabla() {
-    equipos = await TI.data.listEquipos();
+    cargando.classList.remove('d-none');
+    try {
+      equipos = await TI.data.listEquipos();
 
-    if (!tabla) {
-      tabla = new DataTable('#eqTabla', {
-        data: equipos,
-        columns: [
-          { data: 'codigo', render: (d) => `<strong>${esc(d)}</strong>` },
-          { data: 'tipo', render: (d) => esc(d) },
-          { data: 'marca', render: (d) => esc(d) },
-          { data: 'modelo', render: (d) => esc(d) },
-          { data: 'serie', render: (d) => esc(d) },
-          { data: 'fechaAdquisicion', render: TI.utils.dateCell },
-          { data: 'estado', render: (d) => TI.ui.estadoBadge(d) },
-          {
-            data: null,
-            orderable: false,
-            searchable: false,
-            render: (_, __, row) => acciones(row),
+      if (!tabla) {
+        tabla = new DataTable('#eqTabla', {
+          data: equipos,
+          layout: {
+            topStart: 'pageLength',
+            topEnd: null,
+            bottomStart: 'info',
+            bottomEnd: 'paging',
           },
-        ],
-        order: [[0, 'asc']],
-        language: {
-          search: 'Buscar:',
-          lengthMenu: 'Mostrar _MENU_ registros',
-          info: 'Mostrando _START_–_END_ de _TOTAL_ equipos',
-          infoEmpty: 'Sin registros',
-          zeroRecords: 'No se encontraron equipos',
-          paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
-        },
-      });
-    } else {
-      tabla.clear().rows.add(equipos).draw();
-    }
+          searchDelay: 250,
+          drawCallback: actualizarEstadoVacio,
+          columns: [
+            {
+              data: 'codigo',
+              render: (d, type, row) => {
+                if (type === 'filter') return `${d || ''} ${row.tipo || ''}`;
+                if (type !== 'display') return d;
+                return `
+                  <div class="equipment-identity">
+                    <strong>${esc(d)}</strong>
+                    <span>${esc(row.tipo || 'Sin tipo')}</span>
+                  </div>`;
+              },
+            },
+            {
+              data: 'marca',
+              className: 'eq-col-secondary',
+              render: (d, type, row) => {
+                if (type === 'filter') {
+                  return `${row.marca || ''} ${row.modelo || ''} ${row.serie || ''}`;
+                }
+                if (type !== 'display') return d;
+                return `
+                  <div class="equipment-spec">
+                    <strong>${esc(row.modelo || d || '—')}</strong>
+                    <span>${esc(d || '—')} · ${esc(row.serie || 'Sin serie')}</span>
+                  </div>`;
+              },
+            },
+            {
+              data: 'fechaAdquisicion',
+              className: 'eq-col-secondary',
+              render: TI.utils.dateCell,
+              searchable: false,
+            },
+            {
+              name: 'estado',
+              data: 'estado',
+              render: (d) => TI.ui.estadoBadge(d),
+            },
+            {
+              data: null,
+              orderable: false,
+              searchable: false,
+              className: 'text-end',
+              render: (_, __, row) => acciones(row),
+            },
+          ],
+          order: [[0, 'asc']],
+          infoCallback: (settings, start, end, max, total) => {
+            if (!total) return 'Sin equipos para mostrar';
+            const etiqueta = total === 1 ? 'equipo' : 'equipos';
+            const extra = max !== total ? ` (de ${max} en total)` : '';
+            return `Mostrando ${start}–${end} de ${total} ${etiqueta}${extra}`;
+          },
+          language: {
+            search: 'Buscar:',
+            lengthMenu: 'Mostrar _MENU_ registros',
+            info: 'Mostrando _START_–_END_ de _TOTAL_ equipos',
+            infoEmpty: 'Sin equipos para mostrar',
+            infoFiltered: ' (de _MAX_ en total)',
+            zeroRecords: 'No se encontraron equipos',
+            paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
+          },
+        });
+        if (inputBuscar.value.trim()) {
+          tabla.search(inputBuscar.value.trim()).draw();
+        }
+        if (document.getElementById('eqFiltroEstado').value) {
+          tabla.column('estado:name').search(document.getElementById('eqFiltroEstado').value).draw();
+        }
+      } else {
+        tabla.clear().rows.add(equipos).draw();
+      }
 
-    actualizarStats();
+      actualizarStats();
+    } finally {
+      cargando.classList.add('d-none');
+      actualizarEstadoVacio();
+    }
+  }
+
+  function actualizarEstadoVacio() {
+    if (!tabla || !tableWrap || !emptyState) return;
+    const sinDatos = equipos.length === 0;
+    const sinResultados = !sinDatos && tabla.rows({ search: 'applied' }).count() === 0;
+    const vacio = sinDatos || sinResultados;
+
+    tableWrap.classList.toggle('is-empty', vacio);
+    emptyState.classList.toggle('d-none', !vacio);
+    emptyTitulo.textContent = sinDatos ? 'No hay equipos registrados' : 'Ningún equipo coincide con los filtros';
+    emptyTexto.textContent = sinDatos
+      ? 'Registra el primer equipo para comenzar el inventario.'
+      : 'Prueba con otro código o limpia la búsqueda y el filtro de estado.';
+    emptyLimpiar.classList.toggle('d-none', sinDatos);
   }
 
   function acciones(row) {
     const codigo = esc(row.codigo);
-    const ver = `<button class="btn btn-sm btn-outline-info btn-ver" data-codigo="${codigo}" title="Ver ficha">
-        <i class="bi bi-eye"></i></button>`;
-    const etiqueta = ` <button class="btn btn-sm btn-outline-primary btn-etiqueta"
-        data-codigo="${codigo}" title="Imprimir etiqueta Code128">
-        <i class="bi bi-printer"></i></button>`;
-    if (!esAdmin) return ver + etiqueta;
-    return (
-      ver +
-      etiqueta +
-      ` <button class="btn btn-sm btn-outline-warning btn-editar" data-codigo="${codigo}" title="Editar">
-         <i class="bi bi-pencil"></i></button>`
-    );
+    const ver = `<button class="btn btn-sm btn-outline-info btn-ver" data-codigo="${codigo}"
+        title="Ver ficha de ${codigo}" aria-label="Ver ficha de ${codigo}">
+        <i class="bi bi-eye" aria-hidden="true"></i></button>`;
+    const etiqueta = `<button class="btn btn-sm btn-outline-primary btn-etiqueta" data-codigo="${codigo}"
+        title="Imprimir etiqueta de ${codigo}" aria-label="Imprimir etiqueta de ${codigo}">
+        <i class="bi bi-printer" aria-hidden="true"></i></button>`;
+    if (!esAdmin) return `<div class="table-actions">${ver}${etiqueta}</div>`;
+    const editar = `<button class="btn btn-sm btn-outline-warning btn-editar" data-codigo="${codigo}"
+        title="Editar ${codigo}" aria-label="Editar ${codigo}">
+        <i class="bi bi-pencil" aria-hidden="true"></i></button>`;
+    return `<div class="table-actions">${ver}${etiqueta}${editar}</div>`;
   }
 
   function conectarEventos() {
@@ -121,7 +202,33 @@
 
     document.getElementById('eqFiltroEstado').addEventListener('change', (event) => {
       if (!tabla) return;
-      tabla.column(6).search(event.target.value).draw();
+      tabla.column('estado:name').search(event.target.value).draw();
+    });
+
+    const aplicarBusqueda = () => {
+      if (!tabla) return;
+      tabla.search(inputBuscar.value.trim()).draw();
+    };
+
+    inputBuscar.addEventListener('input', aplicarBusqueda);
+    inputBuscar.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        inputBuscar.value = '';
+        aplicarBusqueda();
+      }
+    });
+    btnLimpiarBuscar.addEventListener('click', () => {
+      inputBuscar.value = '';
+      aplicarBusqueda();
+      inputBuscar.focus();
+    });
+    emptyLimpiar.addEventListener('click', () => {
+      inputBuscar.value = '';
+      document.getElementById('eqFiltroEstado').value = '';
+      if (tabla) {
+        tabla.search('').column('estado:name').search('').draw();
+      }
+      inputBuscar.focus();
     });
 
     btnNuevo.addEventListener('click', prepararNuevo);
@@ -195,46 +302,71 @@
       const historial = ficha.historial;
 
       const asignacionHtml = activa
-        ? `<dl class="row mb-0">
-             <dt class="col-5">Responsable</dt><dd class="col-7">${esc(activa.empleadoDetalle)}</dd>
-             <dt class="col-5">Entrega</dt><dd class="col-7">${esc(TI.utils.formatDate(activa.fechaEntrega))}</dd>
-             <dt class="col-5">Devolución prevista</dt><dd class="col-7">${esc(TI.utils.formatDate(activa.fechaPrevista))}</dd>
+        ? `<dl class="eq-detail-list">
+             <div><dt>Responsable</dt><dd>${esc(activa.empleadoDetalle)}</dd></div>
+             <div><dt>Entrega</dt><dd>${esc(TI.utils.formatDate(activa.fechaEntrega))}</dd></div>
+             <div><dt>Devolución prevista</dt><dd>${esc(TI.utils.formatDate(activa.fechaPrevista))}</dd></div>
            </dl>`
-        : '<p class="text-muted mb-0">Sin asignación activa.</p>';
+        : `<div class="eq-detail-empty"><i class="bi bi-person-x" aria-hidden="true"></i>Sin asignación activa.</div>`;
 
       const historialHtml = historial.length
-        ? `<ul class="list-group list-group-flush">
+        ? `<ul class="eq-history">
              ${historial
                .map(
-                 (m) => `<li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
-                   <span>
-                     <strong>${esc(TI.utils.formatDate(m.fecha))}</strong> · ${esc(m.tipo)}
-                     <span class="d-block small text-muted">${esc(m.tecnicoNombre)}</span>
-                   </span>
+                 (m) => `<li class="eq-history-item">
+                   <span class="eq-history-icon"><i class="bi bi-tools" aria-hidden="true"></i></span>
+                   <div class="eq-history-copy">
+                     <strong>${esc(m.tipo)}</strong>
+                     <span>${esc(TI.utils.formatDate(m.fecha))} · ${esc(m.tecnicoNombre)}</span>
+                   </div>
                    ${TI.ui.estadoBadge(m.resultado)}
                  </li>`
                )
                .join('')}
            </ul>`
-        : '<p class="text-muted mb-0">Sin mantenimientos registrados.</p>';
+        : `<div class="eq-detail-empty"><i class="bi bi-clock-history" aria-hidden="true"></i>Sin mantenimientos registrados.</div>`;
 
       fichaActual = eq;
       btnImprimirEtiqueta.disabled = false;
+      document.getElementById('eqModalDetalleTitulo').textContent = `Ficha de ${eq.codigo}`;
       document.getElementById('eqDetalleBody').innerHTML = `
-        <dl class="row mb-3">
-          <dt class="col-5">Código</dt><dd class="col-7"><strong>${esc(eq.codigo)}</strong></dd>
-          <dt class="col-5">Tipo</dt><dd class="col-7">${esc(eq.tipo)}</dd>
-          <dt class="col-5">Marca / Modelo</dt><dd class="col-7">${esc(eq.marca)} ${esc(eq.modelo)}</dd>
-          <dt class="col-5">Serie</dt><dd class="col-7">${esc(eq.serie)}</dd>
-          <dt class="col-5">Adquisición</dt><dd class="col-7">${esc(TI.utils.formatDate(eq.fechaAdquisicion))}</dd>
-          <dt class="col-5">Estado</dt><dd class="col-7">${TI.ui.estadoBadge(eq.estado)}</dd>
-          <dt class="col-5">Ubicación</dt><dd class="col-7">${esc(eq.ubicacion || '—')}</dd>
-          <dt class="col-5">Observaciones</dt><dd class="col-7">${esc(eq.observaciones || '—')}</dd>
-        </dl>
-        <h3 class="h6"><i class="bi bi-person-check me-1"></i>Asignación actual</h3>
-        <div class="mb-3">${asignacionHtml}</div>
-        <h3 class="h6"><i class="bi bi-clock-history me-1"></i>Historial de mantenimiento</h3>
-        ${historialHtml}`;
+        <div class="eq-detail-summary">
+          <span class="eq-detail-symbol"><i class="bi bi-hdd-stack" aria-hidden="true"></i></span>
+          <div class="eq-detail-identity">
+            <span>Código de identificación</span>
+            <h3>${esc(eq.codigo)}</h3>
+            <p>${esc(eq.tipo)} · ${esc(eq.marca)} ${esc(eq.modelo)}</p>
+          </div>
+          ${TI.ui.estadoBadge(eq.estado)}
+        </div>
+
+        <div class="eq-detail-grid">
+          <section class="eq-detail-card">
+            <h4><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Información general</h4>
+            <dl class="eq-detail-list">
+              <div><dt>Tipo</dt><dd>${esc(eq.tipo)}</dd></div>
+              <div><dt>Marca / modelo</dt><dd>${esc(eq.marca)} ${esc(eq.modelo)}</dd></div>
+              <div><dt>Número de serie</dt><dd>${esc(eq.serie)}</dd></div>
+              <div><dt>Adquisición</dt><dd>${esc(TI.utils.formatDate(eq.fechaAdquisicion))}</dd></div>
+              <div><dt>Ubicación</dt><dd>${esc(eq.ubicacion || '—')}</dd></div>
+            </dl>
+            <div class="eq-detail-notes">
+              <span>Observaciones</span>
+              <p>${esc(eq.observaciones || 'Sin observaciones registradas.')}</p>
+            </div>
+          </section>
+
+          <div class="d-grid gap-3">
+            <section class="eq-detail-card">
+              <h4><i class="bi bi-person-check me-1" aria-hidden="true"></i>Asignación actual</h4>
+              ${asignacionHtml}
+            </section>
+            <section class="eq-detail-card">
+              <h4><i class="bi bi-clock-history me-1" aria-hidden="true"></i>Historial de mantenimiento</h4>
+              ${historialHtml}
+            </section>
+          </div>
+        </div>`;
       modalDetalle.show();
     } catch (err) {
       fichaActual = null;

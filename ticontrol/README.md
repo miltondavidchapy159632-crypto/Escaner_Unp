@@ -38,12 +38,12 @@ Abrir:
 
 Credenciales de demostración:
 
-| Usuario | Contraseña | Rol | Acceso al admin |
+| Correo registrado | Contraseña | Rol | Acceso al admin |
 |---|---|---|---|
-| `admin` | `admin123` | Administrador | Sí, superusuario |
-| `tecnico` | `tec123` | Técnico | No |
-| `psanchez` | `tec123` | Técnico | No |
-| `rdiaz` | `tec123` | Técnico | No |
+| `admin@ticontrol.local` | `admin123` | Administrador | Sí, superusuario |
+| `luis.garcia@ticontrol.local` | `tec123` | Técnico | No |
+| `pedro.sanchez@ticontrol.local` | `tec123` | Técnico | No |
+| `rosa.diaz@ticontrol.local` | `tec123` | Técnico | No |
 
 Las credenciales son sintéticas y solo para la demostración académica.
 
@@ -119,7 +119,7 @@ docker compose exec db psql -U ticontrol -d ticontrol
 registros. `--reset` elimina **todos** los datos de las tablas de la
 aplicación, no solo los de la demo.
 
-## 4. Autenticación, sesión y CSRF
+## 4. Autenticación web, JWT, sesión y CSRF
 
 - `POST /api/auth/login/` valida las credenciales con el backend de
   autenticación de Django y crea la sesión.
@@ -129,12 +129,22 @@ aplicación, no solo los de la demo.
   pantalla de acceso puede recordar en `localStorage` solo el usuario, el
   nombre y el rol para el selector de cuentas; nunca guarda contraseñas ni
   tokens.
-- Las escrituras requieren el token CSRF. El login también lo exige y la
-  pantalla de acceso establece la cookie.
+- En la web, las escrituras requieren el token CSRF. El login también lo exige
+  y la pantalla de acceso establece la cookie; los endpoints JWT no usan CSRF.
 - Las páginas internas usan `login_required`; la API devuelve `401` sin sesión
   y `403` cuando el rol no permite la operación. La pantalla única
   (`panel.html?seccion=…`) solo muestra las secciones del rol.
-- El cierre de sesión es un `POST /api/auth/logout/` autenticado.
+- El cierre de sesión web es un `POST /api/auth/logout/` autenticado.
+- Flutter usa `POST /api/auth/token/` con usuario o correo. El access dura 20
+  minutos, el refresh 7 días y rota en cada uso; el anterior queda en la lista
+  negra. `POST /api/auth/token/blacklist/` permite cerrar la sesión móvil.
+- Los endpoints JWT comparten el bloqueo persistente por cuenta/IP del login
+  web y tienen throttling. Un cambio de contraseña invalida los tokens
+  anteriores.
+- `/api/auth/me/` acepta cookie de sesión o `Authorization: Bearer`.
+- Los listados aceptan paginación y filtros opt-in (`page`, `pageSize`,
+  `search`, `estado`, `tipo`, `resultado`, `tecnico`, `prioridad`, `rol`); sin
+  esos parámetros devuelven el array de siempre para no romper la web.
 
 Roles:
 
@@ -165,7 +175,12 @@ La API está documentada y validada con `drf-spectacular`:
 | `POST` | `/api/auth/login/` | Iniciar sesión |
 | `GET` | `/api/auth/me/` | Usuario de la sesión |
 | `POST` | `/api/auth/logout/` | Cerrar sesión |
+| `POST` | `/api/auth/password/` | Cambiar la contraseña propia |
+| `POST` | `/api/auth/token/` | Obtener tokens JWT (usuario o correo) |
+| `POST` | `/api/auth/token/refresh/` | Renovar y rotar el refresh token |
+| `POST` | `/api/auth/token/blacklist/` | Invalidar un refresh token |
 | `GET` | `/api/auth/csrf/` | Establecer cookie CSRF |
+| `GET/PATCH` | `/api/perfil/` | Consultar o editar los datos propios de la cuenta |
 | `GET/POST` | `/api/areas/` | Áreas activas o alta (solo admin) |
 | `GET/POST` | `/api/empleados/` | Empleados activos o alta (solo admin) |
 | `GET` | `/api/tecnicos/` | Usuarios con rol técnico (solo admin) |
@@ -187,7 +202,7 @@ Códigos de respuesta relevantes:
 - `200`/`201`: operación correcta.
 - `400`: validación de negocio, por ejemplo código duplicado, fechas
   incoherentes o intentar desactivarse a uno mismo.
-- `401`: no hay sesión activa.
+- `401`: no hay sesión ni token válido.
 - `403`: el usuario está autenticado pero su rol no permite la acción.
 - `404`: equipo, asignación, mantenimiento o usuario inexistente (o
   mantenimiento ajeno para un técnico).
@@ -295,10 +310,12 @@ docker compose down -v
 
 ## 10. Pruebas y verificación
 
-La suite actual contiene **58 pruebas** de modelos, API, permisos, CSRF,
-sesión, reglas de negocio, filtros por rol (técnico solo ve sus
-mantenimientos), gestión de usuarios y catálogos, seed, health check, admin,
-documentación y bloqueo de credenciales demo en producción:
+La suite actual contiene **114 pruebas** de modelos, API, permisos, CSRF,
+sesión, JWT con rotación y blacklist, bloqueo por intentos fallidos, reglas de
+negocio, paginación y filtros opt-in, filtros por rol (técnico solo ve sus
+mantenimientos), perfil y contraseña, gestión de usuarios y catálogos, seed,
+health check, admin, documentación y bloqueo de credenciales demo en
+producción:
 
 ```powershell
 docker compose run --rm web python manage.py test -v 1

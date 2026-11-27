@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/mock_data.dart';
 import '../models/models.dart';
@@ -46,9 +46,12 @@ class _UsuariosScreenState extends State<UsuariosScreen> {
                   leading: Avatar(iniciales: u.iniciales),
                   title: Text(
                     u.nombre,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                        fontSize: 13.5, fontWeight: FontWeight.w700),
                   ),
-                  subtitle: Text('@${u.username}', style: const TextStyle(color: ctTextoMudo, fontSize: 11.5)),
+                  subtitle: Text('@${u.username}',
+                      style:
+                          const TextStyle(color: ctTextoMudo, fontSize: 11.5)),
                   trailing: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.end,

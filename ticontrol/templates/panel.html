@@ -13,7 +13,7 @@
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet" />
   <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet" />
   <link href="{% static 'vendor/datatables/dataTables.bootstrap5.min.css' %}" rel="stylesheet" />
-  <link href="{% static 'css/styles.css' %}?v=20261116" rel="stylesheet" />
+  <link href="{% static 'css/styles.css' %}?v=20261203" rel="stylesheet" />
 </head>
 <body>
 
@@ -30,15 +30,15 @@
       <div class="sidebar-label">Secciones</div>
       <nav class="nav flex-column" aria-label="Secciones">
         <a class="nav-link" href="panel.html?seccion=dashboard" data-nav-seccion="dashboard"><i class="bi bi-speedometer2"></i>Panel</a>
-        <a class="nav-link" href="panel.html?seccion=equipos" data-nav-seccion="equipos"><i class="bi bi-hdd-stack"></i>Equipos</a>
+        <a class="nav-link" href="panel.html?seccion=equipos" data-nav-seccion="equipos" data-roles="administrador,tecnico"><i class="bi bi-hdd-stack"></i>Equipos</a>
         <a class="nav-link" href="panel.html?seccion=asignaciones" data-nav-seccion="asignaciones" data-admin-only><i class="bi bi-arrow-left-right"></i>Asignaciones</a>
-        <a class="nav-link" href="panel.html?seccion=mantenimiento" data-nav-seccion="mantenimiento"><i class="bi bi-tools"></i>Mantenimiento</a>
+        <a class="nav-link" href="panel.html?seccion=mantenimiento" data-nav-seccion="mantenimiento" data-roles="administrador,tecnico"><i class="bi bi-tools"></i>Mantenimiento</a>
+        <a class="nav-link" href="panel.html?seccion=mis-equipos" data-nav-seccion="mis-equipos" data-roles="solicitante"><i class="bi bi-laptop"></i>Mis equipos</a>
+        <a class="nav-link" href="panel.html?seccion=solicitudes" data-nav-seccion="solicitudes" data-roles="administrador,tecnico,solicitante"><i class="bi bi-life-preserver"></i>Solicitudes</a>
         <a class="nav-link" href="panel.html?seccion=escaner" data-nav-seccion="escaner"><i class="bi bi-upc-scan"></i>Escáner</a>
         <a class="nav-link" href="panel.html?seccion=usuarios" data-nav-seccion="usuarios" data-admin-only><i class="bi bi-people"></i>Usuarios</a>
+        <a class="nav-link" href="panel.html?seccion=auditoria" data-nav-seccion="auditoria" data-admin-only><i class="bi bi-shield-check"></i>Auditoría</a>
       </nav>
-      <div class="sidebar-foot">
-        <a class="nav-link" href="index.html" data-logout><i class="bi bi-box-arrow-right"></i>Cerrar sesión</a>
-      </div>
     </aside>
 
     <!-- ===== Contenido ===== -->
@@ -61,13 +61,44 @@
               <input type="search" id="globalSearch" placeholder="Buscar en el panel…"
                      autocomplete="off" aria-label="Buscar en el panel" />
             </label>
-            <span class="user-chip small">
-              <span class="avatar" data-user-avatar aria-hidden="true"><i class="bi bi-person"></i></span>
-              <span class="user-meta">
-                <span class="user-name" id="userName">usuario</span>
-                <span class="user-role" id="userRol">rol</span>
-              </span>
-            </span>
+            <div class="user-menu" data-user-menu>
+              <button class="user-chip small" type="button" id="userMenuBtn"
+                      data-user-menu-toggle aria-haspopup="menu" aria-expanded="false"
+                      aria-controls="userMenuPanel">
+                <span class="avatar" data-user-avatar aria-hidden="true"><i class="bi bi-person"></i></span>
+                <span class="user-meta">
+                  <span class="user-name" id="userName">usuario</span>
+                  <span class="user-role" id="userRol">rol</span>
+                </span>
+                <i class="bi bi-chevron-down user-chevron" aria-hidden="true"></i>
+              </button>
+
+              <div class="user-menu-panel" id="userMenuPanel" role="menu"
+                   aria-labelledby="userMenuBtn" aria-hidden="true">
+                <div class="user-menu-header">
+                  <span class="avatar user-menu-avatar" data-user-avatar aria-hidden="true"></span>
+                  <div class="user-menu-id">
+                    <span class="user-menu-name" data-user-name>usuario</span>
+                    <span class="user-menu-email" data-user-email>correo@ejemplo.com</span>
+                    <span class="pill pill-iris user-menu-role" data-user-role>rol</span>
+                  </div>
+                </div>
+
+                <a class="user-menu-item" href="panel.html?seccion=perfil" role="menuitem" tabindex="-1"
+                   data-user-menu-item data-nav-seccion="perfil">
+                  <i class="bi bi-person" aria-hidden="true"></i>
+                  <span>Mi perfil</span>
+                </a>
+
+                <div class="user-menu-divider" role="separator"></div>
+
+                <a class="user-menu-item user-menu-item-danger" href="index.html"
+                   role="menuitem" tabindex="-1" data-user-menu-item data-logout>
+                  <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                  <span>Cerrar sesión</span>
+                </a>
+              </div>
+            </div>
           </div>
         </div>
       </header>
@@ -78,94 +109,198 @@
              SECCIÓN: Panel de control (dashboard)
              ============================================================ -->
         <section data-seccion="dashboard" aria-label="Panel de control">
-          <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-            <div>
-              <h1 class="saludo mb-1" id="dashSaludo">Hola</h1>
-              <p class="saludo-sub mb-0" id="dashSubtitulo">Resumen general del sistema</p>
-              <p class="small mt-2 mb-0" style="color: var(--ct-texto-mudo)">
-                <span class="estado-dot"></span>
+          <header class="section-header dashboard-header">
+            <div class="section-header-main">
+              <span class="section-eyebrow"><span class="estado-dot"></span>Panel de control</span>
+              <h1 class="section-title saludo" id="dashSaludo">Hola</h1>
+              <p class="section-subtitle" id="dashSubtitulo">Resumen general del sistema</p>
+              <p class="section-status">
                 <span id="dashEstado">Sistema operativo · datos en tiempo real</span>
               </p>
             </div>
-          </div>
+            <div class="section-header-actions dash-meta">
+              <span class="pill pill-iris" id="dashRolPill">Administrador</span>
+              <span class="dash-fecha" id="dashFecha"></span>
+            </div>
+          </header>
           <div id="dashAlert" class="alert d-none" role="alert"></div>
           <div id="dashboardCards"></div>
+        </section>
+
+        <!-- ============================================================
+             SECCIÓN: Mi perfil (todos los roles)
+             ============================================================ -->
+        <section data-seccion="perfil" aria-label="Mi perfil">
+          <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+            <div>
+              <h1 class="h4 mb-0">Mi perfil</h1>
+              <p class="text-muted small mb-0">Tu información personal, actividad y seguridad de la cuenta</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-primary" id="perfilBtnEditar" type="button" disabled>
+                <i class="bi bi-pencil-square me-1"></i>Editar mis datos
+              </button>
+              <button class="btn btn-outline-primary" id="perfilBtnPassword" type="button">
+                <i class="bi bi-shield-lock me-1"></i>Cambiar contraseña
+              </button>
+            </div>
+          </div>
+
+          <div id="perfilAlert" class="alert d-none" role="alert"></div>
+
+          <div id="perfilCargando" class="content-card p-5 text-center text-muted">
+            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+            Cargando tu perfil…
+          </div>
+
+          <div id="perfilContenido" class="d-none">
+            <section class="content-card perfil-portada mb-3" aria-label="Identidad de la cuenta">
+              <div class="perfil-portada-id">
+                <span class="avatar perfil-portada-avatar" id="perfilAvatar" aria-hidden="true"></span>
+                <div class="perfil-portada-datos">
+                  <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                    <h2 class="h4 mb-0" id="perfilNombre">Usuario</h2>
+                    <span id="perfilRol"></span>
+                  </div>
+                  <p class="perfil-portada-user mb-1" id="perfilUsername">@usuario</p>
+                  <p class="perfil-portada-email mb-2" id="perfilEmail">correo@ejemplo.com</p>
+                  <span id="perfilEstadoCuenta"></span>
+                </div>
+              </div>
+              <dl class="perfil-portada-meta mb-0">
+                <div>
+                  <dt>Cuenta creada</dt>
+                  <dd id="perfilCreado">—</dd>
+                </div>
+                <div>
+                  <dt>Último acceso</dt>
+                  <dd id="perfilUltimoAcceso">—</dd>
+                </div>
+              </dl>
+            </section>
+
+            <div class="row g-3 mb-3" id="perfilTarjetas"></div>
+
+            <div class="row g-3">
+              <div class="col-12 col-xl-8">
+                <div class="d-grid gap-3" id="perfilBloques"></div>
+              </div>
+              <div class="col-12 col-xl-4">
+                <div class="d-grid gap-3">
+                  <section class="content-card p-3 d-none" id="perfilLaboral" aria-label="Ficha laboral"></section>
+
+                  <section class="content-card p-3" aria-label="Seguridad de la cuenta">
+                    <h3 class="h6 mb-2"><i class="bi bi-shield-lock me-1"></i>Seguridad de la cuenta</h3>
+                    <p class="small text-muted mb-3">
+                      Usa una contraseña única y cámbiala si sospechas que alguien más la conoce.
+                    </p>
+                    <button class="btn btn-sm btn-outline-primary w-100" id="perfilBtnPassword2" type="button">
+                      <i class="bi bi-key me-1"></i>Cambiar mi contraseña
+                    </button>
+                  </section>
+
+                  <section class="content-card p-3" aria-label="Accesos rápidos">
+                    <h3 class="h6 mb-2"><i class="bi bi-grid me-1"></i>Accesos rápidos</h3>
+                    <div class="perfil-accesos" id="perfilAccesos"></div>
+                  </section>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- ============================================================
              SECCIÓN: Equipos (inventario)
              ============================================================ -->
         <section data-seccion="equipos" aria-label="Inventario de equipos">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <div>
-              <h1 class="h4 mb-0">Inventario de equipos</h1>
-              <p class="text-muted small mb-0">Registro, consulta y estado del parque informático</p>
+          <header class="section-header">
+            <div class="section-header-main">
+              <span class="section-eyebrow">Inventario</span>
+              <h1 class="section-title">Inventario de equipos</h1>
+              <p class="section-subtitle">Registro, consulta y estado del parque informático</p>
             </div>
-            <button class="btn btn-primary d-none" id="eqBtnNuevo" data-admin-only disabled
-                    data-bs-toggle="modal" data-bs-target="#eqModal">
-              <i class="bi bi-plus-circle me-1"></i>Nuevo equipo
-            </button>
-          </div>
+            <div class="section-header-actions">
+              <button class="btn btn-primary d-none" id="eqBtnNuevo" data-admin-only disabled
+                      data-bs-toggle="modal" data-bs-target="#eqModal">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Nuevo equipo
+              </button>
+            </div>
+          </header>
 
           <div id="eqAlert" class="alert d-none" role="alert"></div>
 
-          <!-- Tarjetas resumen -->
-          <div class="row g-3 mb-3">
-            <div class="col-6 col-xl-3">
-              <div class="content-card shadow-sm p-3 d-flex align-items-center gap-3">
-                <span class="stat-icon bg-primary-subtle text-primary"><i class="bi bi-hdd-stack"></i></span>
-                <div><div class="h5 mb-0" id="eqStatsTotal">0</div><small class="text-muted">Total</small></div>
-              </div>
+          <div class="inventory-stats" role="list" aria-label="Resumen del inventario">
+            <div class="inventory-stat inventory-stat--iris" role="listitem">
+              <span class="stat-icon"><i class="bi bi-hdd-stack" aria-hidden="true"></i></span>
+              <div><strong id="eqStatsTotal">0</strong><span>Total de equipos</span></div>
             </div>
-            <div class="col-6 col-xl-3">
-              <div class="content-card shadow-sm p-3 d-flex align-items-center gap-3">
-                <span class="stat-icon bg-success-subtle text-success"><i class="bi bi-check-circle"></i></span>
-                <div><div class="h5 mb-0" id="eqStatsOperativos">0</div><small class="text-muted">Operativos</small></div>
-              </div>
+            <div class="inventory-stat inventory-stat--menta" role="listitem">
+              <span class="stat-icon"><i class="bi bi-check-circle" aria-hidden="true"></i></span>
+              <div><strong id="eqStatsOperativos">0</strong><span>Operativos</span></div>
             </div>
-            <div class="col-6 col-xl-3">
-              <div class="content-card shadow-sm p-3 d-flex align-items-center gap-3">
-                <span class="stat-icon bg-warning-subtle text-warning"><i class="bi bi-wrench"></i></span>
-                <div><div class="h5 mb-0" id="eqStatsReparacion">0</div><small class="text-muted">En reparación</small></div>
-              </div>
+            <div class="inventory-stat inventory-stat--ambar" role="listitem">
+              <span class="stat-icon"><i class="bi bi-wrench" aria-hidden="true"></i></span>
+              <div><strong id="eqStatsReparacion">0</strong><span>En reparación</span></div>
             </div>
-            <div class="col-6 col-xl-3">
-              <div class="content-card shadow-sm p-3 d-flex align-items-center gap-3">
-                <span class="stat-icon bg-secondary-subtle text-secondary"><i class="bi bi-x-circle"></i></span>
-                <div><div class="h5 mb-0" id="eqStatsBaja">0</div><small class="text-muted">Dados de baja</small></div>
-              </div>
+            <div class="inventory-stat inventory-stat--gris" role="listitem">
+              <span class="stat-icon"><i class="bi bi-x-circle" aria-hidden="true"></i></span>
+              <div><strong id="eqStatsBaja">0</strong><span>Dados de baja</span></div>
             </div>
           </div>
 
-          <!-- Tabla -->
-          <section class="content-card shadow-sm p-3" aria-label="Tabla de inventario">
-            <div class="row g-2 align-items-end mb-2">
-              <div class="col-12 col-md-4">
-                <label for="eqFiltroEstado" class="form-label small mb-1">Filtrar por estado</label>
-                <select id="eqFiltroEstado" class="form-select form-select-sm">
-                  <option value="">Todos</option>
+          <section class="content-card inventory-card" aria-label="Tabla de inventario">
+            <div class="inventory-toolbar">
+              <div class="filter-field filter-field--search">
+                <label for="eqBuscar" class="form-label">Buscar equipo</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                  <input type="search" id="eqBuscar" class="form-control"
+                         placeholder="Código, tipo, marca, modelo o serie"
+                         autocomplete="off" aria-label="Buscar equipo por código o nombre" />
+                  <button class="btn btn-outline-secondary" type="button" id="eqBuscarLimpiar"
+                          title="Limpiar búsqueda" aria-label="Limpiar búsqueda">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="filter-field filter-field--state">
+                <label for="eqFiltroEstado" class="form-label">Estado</label>
+                <select id="eqFiltroEstado" class="form-select">
+                  <option value="">Todos los estados</option>
                   <option>Operativo</option>
                   <option>En reparación</option>
                   <option>Dado de baja</option>
                 </select>
               </div>
             </div>
-            <div class="table-responsive">
-              <table id="eqTabla" class="table table-striped table-hover align-middle">
-                <thead>
-                  <tr>
-                    <th>Código</th>
-                    <th>Tipo</th>
-                    <th>Marca</th>
-                    <th>Modelo</th>
-                    <th>Serie</th>
-                    <th>Adquisición</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
+
+            <div class="eq-table-wrap" id="eqTableWrap">
+              <div class="table-loading d-none" id="eqCargando" role="status" aria-live="polite">
+                <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                Actualizando inventario…
+              </div>
+              <div class="table-responsive">
+                <table id="eqTabla" class="table table-hover align-middle eq-table">
+                  <thead>
+                    <tr>
+                      <th>Equipo</th>
+                      <th class="eq-col-secondary">Marca / modelo</th>
+                      <th class="eq-col-secondary">Adquisición</th>
+                      <th>Estado</th>
+                      <th class="text-end">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="eq-empty-state d-none" id="eqEmptyState" role="status" aria-live="polite">
+                <span class="eq-empty-icon"><i class="bi bi-inbox" aria-hidden="true"></i></span>
+                <h2 id="eqEmptyTitulo">No hay equipos registrados</h2>
+                <p id="eqEmptyTexto">Registra el primer equipo para comenzar el inventario.</p>
+                <button class="btn btn-outline-primary btn-sm d-none" id="eqEmptyLimpiar" type="button">
+                  <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Limpiar filtros
+                </button>
+              </div>
             </div>
           </section>
         </section>
@@ -293,7 +428,20 @@
           <!-- Historial -->
           <section class="content-card shadow-sm p-3" aria-label="Historial de mantenimientos">
             <div class="row g-2 align-items-end mb-2">
-              <div class="col-12 col-md-4">
+              <div class="col-12 col-lg-6">
+                <label for="manBuscar" class="form-label small mb-1">Buscar por equipo o código</label>
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text"><i class="bi bi-search"></i></span>
+                  <input type="search" id="manBuscar" class="form-control"
+                         placeholder="Código o nombre del equipo, técnico o descripción"
+                         autocomplete="off" aria-label="Buscar mantenimiento por equipo o código" />
+                  <button class="btn btn-outline-secondary" type="button" id="manBuscarLimpiar"
+                          title="Limpiar búsqueda" aria-label="Limpiar búsqueda">
+                    <i class="bi bi-x-lg"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="col-12 col-sm-6 col-lg-3">
                 <label for="manFiltroTipo" class="form-label small mb-1">Filtrar por tipo</label>
                 <select id="manFiltroTipo" class="form-select form-select-sm">
                   <option value="">Todos</option>
@@ -304,7 +452,7 @@
                   <option>Otro</option>
                 </select>
               </div>
-              <div class="col-12 col-md-4">
+              <div class="col-12 col-sm-6 col-lg-3">
                 <label for="manFiltroResultado" class="form-label small mb-1">Filtrar por resultado</label>
                 <select id="manFiltroResultado" class="form-select form-select-sm">
                   <option value="">Todos</option>
@@ -392,17 +540,82 @@
               </div>
               <div class="card-body" id="escFichaBody"></div>
               <div class="card-footer d-grid gap-2 d-sm-flex">
-                <a class="btn btn-sm btn-outline-primary" id="escBtnVerInventario" href="panel.html?seccion=equipos">
+                <a class="btn btn-sm btn-outline-primary" id="escBtnVerInventario" data-roles="administrador,tecnico" href="panel.html?seccion=equipos">
                   <i class="bi bi-hdd-stack me-1"></i>Ver en inventario</a>
-                <a class="btn btn-sm btn-outline-warning" id="escBtnRegistrarMantenimiento" href="panel.html?seccion=mantenimiento">
+                <a class="btn btn-sm btn-outline-warning" id="escBtnRegistrarMantenimiento" data-roles="administrador,tecnico" href="panel.html?seccion=mantenimiento">
                   <i class="bi bi-tools me-1"></i>Registrar mantenimiento</a>
-                <button class="btn btn-sm btn-outline-dark" id="escBtnEtiqueta" disabled>
+                <a class="btn btn-sm btn-outline-warning" id="escBtnReportarFalla" data-roles="solicitante" href="panel.html?seccion=solicitudes">
+                  <i class="bi bi-life-preserver me-1"></i>Reportar falla</a>
+                <button class="btn btn-sm btn-outline-dark" id="escBtnEtiqueta" data-roles="administrador,tecnico" disabled>
                   <i class="bi bi-printer me-1"></i>Imprimir etiqueta</button>
                 <button class="btn btn-sm btn-secondary ms-sm-auto" id="escBtnNuevoEscaneo">
                   <i class="bi bi-arrow-repeat me-1"></i>Nuevo escaneo</button>
               </div>
             </section>
           </div>
+        </section>
+
+        <!-- ============================================================
+             SECCIÓN: Mis equipos (solo solicitante)
+             ============================================================ -->
+        <section data-seccion="mis-equipos" data-roles="solicitante" aria-label="Mis equipos asignados">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h1 class="h4 mb-0">Mis equipos asignados</h1>
+              <p class="text-muted small mb-0">Equipos actualmente bajo tu responsabilidad</p>
+            </div>
+          </div>
+          <section class="content-card shadow-sm p-3" aria-label="Tabla de mis equipos">
+            <div class="table-responsive">
+              <table id="meqTabla" class="table table-striped table-hover align-middle">
+                <thead>
+                  <tr>
+                    <th>Código</th>
+                    <th>Equipo</th>
+                    <th>Entrega</th>
+                    <th>Devolución prevista</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ============================================================
+             SECCIÓN: Solicitudes de soporte
+             ============================================================ -->
+        <section data-seccion="solicitudes" data-roles="administrador,tecnico,solicitante" aria-label="Solicitudes de soporte">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h1 class="h4 mb-0">Solicitudes de soporte</h1>
+              <p class="text-muted small mb-0">Reportes de fallas y seguimiento de atención técnica</p>
+            </div>
+            <button class="btn btn-primary" id="solBtnNueva" data-roles="administrador,solicitante">
+              <i class="bi bi-plus-circle me-1"></i>Nueva solicitud
+            </button>
+          </div>
+          <div id="solAlert" class="alert d-none" role="alert"></div>
+          <section class="content-card shadow-sm p-3" aria-label="Tabla de solicitudes">
+            <div class="table-responsive">
+              <table id="solTabla" class="table table-striped table-hover align-middle">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Equipo</th>
+                    <th>Solicitante</th>
+                    <th>Descripción</th>
+                    <th>Prioridad</th>
+                    <th>Estado</th>
+                    <th>Técnico</th>
+                    <th>Acciones</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
         </section>
 
         <!-- ============================================================
@@ -440,6 +653,98 @@
           </section>
         </section>
 
+        <!-- ============================================================
+             SECCIÓN: Auditoría y trazabilidad (solo admin)
+             ============================================================ -->
+        <section data-seccion="auditoria" data-admin-only aria-label="Auditoría y trazabilidad">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+              <h1 class="h4 mb-0">Auditoría y trazabilidad</h1>
+              <p class="text-muted small mb-0">Bitácora consolidada de movimientos y control patrimonial</p>
+            </div>
+            <button class="btn btn-outline-primary" id="audBtnExportarCsv" type="button">
+              <i class="bi bi-filetype-csv me-1"></i>Exportar CSV
+            </button>
+          </div>
+
+          <div id="audAlert" class="alert d-none" role="alert"></div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-sm-6 col-xl-3">
+              <div class="content-card p-3">
+                <div class="text-muted small">Equipos dados de baja</div>
+                <div class="h3 mb-0 mt-1" id="audKpiBajas">0</div>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="content-card p-3">
+                <div class="text-muted small">Asignaciones vencidas</div>
+                <div class="h3 mb-0 mt-1" id="audKpiVencidas">0</div>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="content-card p-3">
+                <div class="text-muted small">Solicitudes pendientes</div>
+                <div class="h3 mb-0 mt-1" id="audKpiPendientes">0</div>
+              </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+              <div class="content-card p-3">
+                <div class="text-muted small">Eventos mostrados</div>
+                <div class="h3 mb-0 mt-1" id="audKpiEventos">0</div>
+              </div>
+            </div>
+          </div>
+
+          <section class="content-card shadow-sm p-3 mb-3" aria-label="Filtros de auditoría">
+            <div class="row g-2 align-items-end">
+              <div class="col-md-4">
+                <label for="audFiltroTipo" class="form-label small mb-1">Módulo</label>
+                <select class="form-select" id="audFiltroTipo">
+                  <option value="">Todos los módulos</option>
+                  <option value="equipo">Equipos</option>
+                  <option value="asignacion">Asignaciones</option>
+                  <option value="devolucion">Devoluciones</option>
+                  <option value="mantenimiento">Mantenimientos</option>
+                  <option value="solicitud">Solicitudes</option>
+                  <option value="usuario">Usuarios</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label for="audDesde" class="form-label small mb-1">Desde</label>
+                <input type="date" class="form-control" id="audDesde" />
+              </div>
+              <div class="col-md-3">
+                <label for="audHasta" class="form-label small mb-1">Hasta</label>
+                <input type="date" class="form-control" id="audHasta" />
+              </div>
+              <div class="col-md-2 d-grid">
+                <button class="btn btn-primary" id="audBtnFiltrar" type="button">
+                  <i class="bi bi-funnel me-1"></i>Filtrar
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section class="content-card shadow-sm p-3" aria-label="Tabla de auditoría">
+            <div class="table-responsive">
+              <table id="audTabla" class="table table-striped table-hover align-middle">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Módulo</th>
+                    <th>Referencia</th>
+                    <th>Detalle</th>
+                    <th>Responsable</th>
+                    <th>Resultado</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
       </main>
     </div>
   </div>
@@ -460,21 +765,21 @@
       <div class="sidebar-label">Secciones</div>
       <nav class="nav flex-column" aria-label="Secciones móvil">
         <a class="nav-link" href="panel.html?seccion=dashboard" data-nav-seccion="dashboard"><i class="bi bi-speedometer2"></i>Panel</a>
-        <a class="nav-link" href="panel.html?seccion=equipos" data-nav-seccion="equipos"><i class="bi bi-hdd-stack"></i>Equipos</a>
+        <a class="nav-link" href="panel.html?seccion=equipos" data-nav-seccion="equipos" data-roles="administrador,tecnico"><i class="bi bi-hdd-stack"></i>Equipos</a>
         <a class="nav-link" href="panel.html?seccion=asignaciones" data-nav-seccion="asignaciones" data-admin-only><i class="bi bi-arrow-left-right"></i>Asignaciones</a>
-        <a class="nav-link" href="panel.html?seccion=mantenimiento" data-nav-seccion="mantenimiento"><i class="bi bi-tools"></i>Mantenimiento</a>
+        <a class="nav-link" href="panel.html?seccion=mantenimiento" data-nav-seccion="mantenimiento" data-roles="administrador,tecnico"><i class="bi bi-tools"></i>Mantenimiento</a>
+        <a class="nav-link" href="panel.html?seccion=mis-equipos" data-nav-seccion="mis-equipos" data-roles="solicitante"><i class="bi bi-laptop"></i>Mis equipos</a>
+        <a class="nav-link" href="panel.html?seccion=solicitudes" data-nav-seccion="solicitudes" data-roles="administrador,tecnico,solicitante"><i class="bi bi-life-preserver"></i>Solicitudes</a>
         <a class="nav-link" href="panel.html?seccion=escaner" data-nav-seccion="escaner"><i class="bi bi-upc-scan"></i>Escáner</a>
         <a class="nav-link" href="panel.html?seccion=usuarios" data-nav-seccion="usuarios" data-admin-only><i class="bi bi-people"></i>Usuarios</a>
+        <a class="nav-link" href="panel.html?seccion=auditoria" data-nav-seccion="auditoria" data-admin-only><i class="bi bi-shield-check"></i>Auditoría</a>
       </nav>
-      <div class="sidebar-foot">
-        <a class="nav-link" href="index.html" data-logout><i class="bi bi-box-arrow-left"></i>Cerrar sesión</a>
-      </div>
     </div>
   </div>
 
   <!-- ===== Modal equipo (registro / edición) ===== -->
   <div class="modal fade" id="eqModal" tabindex="-1" aria-labelledby="eqModalTitulo" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
       <div class="modal-content">
         <form id="eqForm" novalidate>
           <div class="modal-header">
@@ -482,65 +787,76 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
           </div>
           <div class="modal-body">
+            <p class="form-intro">Completa los datos de identificación y estado del equipo. Los campos marcados con * son obligatorios.</p>
             <div id="eqModalAlert" class="alert d-none" role="alert"></div>
-            <div class="row g-3">
-              <div class="col-md-6">
-                <label for="eqCodigo" class="form-label">Código de identificación *</label>
-                <input type="text" class="form-control" id="eqCodigo" placeholder="TI-LAP-001" required />
-                <div class="invalid-feedback">Código obligatorio y único (ej. TI-LAP-001).</div>
+
+            <fieldset class="form-section">
+              <legend>Identificación del equipo</legend>
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label for="eqCodigo" class="form-label">Código de identificación *</label>
+                  <input type="text" class="form-control" id="eqCodigo" placeholder="TI-LAP-001" required />
+                  <div class="invalid-feedback">Código obligatorio y único (ej. TI-LAP-001).</div>
+                </div>
+                <div class="col-md-6">
+                  <label for="eqTipo" class="form-label">Tipo *</label>
+                  <select class="form-select" id="eqTipo" required>
+                    <option value="">Seleccione…</option>
+                    <option>Laptop</option>
+                    <option>Computadora de escritorio</option>
+                    <option>Monitor</option>
+                    <option>Impresora</option>
+                    <option>Proyector</option>
+                    <option>Otro</option>
+                  </select>
+                  <div class="invalid-feedback">Seleccione el tipo de equipo.</div>
+                </div>
+                <div class="col-md-6">
+                  <label for="eqMarca" class="form-label">Marca *</label>
+                  <input type="text" class="form-control" id="eqMarca" required />
+                  <div class="invalid-feedback">Ingrese la marca.</div>
+                </div>
+                <div class="col-md-6">
+                  <label for="eqModelo" class="form-label">Modelo *</label>
+                  <input type="text" class="form-control" id="eqModelo" required />
+                  <div class="invalid-feedback">Ingrese el modelo.</div>
+                </div>
+                <div class="col-md-6">
+                  <label for="eqSerie" class="form-label">Número de serie *</label>
+                  <input type="text" class="form-control" id="eqSerie" required />
+                  <div class="invalid-feedback">Ingrese el número de serie.</div>
+                </div>
               </div>
-              <div class="col-md-6">
-                <label for="eqTipo" class="form-label">Tipo *</label>
-                <select class="form-select" id="eqTipo" required>
-                  <option value="">Seleccione…</option>
-                  <option>Laptop</option>
-                  <option>Computadora de escritorio</option>
-                  <option>Monitor</option>
-                  <option>Impresora</option>
-                  <option>Proyector</option>
-                  <option>Otro</option>
-                </select>
-                <div class="invalid-feedback">Seleccione el tipo de equipo.</div>
+            </fieldset>
+
+            <fieldset class="form-section">
+              <legend>Estado y ubicación</legend>
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label for="eqFecha" class="form-label">Fecha de adquisición *</label>
+                  <input type="date" class="form-control" id="eqFecha" required />
+                  <div class="invalid-feedback">Seleccione una fecha válida.</div>
+                </div>
+                <div class="col-md-6">
+                  <label for="eqEstado" class="form-label">Estado *</label>
+                  <select class="form-select" id="eqEstado" required>
+                    <option>Operativo</option>
+                    <option>En reparación</option>
+                    <option>Dado de baja</option>
+                  </select>
+                </div>
+                <div class="col-12">
+                  <label for="eqUbicacion" class="form-label">Ubicación</label>
+                  <input type="text" class="form-control" id="eqUbicacion"
+                         placeholder="Laboratorio, oficina, almacén…" />
+                </div>
+                <div class="col-12">
+                  <label for="eqObservaciones" class="form-label">Observaciones</label>
+                  <textarea class="form-control" id="eqObservaciones" rows="2"
+                            placeholder="Notas sobre el estado o uso del equipo…"></textarea>
+                </div>
               </div>
-              <div class="col-md-6">
-                <label for="eqMarca" class="form-label">Marca *</label>
-                <input type="text" class="form-control" id="eqMarca" required />
-                <div class="invalid-feedback">Ingrese la marca.</div>
-              </div>
-              <div class="col-md-6">
-                <label for="eqModelo" class="form-label">Modelo *</label>
-                <input type="text" class="form-control" id="eqModelo" required />
-                <div class="invalid-feedback">Ingrese el modelo.</div>
-              </div>
-              <div class="col-md-6">
-                <label for="eqSerie" class="form-label">Número de serie *</label>
-                <input type="text" class="form-control" id="eqSerie" required />
-                <div class="invalid-feedback">Ingrese el número de serie.</div>
-              </div>
-              <div class="col-md-3">
-                <label for="eqFecha" class="form-label">Fecha de adquisición *</label>
-                <input type="date" class="form-control" id="eqFecha" required />
-                <div class="invalid-feedback">Seleccione una fecha válida.</div>
-              </div>
-              <div class="col-md-3">
-                <label for="eqEstado" class="form-label">Estado *</label>
-                <select class="form-select" id="eqEstado" required>
-                  <option>Operativo</option>
-                  <option>En reparación</option>
-                  <option>Dado de baja</option>
-                </select>
-              </div>
-              <div class="col-md-6">
-                <label for="eqUbicacion" class="form-label">Ubicación</label>
-                <input type="text" class="form-control" id="eqUbicacion"
-                       placeholder="Laboratorio, oficina, almacén…" />
-              </div>
-              <div class="col-12">
-                <label for="eqObservaciones" class="form-label">Observaciones</label>
-                <textarea class="form-control" id="eqObservaciones" rows="2"
-                          placeholder="Notas sobre el estado o uso del equipo…"></textarea>
-              </div>
-            </div>
+            </fieldset>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
@@ -553,7 +869,7 @@
 
   <!-- ===== Modal ficha detalle de equipo ===== -->
   <div class="modal fade" id="eqModalDetalle" tabindex="-1" aria-labelledby="eqModalDetalleTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">
           <h2 class="modal-title h5" id="eqModalDetalleTitulo">Ficha del equipo</h2>
@@ -680,6 +996,7 @@
                 <label for="manEquipo" class="form-label">Equipo *</label>
                 <select class="form-select" id="manEquipo" required></select>
                 <div class="invalid-feedback">Seleccione el equipo intervenido.</div>
+                <div id="manEquipoInfo" class="form-text mt-1 d-none"></div>
               </div>
               <div class="col-md-3">
                 <label for="manFecha" class="form-label">Fecha *</label>
@@ -706,11 +1023,18 @@
               <div class="col-md-6">
                 <label for="manResultado" class="form-label">Resultado / estado final *</label>
                 <select class="form-select" id="manResultado" required>
-                  <option>Operativo</option>
-                  <option>En reparación</option>
-                  <option>Dado de baja</option>
+                  <option value="Operativo">Operativo</option>
+                  <option value="En reparación">En reparación</option>
+                  <option value="Dado de baja">Dado de baja</option>
                 </select>
-                <div class="form-text">Actualiza el estado del equipo en el inventario.</div>
+                <div class="form-text" id="manResultadoHelp">Actualiza el estado del equipo en el inventario.</div>
+              </div>
+              <div class="col-12" id="manSolicitudGroup">
+                <label for="manSolicitud" class="form-label">Solicitud de soporte asociada (opcional)</label>
+                <select class="form-select" id="manSolicitud">
+                  <option value="">Ninguna (intervención directa)</option>
+                </select>
+                <div class="form-text">Si vincula una solicitud abierta de este equipo, su estado se actualizará automáticamente según el resultado.</div>
               </div>
               <div class="col-12">
                 <label for="manDescripcion" class="form-label">Descripción de la intervención *</label>
@@ -772,8 +1096,16 @@
                 <select class="form-select" id="usrRol" required>
                   <option value="Tecnico">Técnico</option>
                   <option value="Administrador">Administrador</option>
+                  <option value="Solicitante">Solicitante</option>
                 </select>
                 <div class="invalid-feedback">Seleccione el rol.</div>
+              </div>
+              <div class="col-12 d-none" id="usrEmpleadoGroup">
+                <label for="usrEmpleado" class="form-label">Empleado asociado *</label>
+                <select class="form-select" id="usrEmpleado">
+                  <option value="">Seleccione un empleado…</option>
+                </select>
+                <div class="invalid-feedback">Asocie el empleado correspondiente al solicitante.</div>
               </div>
               <div class="col-md-6">
                 <label for="usrNombre" class="form-label">Nombres</label>
@@ -784,8 +1116,9 @@
                 <input type="text" class="form-control" id="usrApellidos" />
               </div>
               <div class="col-12">
-                <label for="usrEmail" class="form-label">Correo electrónico</label>
-                <input type="email" class="form-control" id="usrEmail" />
+                <label for="usrEmail" class="form-label">Correo electrónico *</label>
+                <input type="email" class="form-control" id="usrEmail" required maxlength="254" />
+                <div class="invalid-feedback">Ingresa el correo registrado del usuario.</div>
               </div>
               <div class="col-md-6">
                 <label for="usrPassword" class="form-label" id="usrPasswordLabel">Contraseña *</label>
@@ -810,6 +1143,171 @@
     </div>
   </div>
 
+  <!-- ===== Modal nueva solicitud de soporte ===== -->
+  <div class="modal fade" id="solModal" tabindex="-1" aria-labelledby="solModalTitulo" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form id="solForm" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="solModalTitulo">Nueva solicitud de soporte</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div id="solModalAlert" class="alert d-none" role="alert"></div>
+            <div class="mb-3">
+              <label for="solEquipo" class="form-label">Equipo *</label>
+              <select class="form-select" id="solEquipo" required></select>
+              <div class="invalid-feedback">Seleccione un equipo.</div>
+            </div>
+            <div class="mb-3">
+              <label for="solPrioridad" class="form-label">Prioridad *</label>
+              <select class="form-select" id="solPrioridad" required>
+                <option value="Media">Media</option>
+                <option value="Alta">Alta</option>
+                <option value="Baja">Baja</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label for="solDescripcion" class="form-label">Descripción de la falla *</label>
+              <textarea class="form-control" id="solDescripcion" rows="3" required placeholder="Describa el inconveniente…"></textarea>
+              <div class="invalid-feedback">Describa la falla presentada.</div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i>Enviar solicitud</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Modal gestionar solicitud (Admin / Técnico) ===== -->
+  <div class="modal fade" id="solModalGestion" tabindex="-1" aria-labelledby="solModalGestionTitulo" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <form id="solGestionForm" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="solModalGestionTitulo">Gestionar solicitud</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div id="solGestionAlert" class="alert d-none" role="alert"></div>
+            <p class="small text-muted mb-3" id="solGestionInfo">—</p>
+            <div class="mb-3 d-none" id="solGestionTecnicoGroup">
+              <label for="solGestionTecnico" class="form-label">Técnico asignado</label>
+              <select class="form-select" id="solGestionTecnico"></select>
+            </div>
+            <div class="mb-3">
+              <label for="solGestionEstado" class="form-label">Estado *</label>
+              <select class="form-select" id="solGestionEstado" required>
+                <option value="Pendiente">Pendiente</option>
+                <option value="En proceso">En proceso</option>
+              </select>
+              <div class="form-text">
+                Para resolver la solicitud, registre la intervención desde Mantenimiento.
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Guardar cambios</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Modal edición del perfil ===== -->
+  <div class="modal fade" id="perfilEditarModal" tabindex="-1"
+       aria-labelledby="perfilEditarTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="perfilEditarForm" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="perfilEditarTitulo">Editar mis datos</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div id="perfilEditarAlert" class="alert d-none" role="alert"></div>
+            <div class="mb-3">
+              <label for="perfilEditarUsername" class="form-label">Usuario</label>
+              <input type="text" class="form-control" id="perfilEditarUsername" readonly />
+              <div class="form-text">El usuario, el rol y la ficha laboral son administrados por TI.</div>
+            </div>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label for="perfilEditarNombres" class="form-label">Nombres</label>
+                <input type="text" class="form-control" id="perfilEditarNombres"
+                       autocomplete="given-name" maxlength="150" />
+              </div>
+              <div class="col-md-6">
+                <label for="perfilEditarApellidos" class="form-label">Apellidos</label>
+                <input type="text" class="form-control" id="perfilEditarApellidos"
+                       autocomplete="family-name" maxlength="150" />
+              </div>
+              <div class="col-12">
+                <label for="perfilEditarEmail" class="form-label">Correo electrónico</label>
+                <input type="email" class="form-control" id="perfilEditarEmail"
+                       autocomplete="email" maxlength="254" required />
+                <div class="invalid-feedback">Ingresa tu correo electrónico.</div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="perfilEditarBtn">
+              <i class="bi bi-save me-1"></i>Guardar cambios
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Modal Cambio de contraseña ===== -->
+  <div class="modal fade" id="perfilPasswordModal" tabindex="-1"
+       aria-labelledby="perfilPasswordTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="perfilPasswordForm" novalidate>
+          <div class="modal-header">
+            <h2 class="modal-title h5" id="perfilPasswordTitulo">Cambiar contraseña</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+          </div>
+          <div class="modal-body">
+            <div id="perfilPasswordAlert" class="alert d-none" role="alert"></div>
+            <div class="mb-3">
+              <label for="perfilPasswordActual" class="form-label">Contraseña actual *</label>
+              <input type="password" class="form-control" id="perfilPasswordActual"
+                     autocomplete="current-password" required />
+              <div class="invalid-feedback">Ingresa tu contraseña actual.</div>
+            </div>
+            <div class="mb-3">
+              <label for="perfilPasswordNueva" class="form-label">Nueva contraseña *</label>
+              <input type="password" class="form-control" id="perfilPasswordNueva"
+                     autocomplete="new-password" minlength="8" required />
+              <div class="form-text">Mínimo 8 caracteres. Evita contraseñas comunes o solo numéricas.</div>
+              <div class="invalid-feedback">La nueva contraseña debe tener al menos 8 caracteres.</div>
+            </div>
+            <div class="mb-3">
+              <label for="perfilPasswordConfirmacion" class="form-label">Confirmar nueva contraseña *</label>
+              <input type="password" class="form-control" id="perfilPasswordConfirmacion"
+                     autocomplete="new-password" minlength="8" required />
+              <div class="invalid-feedback">Repite la nueva contraseña.</div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-primary" id="perfilPasswordBtn">
+              <i class="bi bi-shield-check me-1"></i>Actualizar contraseña
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- Librerías y lógica local -->
   <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
   <script src="{% static 'vendor/jquery/jquery.min.js' %}"></script>
@@ -821,14 +1319,17 @@
   <script src="{% static 'js/core/utils.js' %}"></script>
   <script src="{% static 'js/core/labels.js' %}"></script>
   <script src="{% static 'js/core/api.js' %}"></script>
-  <script src="{% static 'js/data/api-store.js' %}"></script>
-  <script src="{% static 'js/core/session.js' %}"></script>
-  <script src="{% static 'js/panel.js' %}"></script>
-  <script src="{% static 'js/dashboard.js' %}"></script>
-  <script src="{% static 'js/equipos.js' %}"></script>
+  <script src="{% static 'js/data/api-store.js' %}?v=20261130"></script>
+  <script src="{% static 'js/core/session.js' %}?v=20261202"></script>
+  <script src="{% static 'js/panel.js' %}?v=20261203"></script>
+  <script src="{% static 'js/perfil.js' %}?v=20261125"></script>
+  <script src="{% static 'js/dashboard.js' %}?v=20261203"></script>
+  <script src="{% static 'js/equipos.js' %}?v=20261203"></script>
   <script src="{% static 'js/asignaciones.js' %}"></script>
-  <script src="{% static 'js/mantenimiento.js' %}"></script>
-  <script src="{% static 'js/escaner.js' %}"></script>
-  <script src="{% static 'js/usuarios.js' %}"></script>
+  <script src="{% static 'js/mantenimiento.js' %}?v=20261131"></script>
+  <script src="{% static 'js/escaner.js' %}?v=20261130"></script>
+  <script src="{% static 'js/usuarios.js' %}?v=20261130"></script>
+  <script src="{% static 'js/solicitudes.js' %}?v=20261131"></script>
+  <script src="{% static 'js/auditoria.js' %}?v=20261130"></script>
 </body>
 </html>

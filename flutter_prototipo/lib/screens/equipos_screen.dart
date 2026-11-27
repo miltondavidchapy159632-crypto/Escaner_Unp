@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/mock_data.dart';
 import '../models/models.dart';
@@ -23,8 +23,8 @@ class _EquiposScreenState extends State<EquiposScreen> {
     final equipos = equiposMock.where((e) {
       final coincideBusqueda =
           e.codigo.toLowerCase().contains(_busqueda.toLowerCase()) ||
-          e.marca.toLowerCase().contains(_busqueda.toLowerCase()) ||
-          e.modelo.toLowerCase().contains(_busqueda.toLowerCase());
+              e.marca.toLowerCase().contains(_busqueda.toLowerCase()) ||
+              e.modelo.toLowerCase().contains(_busqueda.toLowerCase());
       final coincideFiltro = _filtro == null || e.estado == _filtro;
       return coincideBusqueda && coincideFiltro;
     }).toList();
@@ -41,7 +41,8 @@ class _EquiposScreenState extends State<EquiposScreen> {
               suffixIcon: _busqueda.isEmpty
                   ? null
                   : IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 18, color: ctTextoMudo),
+                      icon: const Icon(Icons.close_rounded,
+                          size: 18, color: ctTextoMudo),
                       onPressed: () => setState(() => _busqueda = ''),
                     ),
             ),
@@ -54,7 +55,8 @@ class _EquiposScreenState extends State<EquiposScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             children: [
               _chipFiltro('Todos', null),
-              for (final estado in EstadoEquipo.values) _chipFiltro(estado.etiqueta, estado),
+              for (final estado in EstadoEquipo.values)
+                _chipFiltro(estado.etiqueta, estado),
             ],
           ),
         ),
@@ -81,7 +83,10 @@ class _EquiposScreenState extends State<EquiposScreen> {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: FilterChip(
-        label: Text(texto, style: TextStyle(fontSize: 12, color: activo ? const Color(0xFF04241F) : ctTextoSuave)),
+        label: Text(texto,
+            style: TextStyle(
+                fontSize: 12,
+                color: activo ? const Color(0xFF04241F) : ctTextoSuave)),
         selected: activo,
         showCheckmark: false,
         backgroundColor: ctSuperficie,
@@ -98,7 +103,8 @@ class _EquiposScreenState extends State<EquiposScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => EquipoDetalleScreen(equipo: equipo)),
+          MaterialPageRoute(
+              builder: (_) => EquipoDetalleScreen(equipo: equipo)),
         ),
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -108,10 +114,11 @@ class _EquiposScreenState extends State<EquiposScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: equipo.estado.colorPill.withOpacity(0.14),
+                  color: equipo.estado.colorPill.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(equipo.estado.icono, color: equipo.estado.colorPill, size: 22),
+                child: Icon(equipo.estado.icono,
+                    color: equipo.estado.colorPill, size: 22),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -120,7 +127,8 @@ class _EquiposScreenState extends State<EquiposScreen> {
                   children: [
                     Text(
                       equipo.codigo,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 14),
                     ),
                     const SizedBox(height: 2),
                     Text(

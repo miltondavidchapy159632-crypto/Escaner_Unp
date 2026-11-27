@@ -49,11 +49,19 @@ function watch(page, label) {
   return { pageErrors, consoleErrors, failedRequests, httpErrors };
 }
 
+const CORREOS_DEMO = {
+  admin: 'admin@ticontrol.local',
+  tecnico: 'luis.garcia@ticontrol.local',
+  psanchez: 'pedro.sanchez@ticontrol.local',
+  rdiaz: 'rosa.diaz@ticontrol.local',
+  jperez: 'juan.perez@ticontrol.local',
+};
+
 async function login(page, seccion, username, password) {
   const nextPath = `/panel.html?seccion=${seccion}`;
   await page.goto(nextPath);
   await expect(page).toHaveURL(/\/\?next=/);
-  await page.fill('#username', username);
+  await page.fill('#username', CORREOS_DEMO[username] || username);
   await page.fill('#password', password);
   await page.click('#loginBtn');
   await page.waitForURL(`**/panel.html?seccion=${seccion}`);
@@ -65,8 +73,12 @@ async function irSeccion(page, seccion) {
 }
 
 async function filterTable(page, table, value) {
-  // DataTables coloca el buscador fuera del <table>; lo identifica con
-  // aria-controls apuntando al id de la tabla correspondiente.
+  // El inventario usa su propio campo de búsqueda (#eqBuscar). El resto de
+  // tablas emplean el buscador de DataTables, identificado por aria-controls.
+  if (table === '#eqTabla') {
+    await page.locator('#eqBuscar').fill(value);
+    return;
+  }
   const id = String(table).replace('#', '');
   const search = page.locator(`input[type="search"][aria-controls="${id}"]`).first();
   await search.fill(value);
@@ -77,6 +89,51 @@ async function rowByText(page, table, text) {
   await row.waitFor({ state: 'visible' });
   return row;
 }
+
+test('dashboard e inventario mantienen jerarquía, filtros y lectura móvil', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await context.newPage();
+  const errors = watch(page, 'rediseño');
+
+  await login(page, 'dashboard', 'admin', 'admin123');
+  await expect(page.locator('#dashboardCards .dash-focus')).toBeVisible();
+  await expect(page.locator('#dashboardCards .kpi-card')).toHaveCount(4);
+  await expect(page.locator('#dashboardCards .summary-hero')).toHaveCount(0);
+  await page.click('#dashboardCards [data-ir-seccion]');
+  await page.waitForURL('**/panel.html?seccion=asignaciones');
+
+  await irSeccion(page, 'equipos');
+  await page.locator('#eqTabla tbody tr').first().waitFor();
+  await page.selectOption('#eqFiltroEstado', 'En reparación');
+  await expect(page.locator('#eqTabla tbody tr').first()).toContainText('En reparación');
+  await page.fill('#eqBuscar', 'NO-EXISTE-REDESIGN');
+  await expect(page.locator('#eqEmptyState')).toBeVisible();
+  await expect(page.locator('#eqEmptyTitulo')).toHaveText('Ningún equipo coincide con los filtros');
+  await page.click('#eqEmptyLimpiar');
+  await expect(page.locator('#eqBuscar')).toHaveValue('');
+  await expect(page.locator('#eqFiltroEstado')).toHaveValue('');
+  await expect(page.locator('#eqTabla tbody tr').first()).toBeVisible();
+
+  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mobile = await mobileContext.newPage();
+  const mobileErrors = watch(mobile, 'rediseño móvil');
+  await login(mobile, 'equipos', 'admin', 'admin123');
+  await mobile.locator('#eqTabla tbody tr').first().waitFor();
+  await expect(mobile.locator('#eqTabla thead th:visible')).toHaveCount(3);
+  await expect(mobile.locator('#eqTabla tbody tr').first().locator('.table-actions .btn')).toHaveCount(3);
+  const widths = await mobile.evaluate(() => ({
+    viewport: window.innerWidth,
+    page: document.documentElement.scrollWidth,
+  }));
+  expect(widths.page).toBeLessThanOrEqual(widths.viewport);
+
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors).toEqual([]);
+  expect(mobileErrors.pageErrors).toEqual([]);
+  expect(mobileErrors.consoleErrors).toEqual([]);
+  await mobileContext.close();
+  await context.close();
+});
 
 test('una pantalla única con accesos según el rol: administrador y técnico', async ({ browser }) => {
   // Código único por intento: un reintento no choca con el equipo ya creado.
@@ -96,8 +153,45 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
 
   const initialTotal = Number((await pageA.textContent('#eqStatsTotal')).trim());
   expect(initialTotal).toBeGreaterThan(0);
-  await expect(pageA.locator('#userName')).toHaveText('Administrador TI');
+  const nombreAdmin = (await pageA.locator('#userName').textContent()).trim();
+  expect(nombreAdmin).not.toBe('');
   await expect(pageA.locator('#userRol')).toHaveText('Administrador');
+
+  // Menú de usuario: datos completos, Mi perfil, cierre con Escape/clic fuera
+  // y salida desde el propio menú (el sidebar ya no duplica el logout).
+  const userMenu = pageA.locator('#userMenuPanel');
+  await expect(userMenu).toBeHidden();
+  await expect(pageA.locator('aside.app-sidebar [data-logout]')).toHaveCount(0);
+  await pageA.click('#userMenuBtn');
+  await expect(userMenu).toBeVisible();
+  await expect(userMenu.locator('[data-user-name]')).toHaveText(nombreAdmin);
+  await expect(userMenu.locator('[data-user-email]')).toHaveText('admin@ticontrol.local');
+  await expect(userMenu.locator('[data-user-role]')).toHaveText('Administrador');
+  await expect(userMenu.locator('a[data-nav-seccion="perfil"]')).toBeVisible();
+  await expect(userMenu.locator('[data-logout]')).toBeVisible();
+  await pageA.keyboard.press('Escape');
+  await expect(userMenu).toBeHidden();
+  await pageA.click('#userMenuBtn');
+  await pageA.click('#tituloSeccion');
+  await expect(userMenu).toBeHidden();
+
+  // "Mi perfil" es una sección personal, no un modal: identidad, resumen,
+  // actividad administrativa y cambio de contraseña.
+  await pageA.click('#userMenuBtn');
+  await pageA.click('#userMenuPanel a[data-nav-seccion="perfil"]');
+  await pageA.waitForURL('**/panel.html?seccion=perfil');
+  await expect(pageA.locator('[data-seccion="perfil"]')).toBeVisible();
+  await expect(pageA.locator('#perfilNombre')).toHaveText(nombreAdmin);
+  await expect(pageA.locator('#perfilEmail')).toHaveText('admin@ticontrol.local');
+  await expect(pageA.locator('#perfilTarjetas .perfil-stat')).toHaveCount(3);
+  await expect(pageA.locator('#perfilBloques')).toContainText('Actividad administrativa');
+  await pageA.click('#perfilBtnPassword');
+  await expect(pageA.locator('#perfilPasswordModal')).toBeVisible();
+  await pageA.click('#perfilPasswordModal [data-bs-dismiss="modal"]');
+  await expect(pageA.locator('#perfilPasswordModal')).toBeHidden();
+
+  await irSeccion(pageA, 'equipos');
+  await pageA.locator('#eqTabla tbody tr').first().waitFor();
 
   // El admin ve todas las secciones del menú.
   for (const seccion of ['dashboard', 'equipos', 'asignaciones', 'mantenimiento', 'escaner', 'usuarios']) {
@@ -274,6 +368,7 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await pageA.selectOption('#usrRol', 'Tecnico');
   await pageA.fill('#usrNombre', 'Técnico');
   await pageA.fill('#usrApellidos', 'E2E');
+  await pageA.fill('#usrEmail', `${usuarioNuevo}@ticontrol.local`);
   await pageA.click('#usrForm button[type="submit"]');
   await expect(pageA.locator('#usrModal')).toBeHidden();
   await filterTable(pageA, '#usrTabla', usuarioNuevo);
@@ -318,13 +413,15 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
     expect(fila).not.toContain('Pedro Sánchez');
   }
 
-  // Logout real y guardia del servidor.
-  await pageA.click('aside.app-sidebar a[data-logout]');
+  // Logout real desde el menú de usuario y guardia del servidor.
+  await pageA.click('#userMenuBtn');
+  await pageA.click('#userMenuPanel [data-logout]');
   await pageA.waitForURL((url) => url.pathname === '/');
   await pageA.goto('/panel.html');
   await pageA.waitForURL(/\/\?next=\/panel\.html$/);
 
-  await pageB.click('aside.app-sidebar a[data-logout]');
+  await pageB.click('#userMenuBtn');
+  await pageB.click('#userMenuPanel [data-logout]');
   await pageB.waitForURL((url) => url.pathname === '/');
 
   const all = [errorsA, errorsB];
@@ -341,6 +438,88 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
 
   await contextA.close();
   await contextB.close();
+});
+
+test('Mi perfil es individual por usuario y permite autoeditar datos', async ({ browser }) => {
+  const contextos = [];
+  const paginas = [];
+  const errores = [];
+
+  async function editarPerfil(page, nombres, apellidos, email) {
+    await page.click('#perfilBtnEditar');
+    await expect(page.locator('#perfilEditarModal')).toBeVisible();
+    await expect(page.locator('#perfilEditarUsername')).toHaveAttribute('readonly', '');
+    await page.fill('#perfilEditarNombres', nombres);
+    await page.fill('#perfilEditarApellidos', apellidos);
+    await page.fill('#perfilEditarEmail', email);
+    await page.click('#perfilEditarForm button[type="submit"]');
+    await expect(page.locator('#perfilEditarModal')).toBeHidden();
+  }
+
+  try {
+    const perfiles = [
+      ['admin', 'admin123', null, 'Actividad administrativa'],
+      ['tecnico', 'tec123', 'Luis García', 'Solicitudes asignadas'],
+      ['jperez', 'sol123', 'Juan Pérez', 'Mis solicitudes'],
+    ];
+
+    for (const [username, password, nombre, bloque] of perfiles) {
+      const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+      const page = await context.newPage();
+      contextos.push(context);
+      paginas.push(page);
+      errores.push(watch(page, `perfil-${username}`));
+      await login(page, 'perfil', username, password);
+      await expect(page.locator('#perfilContenido')).toBeVisible();
+      if (nombre) {
+        await expect(page.locator('#perfilNombre')).toHaveText(nombre);
+      } else {
+        await expect(page.locator('#perfilNombre')).toContainText(/\S+/);
+      }
+      await expect(page.locator('#perfilBloques')).toContainText(bloque);
+    }
+
+    await expect(paginas[0].locator('#perfilTarjetas .perfil-stat')).toHaveCount(3);
+    await expect(paginas[1].locator('#perfilTarjetas .perfil-stat')).toHaveCount(4);
+    await expect(paginas[2].locator('#perfilTarjetas .perfil-stat')).toHaveCount(4);
+    await expect(paginas[2].locator('#perfilBloques')).toContainText('TI-LAP-001');
+    await expect(paginas[2].locator('#perfilBloques')).not.toContainText('TI-PRO-006');
+
+    const solicitante = paginas[2];
+    await editarPerfil(
+      solicitante,
+      'Juan Alberto',
+      'Pérez Soto',
+      'juan.alberto@ticontrol.local'
+    );
+
+    try {
+      await expect(solicitante.locator('#perfilNombre')).toHaveText('Juan Alberto Pérez Soto');
+      await expect(solicitante.locator('#perfilEmail')).toHaveText('juan.alberto@ticontrol.local');
+      await expect(solicitante.locator('#userName')).toHaveText('Juan Alberto Pérez Soto');
+      await expect(solicitante.locator('#perfilAlert')).toContainText('actualizaron');
+
+      await solicitante.reload();
+      await expect(solicitante.locator('#perfilContenido')).toBeVisible();
+      await expect(solicitante.locator('#perfilNombre')).toHaveText('Juan Alberto Pérez Soto');
+      await expect(solicitante.locator('#userName')).toHaveText('Juan Alberto Pérez Soto');
+    } finally {
+      await editarPerfil(
+        solicitante,
+        'Juan',
+        'Pérez',
+        'juan.perez@ticontrol.local'
+      );
+    }
+
+    await expect(solicitante.locator('#perfilNombre')).toHaveText('Juan Pérez');
+    expect(errores.flatMap((e) => e.pageErrors)).toEqual([]);
+    expect(errores.flatMap((e) => e.consoleErrors)).toEqual([]);
+    expect(errores.flatMap((e) => e.failedRequests)).toEqual([]);
+    expect(errores.flatMap((e) => e.httpErrors)).toEqual([]);
+  } finally {
+    await Promise.all(contextos.map((context) => context.close()));
+  }
 });
 
 test('la etiqueta Code128 generada se imprime y se puede decodificar', async ({ browser }) => {
@@ -443,6 +622,81 @@ test('el escáner usa ZXing cuando BarcodeDetector no existe', async ({ browser 
   await expect(page.locator('#escViewport')).toHaveAttribute('data-scan-engine', 'zxing');
   await expect(page.locator('#escFichaEquipo')).toBeVisible({ timeout: 20000 });
   await expect(page.locator('#escFichaCodigo')).toHaveText('TI-LAP-001');
+
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors).toEqual([]);
+  expect(errors.failedRequests).toEqual([]);
+  expect(errors.httpErrors).toEqual([]);
+
+  await context.close();
+});
+
+test('el inicio de sesión acepta el correo institucional', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await context.newPage();
+  const errors = watch(page, 'login-correo');
+
+  await page.goto('/?next=/panel.html?seccion=perfil');
+  await expect(page.locator('label[for="username"]')).toHaveText('Correo electrónico');
+  await expect(page.locator('#usernameHelp')).toContainText('correo registrado');
+  await page.fill('#username', 'LUIS.GARCIA@TICONTROL.LOCAL');
+  await page.fill('#password', 'tec123');
+  await page.click('#loginBtn');
+
+  await page.waitForURL('**/panel.html?seccion=perfil');
+  await expect(page.locator('#userName')).toHaveText('Luis García');
+  await expect(page.locator('#userRol')).toHaveText('Técnico');
+
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors).toEqual([]);
+  expect(errors.failedRequests).toEqual([]);
+  expect(errors.httpErrors).toEqual([]);
+
+  await context.close();
+});
+
+test('el administrador inicia sesión con su correo registrado', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await context.newPage();
+  const errors = watch(page, 'login-admin-correo');
+
+  await page.goto('/?next=/panel.html?seccion=perfil');
+  await page.fill('#username', 'ADMIN@TICONTROL.LOCAL');
+  await page.fill('#password', 'admin123');
+  await page.click('#loginBtn');
+
+  await page.waitForURL('**/panel.html?seccion=perfil');
+  await expect(page.locator('#userName')).toContainText(/\S+/);
+  await expect(page.locator('#userRol')).toHaveText('Administrador');
+  await expect(page.locator('[data-user-email]')).toHaveText('admin@ticontrol.local');
+
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors).toEqual([]);
+  expect(errors.failedRequests).toEqual([]);
+  expect(errors.httpErrors).toEqual([]);
+
+  await context.close();
+});
+
+test('el perfil recordado conserva el correo registrado', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await context.newPage();
+  const errors = watch(page, 'login-perfil-correo');
+
+  await page.goto('/');
+  await page.check('#remember');
+  await page.fill('#username', 'admin@ticontrol.local');
+  await page.fill('#password', 'admin123');
+  await page.click('#loginBtn');
+  await page.waitForURL('**/panel.html');
+
+  await page.click('#userMenuBtn');
+  await page.click('#userMenuPanel [data-logout]');
+  await page.waitForURL((url) => url.pathname === '/');
+
+  await expect(page.locator('#quickLoginView')).toBeVisible();
+  await expect(page.locator('#quickMeta')).toContainText('admin@ticontrol.local');
+  await expect(page.locator('#loginFormView')).toBeHidden();
 
   expect(errors.pageErrors).toEqual([]);
   expect(errors.consoleErrors).toEqual([]);

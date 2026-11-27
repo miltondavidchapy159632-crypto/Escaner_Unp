@@ -11,10 +11,10 @@ from django.db import transaction
 
 from apps.asignaciones.models import Asignacion
 from apps.inventario.models import Area, Empleado, Equipo
-from apps.mantenimiento.models import Mantenimiento
+from apps.mantenimiento.models import Mantenimiento, SolicitudMantenimiento
 from apps.usuarios.models import Usuario
 
-DEMO_USERNAMES = ["admin", "tecnico", "psanchez", "rdiaz"]
+DEMO_USERNAMES = ["admin", "tecnico", "psanchez", "rdiaz", "jperez"]
 
 AREAS = [
     "Matemáticas",
@@ -58,6 +58,15 @@ USUARIOS = [
         "first_name": "Rosa",
         "last_name": "Díaz",
         "email": "rosa.diaz@ticontrol.local",
+    },
+    {
+        "username": "jperez",
+        "password": "sol123",
+        "rol": Usuario.Rol.SOLICITANTE,
+        "first_name": "Juan",
+        "last_name": "Pérez",
+        "email": "juan.perez@ticontrol.local",
+        "empleado_documento": "10000001",
     },
 ]
 
@@ -359,6 +368,7 @@ class Command(BaseCommand):
             )
 
     def _reset(self):
+        SolicitudMantenimiento.objects.all().delete()
         Mantenimiento.objects.all().delete()
         Asignacion.objects.all().delete()
         Equipo.objects.all().delete()
@@ -375,24 +385,9 @@ class Command(BaseCommand):
             )
             areas[nombre] = area
 
-        usuarios = {}
-        for spec in USUARIOS:
-            usuario = Usuario.objects.filter(username=spec["username"]).first()
-            if usuario is None:
-                usuario = Usuario(username=spec["username"])
-            usuario.rol = spec["rol"]
-            usuario.first_name = spec["first_name"]
-            usuario.last_name = spec["last_name"]
-            usuario.email = spec["email"]
-            usuario.is_active = True
-            usuario.is_staff = spec.get("is_staff", False)
-            usuario.is_superuser = spec.get("is_superuser", False)
-            usuario.set_password(spec["password"])
-            usuario.save()
-            usuarios[usuario.username] = usuario
-
+        empleados_por_doc = {}
         for spec in EMPLEADOS:
-            Empleado.objects.update_or_create(
+            empleado, _ = Empleado.objects.update_or_create(
                 documento=spec["documento"],
                 defaults={
                     "nombres": spec["nombres"],
@@ -403,6 +398,25 @@ class Command(BaseCommand):
                     "activo": True,
                 },
             )
+            empleados_por_doc[spec["documento"]] = empleado
+
+        usuarios = {}
+        for spec in USUARIOS:
+            usuario = Usuario.objects.filter(username=spec["username"]).first()
+            if usuario is None:
+                usuario = Usuario(username=spec["username"])
+            usuario.rol = spec["rol"]
+            usuario.first_name = spec["first_name"]
+            usuario.last_name = spec["last_name"]
+            usuario.email = spec["email"]
+            doc = spec.get("empleado_documento")
+            usuario.empleado = empleados_por_doc[doc] if doc else None
+            usuario.is_active = True
+            usuario.is_staff = spec.get("is_staff", False)
+            usuario.is_superuser = spec.get("is_superuser", False)
+            usuario.set_password(spec["password"])
+            usuario.save()
+            usuarios[usuario.username] = usuario
 
         for spec in EQUIPOS:
             Equipo.objects.update_or_create(
@@ -457,3 +471,13 @@ class Command(BaseCommand):
                     "estado_nuevo": spec["estado_nuevo"],
                 },
             )
+
+        SolicitudMantenimiento.objects.update_or_create(
+            equipo=Equipo.objects.get(codigo_identificacion="TI-LAP-001"),
+            solicitante=usuarios["jperez"],
+            descripcion="El teclado presenta teclas intermitentes.",
+            defaults={
+                "prioridad": SolicitudMantenimiento.Prioridad.MEDIA,
+                "estado": SolicitudMantenimiento.Estado.PENDIENTE,
+            },
+        )

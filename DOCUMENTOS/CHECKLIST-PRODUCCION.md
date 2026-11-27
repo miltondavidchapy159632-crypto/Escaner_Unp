@@ -17,8 +17,8 @@
 
 | Verificación | Comando o medio | Resultado |
 |---|---|---|
-| Suite Django | `docker compose run --rm web python manage.py test` | **58 pruebas OK** (16/11/2026) |
-| E2E Playwright | `npm run test:e2e` | **3 pruebas OK** |
+| Suite Django | `docker compose run --rm web python manage.py test` | **114 pruebas OK** (26/11/2026) |
+| E2E Playwright | `npm run test:e2e` | **8 pruebas OK** (26/11/2026) |
 | Esquema OpenAPI | `python manage.py spectacular --file /tmp/schema.yml --validate` | Sin errores |
 | Migraciones pendientes | `python manage.py makemigrations --check --dry-run` | `No changes detected` |
 | Configuración de producción | `DJANGO_DEBUG=False python manage.py check --deploy --fail-level WARNING` | `System check identified no issues` |

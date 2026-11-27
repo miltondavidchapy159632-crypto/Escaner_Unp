@@ -13,8 +13,9 @@ cd /d "%~dp0"
 where flutter >nul 2>nul
 if errorlevel 1 (
     echo [!] Flutter no esta instalado o no esta en el PATH.
-    echo     Instalalo con:  winget install --id Google.Flutter
-    echo     Luego reinicia la terminal y vuelve a ejecutar este archivo.
+    echo     Descarga el SDK oficial de Flutter:
+    echo     https://docs.flutter.dev/get-started/install/windows
+    echo     Descomprimelo y agrega flutter\bin al PATH.
     pause
     exit /b 1
 )

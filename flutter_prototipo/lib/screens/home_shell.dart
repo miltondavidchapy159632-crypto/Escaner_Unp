@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../theme.dart';
@@ -9,6 +9,7 @@ import 'equipos_screen.dart';
 import 'escaner_screen.dart';
 import 'login_screen.dart';
 import 'mantenimiento_screen.dart';
+import 'solicitudes_screen.dart';
 import 'usuarios_screen.dart';
 
 /// Caparazón del panel: sidebar (drawer) oscuro + barra superior delgada.
@@ -29,6 +30,7 @@ class _HomeShellState extends State<HomeShell> {
     'Inventario de equipos',
     'Asignación de equipos',
     'Mantenimiento',
+    'Solicitudes de soporte',
     'Escáner de equipos',
     'Gestión de usuarios',
   ];
@@ -38,6 +40,7 @@ class _HomeShellState extends State<HomeShell> {
     Icons.devices_rounded,
     Icons.swap_horiz_rounded,
     Icons.build_rounded,
+    Icons.support_agent_rounded,
     Icons.qr_code_scanner_rounded,
     Icons.group_rounded,
   ];
@@ -47,28 +50,30 @@ class _HomeShellState extends State<HomeShell> {
     'Equipos',
     'Asignaciones',
     'Mantenimiento',
+    'Solicitudes',
     'Escáner',
     'Usuarios',
   ];
 
   bool get _esAdmin => widget.usuario.rol == RolUsuario.admin;
+  bool get _esSolicitante => widget.usuario.rol == RolUsuario.solicitante;
 
-  /// Índices que solo ve el administrador (Asignaciones, Usuarios).
-  static const _soloAdmin = {2, 5};
-
-  List<int> get _seccionesVisibles => [
-        for (var i = 0; i < _secciones.length; i++)
-          if (!_soloAdmin.contains(i) || _esAdmin) i,
-      ];
+  List<int> get _seccionesVisibles {
+    if (_esAdmin) return [0, 1, 2, 3, 4, 5, 6];
+    if (_esSolicitante) return [0, 4, 5];
+    return [0, 1, 3, 4, 5];
+  }
 
   Widget _pagina(int indice) {
     return switch (indice) {
       0 => DashboardScreen(esAdmin: _esAdmin, nombre: widget.usuario.nombre),
       1 => const EquiposScreen(),
       2 => const AsignacionesScreen(),
-      3 => MantenimientoScreen(esAdmin: _esAdmin, tecnicoNombre: widget.usuario.nombre),
-      4 => const EscanerScreen(),
-      5 => const UsuariosScreen(),
+      3 => MantenimientoScreen(
+          esAdmin: _esAdmin, tecnicoNombre: widget.usuario.nombre),
+      4 => SolicitudesScreen(usuario: widget.usuario, solicitudes: const []),
+      5 => const EscanerScreen(),
+      6 => const UsuariosScreen(),
       _ => const SizedBox.shrink(),
     };
   }
@@ -143,7 +148,8 @@ class _HomeShellState extends State<HomeShell> {
             children: [
               Text(
                 widget.usuario.nombre,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                    fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
               Text(
                 widget.usuario.rol.etiqueta,
@@ -152,7 +158,8 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
           IconButton(
-            icon: const Icon(Icons.logout_rounded, color: ctTextoSuave, size: 20),
+            icon:
+                const Icon(Icons.logout_rounded, color: ctTextoSuave, size: 20),
             tooltip: 'Cerrar sesión',
             onPressed: _cerrarSesion,
           ),
@@ -173,12 +180,13 @@ class _HomeShellState extends State<HomeShell> {
               gradient: ctGradiente,
               borderRadius: BorderRadius.circular(11),
             ),
-            child: const Icon(Icons.dns_rounded, color: Color(0xFF04241F), size: 22),
+            child: const Icon(Icons.dns_rounded,
+                color: Color(0xFF04241F), size: 22),
           ),
           const SizedBox(width: 10),
-          Column(
+          const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
+            children: [
               Text(
                 'Control TI',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
@@ -273,13 +281,16 @@ class _HomeShellState extends State<HomeShell> {
               ),
               child: InkWell(
                 onTap: _cerrarSesion,
-                child: Row(
-                  children: const [
+                child: const Row(
+                  children: [
                     Icon(Icons.logout_rounded, size: 19, color: ctTextoSuave),
                     SizedBox(width: 11),
                     Text(
                       'Cerrar sesión',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: ctTextoSuave),
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: ctTextoSuave),
                     ),
                   ],
                 ),
@@ -304,7 +315,8 @@ class _HomeShellState extends State<HomeShell> {
                 padding: EdgeInsets.zero,
                 children: [
                   for (var i = 0; i < visibles.length; i++)
-                    _itemNav(visibles[i], i == _indice.clamp(0, visibles.length - 1)),
+                    _itemNav(visibles[i],
+                        i == _indice.clamp(0, visibles.length - 1)),
                 ],
               ),
             ),
@@ -315,13 +327,16 @@ class _HomeShellState extends State<HomeShell> {
               ),
               child: InkWell(
                 onTap: _cerrarSesion,
-                child: Row(
-                  children: const [
+                child: const Row(
+                  children: [
                     Icon(Icons.logout_rounded, size: 19, color: ctTextoSuave),
                     SizedBox(width: 11),
                     Text(
                       'Cerrar sesión',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: ctTextoSuave),
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: ctTextoSuave),
                     ),
                   ],
                 ),

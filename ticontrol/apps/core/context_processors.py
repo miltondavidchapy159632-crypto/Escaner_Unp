@@ -8,7 +8,14 @@ def ti_user(request):
         "ti_user": {
             "username": user.username,
             "nombre": user.nombre_completo,
-            "rol": "administrador" if user.es_admin else "tecnico",
+            "email": user.email,
+            "rol": (
+                "administrador"
+                if user.es_admin
+                else "solicitante"
+                if user.es_solicitante
+                else "tecnico"
+            ),
             "rolCodigo": user.rol,
         }
     }

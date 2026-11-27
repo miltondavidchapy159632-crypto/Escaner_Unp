@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Paleta del tema oscuro (idéntica a la versión web).
 const Color ctFondo = Color(0xFF0D1017);
@@ -32,7 +32,7 @@ ThemeData buildTemaOscuro() {
       secondary: ctEsmeralda,
       surface: ctTarjeta,
       error: ctPeligro,
-      onPrimary: Color(0xFF04241F),
+      onPrimary: const Color(0xFF04241F),
       onSurface: ctTexto,
     ),
     appBarTheme: const AppBarTheme(
@@ -40,7 +40,7 @@ ThemeData buildTemaOscuro() {
       foregroundColor: ctTexto,
       elevation: 0,
     ),
-    cardTheme: const CardTheme(
+    cardTheme: const CardThemeData(
       color: ctTarjeta,
       surfaceTintColor: Colors.transparent,
       elevation: 0,

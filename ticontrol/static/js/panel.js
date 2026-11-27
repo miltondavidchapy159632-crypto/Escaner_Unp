@@ -19,19 +19,33 @@
 
   const TITULOS = {
     dashboard: 'Panel de control',
+    perfil: 'Mi perfil',
     equipos: 'Inventario de equipos',
     asignaciones: 'Asignación de equipos',
     mantenimiento: 'Mantenimiento técnico',
+    'mis-equipos': 'Mis equipos asignados',
+    solicitudes: 'Solicitudes de soporte',
     escaner: 'Escáner de equipos',
     usuarios: 'Gestión de usuarios',
+    auditoria: 'Auditoría y trazabilidad',
   };
 
-  // Secciones exclusivas del administrador; el técnico ni las ve ni puede
-  // forzarlas desde la URL.
-  const SOLO_ADMIN = ['asignaciones', 'usuarios'];
+  // Matriz de secciones permitidas por rol; el backend también bloquea el acceso.
+  const ROLES_POR_SECCION = {
+    dashboard: ['administrador', 'tecnico', 'solicitante'],
+    perfil: ['administrador', 'tecnico', 'solicitante'],
+    equipos: ['administrador', 'tecnico'],
+    asignaciones: ['administrador'],
+    mantenimiento: ['administrador', 'tecnico'],
+    'mis-equipos': ['solicitante'],
+    solicitudes: ['administrador', 'tecnico', 'solicitante'],
+    escaner: ['administrador', 'tecnico', 'solicitante'],
+    usuarios: ['administrador'],
+    auditoria: ['administrador'],
+  };
 
   // Parámetros propios de una sección; se limpian al navegar por el menú.
-  const PARAMETROS_SECCION = ['codigo', 'equipo'];
+  const PARAMETROS_SECCION = ['codigo', 'equipo', 'solicitud'];
 
   const handlers = {};
 
@@ -40,8 +54,9 @@
   }
 
   function seccionValida(seccion) {
-    if (SOLO_ADMIN.includes(seccion) && !esAdmin) return false;
-    return Object.prototype.hasOwnProperty.call(TITULOS, seccion);
+    const permitidos = ROLES_POR_SECCION[seccion];
+    if (!permitidos) return false;
+    return permitidos.includes(sesion.rol);
   }
 
   function seccionActual() {
@@ -81,6 +96,8 @@
       window.scrollTo({ top: 0 });
     }
 
+    actualizarContextoBusqueda(activa);
+
     if (typeof handlers[activa] === 'function') {
       handlers[activa](params());
     }
@@ -108,18 +125,51 @@
     mostrar(seccionActual(), false);
   });
 
-  // Búsqueda global del topbar: reenvía el texto al buscador de DataTables de
-  // la sección activa (equipos, asignaciones, mantenimiento o usuarios).
+  // Búsqueda global del topbar: las secciones con buscador propio reciben el
+  // texto directamente; el resto sigue usando el buscador de DataTables.
+  const BUSCADORES_SECCION = {
+    equipos: 'eqBuscar',
+    mantenimiento: 'manBuscar',
+  };
   const TABLAS_BUSQUEDA = {
-    equipos: 'eqTabla',
     asignaciones: 'asgTabla',
-    mantenimiento: 'manTabla',
     usuarios: 'usrTabla',
+    'mis-equipos': 'meqTabla',
+    solicitudes: 'solTabla',
+    auditoria: 'audTabla',
   };
   const buscadorGlobal = document.getElementById('globalSearch');
+
+  function actualizarContextoBusqueda(seccion) {
+    if (!buscadorGlobal) return;
+    const admitido = BUSCADORES_SECCION[seccion] || TABLAS_BUSQUEDA[seccion];
+    const etiquetas = {
+      equipos: 'Buscar equipos…',
+      mantenimiento: 'Buscar mantenimientos…',
+      asignaciones: 'Buscar asignaciones…',
+      usuarios: 'Buscar usuarios…',
+      'mis-equipos': 'Buscar mis equipos…',
+      solicitudes: 'Buscar solicitudes…',
+      auditoria: 'Buscar en auditoría…',
+    };
+    const texto = admitido ? etiquetas[seccion] : 'Buscar en el panel…';
+    buscadorGlobal.placeholder = texto;
+    buscadorGlobal.setAttribute('aria-label', texto);
+  }
   if (buscadorGlobal) {
     buscadorGlobal.addEventListener('input', () => {
-      const tabla = TABLAS_BUSQUEDA[seccionActual()];
+      const seccion = seccionActual();
+      const idBuscador = BUSCADORES_SECCION[seccion];
+      if (idBuscador) {
+        const buscador = document.getElementById(idBuscador);
+        if (buscador) {
+          buscador.value = buscadorGlobal.value;
+          buscador.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        return;
+      }
+
+      const tabla = TABLAS_BUSQUEDA[seccion];
       if (!tabla) return;
       const buscador = document.querySelector(
         `input[type="search"][aria-controls="${tabla}"]`

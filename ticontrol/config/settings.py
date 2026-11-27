@@ -1,5 +1,6 @@
 """Configuración de Django para Control TI."""
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -64,6 +65,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "drf_spectacular_sidecar",
     "apps.core",
@@ -112,10 +114,16 @@ ASGI_APPLICATION = "config.asgi.application"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.api.authentication.SessionAuthentication401",
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_token": "10/minute",
+        "auth_token_refresh": "30/minute",
+        "auth_token_blacklist": "30/minute",
+    },
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
         *(
@@ -127,11 +135,23 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=20),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": True,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "CHECK_REVOKE_TOKEN": True,
+    "REVOKE_TOKEN_CLAIM": "hash_password",
+}
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Control TI API",
     "DESCRIPTION": (
-        "API del Sistema de Control de Equipos Informáticos. Usa la sesión "
-        "de Django y CSRF para las operaciones de escritura."
+        "API del Sistema de Control de Equipos Informáticos. La web usa "
+        "sesión de Django y CSRF; Flutter usa JWT con Authorization: Bearer. "
+        "Los listados admiten paginación y filtros opt-in."
     ),
     "VERSION": "2.0.0",
     "SERVE_INCLUDE_SCHEMA": False,

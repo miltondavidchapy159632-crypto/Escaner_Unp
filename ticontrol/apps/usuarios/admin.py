@@ -6,17 +6,17 @@ from .models import Usuario
 
 @admin.register(Usuario)
 class UsuarioAdmin(BaseUserAdmin):
-    list_display = ("username", "first_name", "last_name", "rol", "is_active", "is_staff")
+    list_display = ("username", "first_name", "last_name", "rol", "empleado", "is_active", "is_staff")
     list_filter = ("rol", "is_active", "is_staff", "is_superuser")
     search_fields = ("username", "first_name", "last_name", "email")
     ordering = ("username",)
     readonly_fields = ("creado_en", "actualizado_en")
 
     fieldsets = BaseUserAdmin.fieldsets + (
-        ("Rol y auditoría", {"fields": ("rol", "creado_en", "actualizado_en")}),
+        ("Rol y auditoría", {"fields": ("rol", "empleado", "creado_en", "actualizado_en")}),
     )
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
-        ("Rol", {"fields": ("rol",)}),
+        ("Rol", {"fields": ("rol", "empleado")}),
     )
 
     def save_model(self, request, obj, form, change):

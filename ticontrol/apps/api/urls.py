@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views
+from .jwt_auth import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
 
 app_name = "api"
 
@@ -9,8 +10,22 @@ urlpatterns = [
     path("auth/login/", views.login_api, name="auth-login"),
     path("auth/me/", views.me_api, name="auth-me"),
     path("auth/logout/", views.logout_api, name="auth-logout"),
+    path("auth/password/", views.cambiar_password_api, name="auth-password"),
+    path("auth/token/", TokenObtainPairView.as_view(), name="auth-token"),
+    path(
+        "auth/token/refresh/",
+        TokenRefreshView.as_view(),
+        name="auth-token-refresh",
+    ),
+    path(
+        "auth/token/blacklist/",
+        TokenBlacklistView.as_view(),
+        name="auth-token-blacklist",
+    ),
     path("areas/", views.areas_api, name="areas"),
+    path("areas/<int:pk>/", views.area_detalle_api, name="area-detalle"),
     path("empleados/", views.empleados_api, name="empleados"),
+    path("empleados/<int:pk>/", views.empleado_detalle_api, name="empleado-detalle"),
     path("tecnicos/", views.tecnicos_api, name="tecnicos"),
     path("equipos/", views.equipos_api, name="equipos"),
     path(
@@ -43,5 +58,14 @@ urlpatterns = [
         views.mantenimiento_detalle_api,
         name="mantenimiento-detalle",
     ),
+    path("mis-equipos/", views.mis_equipos_api, name="mis-equipos"),
+    path("solicitudes/", views.solicitudes_api, name="solicitudes"),
+    path(
+        "solicitudes/<int:pk>/",
+        views.solicitud_detalle_api,
+        name="solicitud-detalle",
+    ),
     path("estadisticas/", views.estadisticas_api, name="estadisticas"),
+    path("perfil/", views.perfil_api, name="perfil"),
+    path("auditoria/", views.auditoria_api, name="auditoria"),
 ]

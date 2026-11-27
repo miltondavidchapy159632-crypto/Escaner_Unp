@@ -7,7 +7,7 @@ from django.utils import timezone
 from apps.inventario.models import Equipo
 from apps.usuarios.models import Usuario
 
-from .models import Mantenimiento
+from .models import Mantenimiento, SolicitudMantenimiento
 
 
 class MantenimientoModelTests(TestCase):
@@ -79,3 +79,14 @@ class MantenimientoModelTests(TestCase):
         mantenimiento.full_clean()
         mantenimiento.save()
         self.assertEqual(Mantenimiento.objects.count(), 1)
+
+    def test_solicitud_exige_tecnico_con_rol_tecnico(self):
+        solicitud = SolicitudMantenimiento(
+            equipo=self.equipo,
+            solicitante=self.admin,
+            descripcion="Solicitud de prueba",
+            tecnico_asignado=self.admin,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            solicitud.full_clean()
+        self.assertIn("tecnico_asignado", ctx.exception.message_dict)

@@ -26,8 +26,9 @@ Todo es **mock en memoria** (`lib/data/mock_data.dart`), espejo del
 
 ## Requisitos
 
-1. Instalar Flutter (https://docs.flutter.dev/get-started/install/windows)
-   o con winget: `winget install --id Google.Flutter`
+1. Instalar Flutter (https://docs.flutter.dev/get-started/install/windows).
+   En Windows no está publicado como paquete `winget`; descarga el SDK oficial,
+   descomprímelo y agrega `flutter\bin` al `PATH`.
 2. Generar los directorios de plataforma (una sola vez):
    ```powershell
    cd flutter_prototipo
@@ -38,6 +39,10 @@ Todo es **mock en memoria** (`lib/data/mock_data.dart`), espejo del
    flutter run -d windows    # o: -d chrome / -d <dispositivo-android>
    ```
    O usa el acceso directo `iniciar-prototipo.bat`.
+
+> **Escáner:** el prototipo usa un visor simulado. En Android se puede usar
+> `mobile_scanner`; en Windows ese paquete no soporta cámara, así que el plan
+> contempla lector USB o ingreso manual. iOS no se genera desde Windows.
 
 ## Credenciales demo
 

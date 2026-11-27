@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/mock_data.dart';
 import '../models/models.dart';
@@ -56,7 +56,8 @@ class _EscanerScreenState extends State<EscanerScreen>
         _buscando = false;
         _encontrado = equipo;
       });
-      if (equipo == null) _snack('No existe un equipo con el código $normalizado.');
+      if (equipo == null)
+        _snack('No existe un equipo con el código $normalizado.');
     });
   }
 
@@ -100,11 +101,13 @@ class _EscanerScreenState extends State<EscanerScreen>
                           : const Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.videocam_off_rounded, color: Colors.white38, size: 40),
+                                Icon(Icons.videocam_off_rounded,
+                                    color: Colors.white38, size: 40),
                                 SizedBox(height: 6),
                                 Text(
                                   'Cámara apagada (demo)',
-                                  style: TextStyle(color: Colors.white38, fontSize: 12),
+                                  style: TextStyle(
+                                      color: Colors.white38, fontSize: 12),
                                 ),
                               ],
                             ),
@@ -146,9 +149,10 @@ class _EscanerScreenState extends State<EscanerScreen>
                     controller: _codigoCtrl,
                     textCapitalization: TextCapitalization.characters,
                     onSubmitted: _buscar,
-                    decoration: InputDecoration(
+                    decoration: const InputDecoration(
                       hintText: '…o ingrese el código manualmente',
-                      prefixIcon: const Icon(Icons.keyboard_rounded, color: ctTextoMudo),
+                      prefixIcon:
+                          Icon(Icons.keyboard_rounded, color: ctTextoMudo),
                     ),
                   ),
                 ),
@@ -189,10 +193,18 @@ class _EscanerScreenState extends State<EscanerScreen>
           margin: const EdgeInsets.all(18),
           decoration: BoxDecoration(
             border: Border(
-              top: alineacion.y < 0 ? const BorderSide(color: color, width: 4) : BorderSide.none,
-              bottom: alineacion.y > 0 ? const BorderSide(color: color, width: 4) : BorderSide.none,
-              left: alineacion.x < 0 ? const BorderSide(color: color, width: 4) : BorderSide.none,
-              right: alineacion.x > 0 ? const BorderSide(color: color, width: 4) : BorderSide.none,
+              top: alineacion.y < 0
+                  ? const BorderSide(color: color, width: 4)
+                  : BorderSide.none,
+              bottom: alineacion.y > 0
+                  ? const BorderSide(color: color, width: 4)
+                  : BorderSide.none,
+              left: alineacion.x < 0
+                  ? const BorderSide(color: color, width: 4)
+                  : BorderSide.none,
+              right: alineacion.x > 0
+                  ? const BorderSide(color: color, width: 4)
+                  : BorderSide.none,
             ),
           ),
         ),
@@ -212,7 +224,8 @@ class _EscanerScreenState extends State<EscanerScreen>
                 Expanded(
                   child: Text(
                     equipo.codigo,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 15),
                   ),
                 ),
                 PillEstado(estado: equipo.estado),
@@ -224,7 +237,8 @@ class _EscanerScreenState extends State<EscanerScreen>
             _linea('Serie', equipo.serie),
             _linea('Adquisición', equipo.fechaAdquisicion),
             _linea('Ubicación', equipo.ubicacion),
-            _linea('Responsable', equipo.responsable ?? 'Sin asignación activa'),
+            _linea(
+                'Responsable', equipo.responsable ?? 'Sin asignación activa'),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -232,7 +246,8 @@ class _EscanerScreenState extends State<EscanerScreen>
                   child: BotonGradiente(
                     texto: 'Imprimir etiqueta',
                     icono: Icons.print_rounded,
-                    onPressed: () => _snack('Etiqueta Code128 (demo): ${equipo.codigo}'),
+                    onPressed: () =>
+                        _snack('Etiqueta Code128 (demo): ${equipo.codigo}'),
                   ),
                 ),
               ],
@@ -251,7 +266,8 @@ class _EscanerScreenState extends State<EscanerScreen>
         children: [
           SizedBox(
             width: 120,
-            child: Text(etiqueta, style: const TextStyle(color: ctTextoMudo, fontSize: 12)),
+            child: Text(etiqueta,
+                style: const TextStyle(color: ctTextoMudo, fontSize: 12)),
           ),
           Expanded(child: Text(valor, style: const TextStyle(fontSize: 12.5))),
         ],

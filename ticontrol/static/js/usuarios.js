@@ -24,14 +24,37 @@
   const btnNuevo = document.getElementById('usrBtnNuevo');
 
   let usuarios = [];
+  let empleados = [];
   let tabla = null;
   let editandoUsername = null;
   let conectado = false;
 
+  const selectRol = document.getElementById('usrRol');
+  const empleadoGroup = document.getElementById('usrEmpleadoGroup');
+  const selectEmpleado = document.getElementById('usrEmpleado');
+
+  function actualizarVisibilidadEmpleado() {
+    const esSolicitante = selectRol && selectRol.value === 'Solicitante';
+    if (empleadoGroup) empleadoGroup.classList.toggle('d-none', !esSolicitante);
+    if (selectEmpleado) selectEmpleado.required = Boolean(esSolicitante);
+  }
+
+  async function cargarEmpleados() {
+    empleados = await TI.data.listEmpleados();
+    if (!selectEmpleado) return;
+    const opciones = ['<option value="">Seleccione un empleado…</option>'];
+    empleados.forEach((e) => {
+      opciones.push(
+        `<option value="${esc(e.id)}">${esc(e.nombreCompleto)} (${esc(e.documento)})</option>`
+      );
+    });
+    selectEmpleado.innerHTML = opciones.join('');
+  }
+
   async function init() {
     conectarEventos();
     if (!TI.panel || TI.panel.seccionActual() === 'usuarios') {
-      await cargarTabla();
+      await Promise.all([cargarTabla(), cargarEmpleados()]);
     }
   }
 
@@ -43,7 +66,7 @@
   });
 
   if (TI.panel && typeof TI.panel.registrar === 'function') {
-    TI.panel.registrar('usuarios', () => cargarTabla());
+    TI.panel.registrar('usuarios', () => Promise.all([cargarTabla(), cargarEmpleados()]));
   }
 
   async function cargarTabla() {
@@ -69,6 +92,8 @@
           },
         ],
         order: [[0, 'asc']],
+        pageLength: 25,
+        lengthMenu: [10, 25, 50, 100],
         language: {
           search: 'Buscar:',
           lengthMenu: 'Mostrar _MENU_ registros',
@@ -84,10 +109,13 @@
   }
 
   function rolBadge(rolLabel) {
-    const esAdmin = rolLabel === 'Administrador';
-    return esAdmin
-      ? '<span class="pill pill-iris">Administrador</span>'
-      : '<span class="pill pill-azul">Técnico</span>';
+    if (rolLabel === 'Administrador') {
+      return '<span class="pill pill-iris">Administrador</span>';
+    }
+    if (rolLabel === 'Solicitante') {
+      return '<span class="pill pill-ambar">Solicitante</span>';
+    }
+    return '<span class="pill pill-azul">Técnico</span>';
   }
 
   function activoBadge(activo) {
@@ -108,6 +136,9 @@
 
     btnNuevo.addEventListener('click', prepararNuevo);
     form.addEventListener('submit', guardar);
+    if (selectRol) {
+      selectRol.addEventListener('change', actualizarVisibilidadEmpleado);
+    }
 
     document.querySelector('#usrTabla tbody').addEventListener('click', (event) => {
       const btn = event.target.closest('.btn-editar');
@@ -127,6 +158,8 @@
     document.getElementById('usrPassword').required = true;
     document.getElementById('usrPasswordHint').textContent = 'Mínimo 4 caracteres.';
     document.getElementById('usrRol').value = 'Tecnico';
+    if (selectEmpleado) selectEmpleado.value = '';
+    actualizarVisibilidadEmpleado();
   }
 
   async function abrirEdicion(username) {
@@ -144,7 +177,15 @@
       document.getElementById('usrApellidos').value = usuario.last_name || '';
       document.getElementById('usrEmail').value = usuario.email || '';
       document.getElementById('usrRol').value =
-        usuario.rol === 'ADMIN' ? 'Administrador' : 'Tecnico';
+        usuario.rol === 'ADMIN'
+          ? 'Administrador'
+          : usuario.rol === 'SOLICITANTE'
+            ? 'Solicitante'
+            : 'Tecnico';
+      if (selectEmpleado) {
+        selectEmpleado.value = usuario.empleadoId ? String(usuario.empleadoId) : '';
+      }
+      actualizarVisibilidadEmpleado();
       document.getElementById('usrActivo').checked = Boolean(usuario.is_active);
       document.getElementById('usrPassword').value = '';
       document.getElementById('usrPassword').required = false;
@@ -168,6 +209,11 @@
     }
 
     const password = document.getElementById('usrPassword').value;
+    const rolSeleccionado = document.getElementById('usrRol').value;
+    const empleadoId =
+      rolSeleccionado === 'Solicitante' && selectEmpleado && selectEmpleado.value
+        ? Number(selectEmpleado.value)
+        : null;
 
     try {
       if (editandoUsername) {
@@ -175,7 +221,8 @@
           first_name: document.getElementById('usrNombre').value.trim(),
           last_name: document.getElementById('usrApellidos').value.trim(),
           email: document.getElementById('usrEmail').value.trim(),
-          rol: document.getElementById('usrRol').value,
+          rol: rolSeleccionado,
+          empleadoId,
           is_active: document.getElementById('usrActivo').checked,
         };
         if (password) payload.password = password;
@@ -188,7 +235,8 @@
           first_name: document.getElementById('usrNombre').value.trim(),
           last_name: document.getElementById('usrApellidos').value.trim(),
           email: document.getElementById('usrEmail').value.trim(),
-          rol: document.getElementById('usrRol').value,
+          rol: rolSeleccionado,
+          empleadoId,
           is_active: document.getElementById('usrActivo').checked,
         });
         TI.ui.showAlert('usrAlert', `Usuario ${usuario.username} creado correctamente.`, 'success');

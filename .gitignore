@@ -44,3 +44,17 @@ temp/
 # Build
 dist/
 build/
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+*.iml
+android/.gradle/
+android/local.properties
+ios/Pods/
+**/Pods/
+windows/flutter/ephemeral/
+linux/flutter/ephemeral/
+macos/Flutter/ephemeral/

@@ -1,21 +1,31 @@
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from apps.core.models import TimeStampedModel
 
 
 class Usuario(AbstractUser, TimeStampedModel):
-    """Usuario del sistema con rol administrativo o técnico."""
+    """Usuario del sistema con rol administrativo, técnico o solicitante."""
 
     class Rol(models.TextChoices):
         ADMIN = "ADMIN", "Administrador"
         TECNICO = "TECNICO", "Técnico"
+        SOLICITANTE = "SOLICITANTE", "Solicitante"
 
     rol = models.CharField(
         "rol",
-        max_length=10,
+        max_length=15,
         choices=Rol.choices,
         default=Rol.TECNICO,
+    )
+    empleado = models.OneToOneField(
+        "inventario.Empleado",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="usuario",
+        verbose_name="empleado asociado",
     )
 
     class Meta:
@@ -36,5 +46,43 @@ class Usuario(AbstractUser, TimeStampedModel):
     def es_tecnico(self) -> bool:
         return self.rol == self.Rol.TECNICO
 
+    @property
+    def es_solicitante(self) -> bool:
+        return self.rol == self.Rol.SOLICITANTE
+
+    def clean(self):
+        super().clean()
+        if self.rol == self.Rol.SOLICITANTE and not self.empleado_id:
+            raise ValidationError(
+                {
+                    "empleado": (
+                        "Un usuario con rol Solicitante debe tener un empleado asociado."
+                    )
+                }
+            )
+
     def __str__(self) -> str:
         return self.nombre_completo
+
+
+class IntentoLogin(models.Model):
+    """Contador persistente de accesos fallidos por cuenta o dirección IP."""
+
+    class Tipo(models.TextChoices):
+        CUENTA = "CUENTA", "Cuenta"
+        IP = "IP", "Dirección IP"
+
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    clave = models.CharField(max_length=64)
+    intentos = models.PositiveSmallIntegerField(default=0)
+    bloqueado_hasta = models.DateTimeField(null=True, blank=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "intentos_login"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tipo", "clave"],
+                name="uq_intento_login_tipo_clave",
+            )
+        ]

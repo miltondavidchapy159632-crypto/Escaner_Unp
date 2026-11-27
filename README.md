@@ -44,8 +44,9 @@ PostgreSQL 16
   sección correspondiente del panel para no romper enlaces ni favoritos.
 - La sesión real vive en una cookie `HttpOnly` de Django. El frontend no
   guarda usuarios, contraseñas ni registros en `localStorage`.
-- Las operaciones de escritura exigen el token CSRF; la API responde `401`
-  cuando no hay sesión y `403` cuando el rol no autoriza la operación.
+- En la web, las operaciones de escritura exigen el token CSRF; la API responde
+  `401` cuando no hay sesión ni token válido y `403` cuando el rol no autoriza
+  la operación.
 - El escáner consulta la ficha completa del equipo en la API. Un código
   inexistente devuelve `404`.
 - Bootstrap 5.3.3, Bootstrap Icons 1.11.3, jQuery 3.7.1, DataTables 2.1.8,
@@ -148,25 +149,31 @@ y `escaner.html`) redirigen a la sección correspondiente del panel.
 
 ### Credenciales de demostración
 
-| Usuario | Contraseña | Rol | Acceso al admin |
+| Correo registrado | Contraseña | Rol | Acceso al admin |
 |---|---|---|---|
-| `admin` | `admin123` | Administrador | Sí, superusuario |
-| `tecnico` | `tec123` | Técnico | No |
-| `psanchez` | `tec123` | Técnico | No |
-| `rdiaz` | `tec123` | Técnico | No |
+| `admin@ticontrol.local` | `admin123` | Administrador | Sí, superusuario |
+| `luis.garcia@ticontrol.local` | `tec123` | Técnico | No |
+| `pedro.sanchez@ticontrol.local` | `tec123` | Técnico | No |
+| `rosa.diaz@ticontrol.local` | `tec123` | Técnico | No |
 
 Las credenciales son sintéticas y solo para la demostración académica.
 
 ## 4. API y permisos
 
-La API usa autenticación por sesión de Django y CSRF para escrituras. Los
-endpoints principales son:
+La API usa sesión de Django y CSRF para la web, y JWT `Bearer` para Flutter.
+Los listados aceptan `page`/`pageSize` y filtros opt-in sin cambiar la respuesta
+que consume la web. Los endpoints principales son:
 
 | Método | Endpoint | Uso |
 |---|---|---|
-| `POST` | `/api/auth/login/` | Iniciar sesión |
-| `GET` | `/api/auth/me/` | Usuario autenticado |
-| `POST` | `/api/auth/logout/` | Cerrar sesión |
+| `POST` | `/api/auth/login/` | Iniciar sesión web |
+| `GET` | `/api/auth/me/` | Usuario autenticado (cookie o JWT) |
+| `POST` | `/api/auth/logout/` | Cerrar sesión web |
+| `POST` | `/api/auth/password/` | Cambiar la contraseña propia |
+| `POST` | `/api/auth/token/` | Obtener tokens JWT (Flutter) |
+| `POST` | `/api/auth/token/refresh/` | Renovar y rotar el refresh token |
+| `POST` | `/api/auth/token/blacklist/` | Invalidar un refresh token |
+| `GET/PATCH` | `/api/perfil/` | Consultar o editar los datos propios de la cuenta |
 | `GET` | `/api/equipos/` | Listar inventario (ambos roles) |
 | `POST` | `/api/equipos/` | Crear equipo (solo admin) |
 | `GET/PATCH` | `/api/equipos/<codigo>/` | Consultar o editar equipo (edición solo admin) |
@@ -222,21 +229,22 @@ docker compose exec web python manage.py spectacular --file /tmp/schema.yml --va
 docker compose exec web python manage.py makemigrations --check --dry-run
 ```
 
-La suite de Django tiene **58 pruebas en verde**. Incluye login/logout, CSRF,
-protección de páginas, consistencia entre dos clientes, `403` del técnico en
-asignaciones y catálogos, filtro de mantenimientos por técnico, código
-duplicado `400`, escáner `404`, asignación/devolución, mantenimiento,
-estadísticas por rol, gestión de usuarios (alta, edición, protecciones de la
-cuenta propia y del último administrador), catálogos, documentación y bloqueo
-de credenciales demo en producción.
+La suite de Django tiene **114 pruebas en verde**. Incluye login/logout, CSRF,
+JWT con refresh rotativo y blacklist, bloqueo por intentos fallidos, protección
+de páginas, consistencia entre dos clientes, `403` del técnico en asignaciones
+y catálogos, filtro de mantenimientos por técnico, paginación y filtros
+opt-in, código duplicado `400`, escáner `404`, asignación/devolución,
+mantenimiento, estadísticas por rol, perfil y contraseña, gestión de usuarios
+(alta, edición, protecciones de la cuenta propia y del último administrador),
+catálogos, documentación y bloqueo de credenciales demo en producción.
 
-Las **3 pruebas E2E** viven en `tests/e2e/` y usan Playwright. Cubren la
+Las **8 pruebas E2E** viven en `tests/e2e/` y usan Playwright. Cubren la
 pantalla única con dos sesiones independientes (administrador y técnico), la
 visibilidad de secciones según el rol (el técnico no ve Asignaciones ni
-Usuarios ni puede forzarlas por URL), alta y duplicado de equipos, permisos
-reales, asignación, devolución, mantenimiento, gestión de usuarios, escáner,
-etiqueta Code128 decodificada por ZXing y respaldo ZXing con una cámara
-sintética:
+Usuarios ni puede forzarlas por URL), inventario responsive, perfil individual
+y autoedición, gestión de usuarios, escáner, etiqueta Code128 decodificada por
+ZXing, respaldo ZXing con una cámara sintética, acceso con correo institucional
+y perfil recordado:
 
 ```powershell
 npm ci

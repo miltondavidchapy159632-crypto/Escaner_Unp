@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/mock_data.dart';
 import '../models/models.dart';
@@ -7,7 +7,8 @@ import '../widgets/widgets.dart';
 
 /// Mantenimientos: el admin ve todo el historial; el técnico solo los suyos.
 class MantenimientoScreen extends StatefulWidget {
-  const MantenimientoScreen({super.key, required this.esAdmin, required this.tecnicoNombre});
+  const MantenimientoScreen(
+      {super.key, required this.esAdmin, required this.tecnicoNombre});
 
   final bool esAdmin;
   final String tecnicoNombre;
@@ -21,7 +22,9 @@ class _MantenimientoScreenState extends State<MantenimientoScreen> {
   Widget build(BuildContext context) {
     final registros = widget.esAdmin
         ? List<Mantenimiento>.from(mantenimientosMock)
-        : mantenimientosMock.where((m) => m.tecnicoNombre == widget.tecnicoNombre).toList();
+        : mantenimientosMock
+            .where((m) => m.tecnicoNombre == widget.tecnicoNombre)
+            .toList();
 
     registros.sort((a, b) => b.fecha.compareTo(a.fecha));
 
@@ -33,7 +36,8 @@ class _MantenimientoScreenState extends State<MantenimientoScreen> {
             children: [
               Text(
                 widget.esAdmin ? 'Mantenimiento técnico' : 'Mis mantenimientos',
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
               ),
               const Spacer(),
               Text(
@@ -66,10 +70,11 @@ class _MantenimientoScreenState extends State<MantenimientoScreen> {
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
-                                color: ctInfo.withOpacity(0.14),
+                                color: ctInfo.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(11),
                               ),
-                              child: const Icon(Icons.build_rounded, size: 20, color: ctInfo),
+                              child: const Icon(Icons.build_rounded,
+                                  size: 20, color: ctInfo),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -78,19 +83,23 @@ class _MantenimientoScreenState extends State<MantenimientoScreen> {
                                 children: [
                                   Text(
                                     '${m.equipoCodigo} · ${m.tipo.etiqueta}',
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     m.descripcion,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: ctTextoSuave, fontSize: 11.5),
+                                    style: const TextStyle(
+                                        color: ctTextoSuave, fontSize: 11.5),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     '${m.fecha} · ${m.tecnicoNombre}',
-                                    style: const TextStyle(color: ctTextoMudo, fontSize: 10.5),
+                                    style: const TextStyle(
+                                        color: ctTextoMudo, fontSize: 10.5),
                                   ),
                                 ],
                               ),

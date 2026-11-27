@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/mock_data.dart';
 import '../theme.dart';
@@ -6,7 +6,8 @@ import '../widgets/widgets.dart';
 
 /// Panel de control: saludo, banner de equipos en reparación y tarjetas KPI.
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key, required this.esAdmin, required this.nombre});
+  const DashboardScreen(
+      {super.key, required this.esAdmin, required this.nombre});
 
   final bool esAdmin;
   final String nombre;
@@ -16,18 +17,58 @@ class DashboardScreen extends StatelessWidget {
     final stats = estadisticas(esAdmin);
 
     final kpis = <Widget>[
-      KpiCard(icono: Icons.devices_rounded, valor: stats['equipos']!, etiqueta: 'Equipos en total', color: ctTurquesa),
-      KpiCard(icono: Icons.check_circle_outline, valor: stats['operativos']!, etiqueta: 'Equipos operativos', color: ctExito),
-      KpiCard(icono: Icons.build_circle_outlined, valor: stats['reparacion']!, etiqueta: 'En reparación', color: ctAviso),
-      KpiCard(icono: Icons.cancel_outlined, valor: stats['baja']!, etiqueta: 'Dados de baja', color: const Color(0xFF94A3B8)),
+      KpiCard(
+          icono: Icons.devices_rounded,
+          valor: stats['equipos']!,
+          etiqueta: 'Equipos en total',
+          color: ctTurquesa),
+      KpiCard(
+          icono: Icons.check_circle_outline,
+          valor: stats['operativos']!,
+          etiqueta: 'Equipos operativos',
+          color: ctExito),
+      KpiCard(
+          icono: Icons.build_circle_outlined,
+          valor: stats['reparacion']!,
+          etiqueta: 'En reparación',
+          color: ctAviso),
+      KpiCard(
+          icono: Icons.cancel_outlined,
+          valor: stats['baja']!,
+          etiqueta: 'Dados de baja',
+          color: const Color(0xFF94A3B8)),
       if (esAdmin) ...[
-        KpiCard(icono: Icons.laptop_mac_rounded, valor: stats['disponibles']!, etiqueta: 'Equipos disponibles', color: ctExito),
-        KpiCard(icono: Icons.person_check_rounded, valor: stats['asignadas']!, etiqueta: 'Asignaciones activas', color: ctInfo),
-        KpiCard(icono: Icons.archive_outlined, valor: stats['devueltas']!, etiqueta: 'Devoluciones', color: const Color(0xFF94A3B8)),
+        KpiCard(
+            icono: Icons.laptop_mac_rounded,
+            valor: stats['disponibles']!,
+            etiqueta: 'Equipos disponibles',
+            color: ctExito),
+        KpiCard(
+            icono: Icons.how_to_reg_rounded,
+            valor: stats['asignadas']!,
+            etiqueta: 'Asignaciones activas',
+            color: ctInfo),
+        KpiCard(
+            icono: Icons.archive_outlined,
+            valor: stats['devueltas']!,
+            etiqueta: 'Devoluciones',
+            color: const Color(0xFF94A3B8)),
       ],
-      KpiCard(icono: Icons.fact_check_outlined, valor: stats['intervenciones']!, etiqueta: esAdmin ? 'Intervenciones' : 'Mis intervenciones', color: ctTurquesa),
-      KpiCard(icono: Icons.search_rounded, valor: stats['revisiones']!, etiqueta: 'Revisiones', color: ctInfo),
-      KpiCard(icono: Icons.construction_rounded, valor: stats['reparaciones']!, etiqueta: 'Reparaciones', color: ctAviso),
+      KpiCard(
+          icono: Icons.fact_check_outlined,
+          valor: stats['intervenciones']!,
+          etiqueta: esAdmin ? 'Intervenciones' : 'Mis intervenciones',
+          color: ctTurquesa),
+      KpiCard(
+          icono: Icons.search_rounded,
+          valor: stats['revisiones']!,
+          etiqueta: 'Revisiones',
+          color: ctInfo),
+      KpiCard(
+          icono: Icons.construction_rounded,
+          valor: stats['reparaciones']!,
+          etiqueta: 'Reparaciones',
+          color: ctAviso),
     ];
 
     return ListView(
@@ -39,12 +80,14 @@ class DashboardScreen extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          esAdmin ? 'Tu inventario se ve saludable hoy.' : 'Tu trabajo de hoy, de un vistazo.',
+          esAdmin
+              ? 'Tu inventario se ve saludable hoy.'
+              : 'Tu trabajo de hoy, de un vistazo.',
           style: const TextStyle(color: ctTextoSuave, fontSize: 13),
         ),
         const SizedBox(height: 4),
-        Row(
-          children: const [
+        const Row(
+          children: [
             Icon(Icons.circle, size: 8, color: ctTurquesa),
             SizedBox(width: 6),
             Text(
@@ -59,9 +102,9 @@ class DashboardScreen extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: ctTurquesa.withOpacity(0.07),
+              color: ctTurquesa.withValues(alpha: 0.07),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: ctTurquesa.withOpacity(0.3)),
+              border: Border.all(color: ctTurquesa.withValues(alpha: 0.3)),
             ),
             child: Row(
               children: [
@@ -72,7 +115,8 @@ class DashboardScreen extends StatelessWidget {
                     gradient: ctGradiente,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.build_rounded, size: 18, color: Color(0xFF04241F)),
+                  child: const Icon(Icons.build_rounded,
+                      size: 18, color: Color(0xFF04241F)),
                 ),
                 const SizedBox(width: 11),
                 Expanded(
@@ -81,7 +125,8 @@ class DashboardScreen extends StatelessWidget {
                     children: [
                       Text(
                         '${stats['reparacion']} ${stats['reparacion'] == 1 ? 'equipo está' : 'equipos están'} en reparación',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w700),
                       ),
                       const Text(
                         'Revisa la sección Equipos para mantener el inventario al día.',
@@ -99,7 +144,8 @@ class DashboardScreen extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: MediaQuery.of(context).size.width >= 900 ? 2.1 : 1.9,
+          childAspectRatio:
+              MediaQuery.of(context).size.width >= 900 ? 2.1 : 1.9,
           children: kpis,
         ),
       ],

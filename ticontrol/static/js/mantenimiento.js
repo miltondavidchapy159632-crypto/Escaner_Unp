@@ -12,7 +12,7 @@
 
   const TI = window.TI;
   const sesion = TI.auth.get();
-  if (!sesion) return;
+  if (!sesion || TI.auth.isSolicitante()) return;
 
   const esAdmin = TI.auth.isAdmin();
   const esc = TI.utils.escapeHtml;
@@ -20,12 +20,21 @@
   const modal = new bootstrap.Modal(document.getElementById('manModal'));
   const modalDetalle = new bootstrap.Modal(document.getElementById('manModalDetalle'));
   const selectEquipo = document.getElementById('manEquipo');
+  const infoEquipo = document.getElementById('manEquipoInfo');
   const selectTecnico = document.getElementById('manTecnico');
+  const selectResultado = document.getElementById('manResultado');
+  const selectSolicitud = document.getElementById('manSolicitud');
   const inputFecha = document.getElementById('manFecha');
+  const inputDescripcion = document.getElementById('manDescripcion');
   const btnNuevo = document.getElementById('manBtnNuevo');
+  const btnSubmit = form.querySelector('button[type="submit"]');
+  const inputBuscar = document.getElementById('manBuscar');
+  const btnLimpiarBuscar = document.getElementById('manBuscarLimpiar');
 
   let tabla = null;
   let mantenimientos = [];
+  let equiposCatalogo = [];
+  let solicitudesAbiertas = [];
   let conectado = false;
 
   async function init() {
@@ -58,26 +67,113 @@
   function ajustarRol() {
     if (esAdmin) return;
     document.getElementById('manTitulo').textContent = 'Mis mantenimientos';
+    if (selectResultado) {
+      const optBaja = Array.from(selectResultado.options).find(
+        (o) => o.value === 'Dado de baja'
+      );
+      if (optBaja) {
+        optBaja.disabled = true;
+        optBaja.textContent = 'Dado de baja (solo administrador)';
+      }
+    }
+  }
+
+  function poblarSolicitudesEquipo(codigo) {
+    if (!selectSolicitud) return;
+    const norm = TI.utils.normalizeCode(codigo);
+    const candidatas = solicitudesAbiertas.filter((s) => {
+      if (norm && TI.utils.normalizeCode(s.equipoCodigo) !== norm) return false;
+      if (!esAdmin && s.tecnicoAsignado && s.tecnicoAsignado !== sesion.username) {
+        return false;
+      }
+      return true;
+    });
+    const opts = ['<option value="">Ninguna (intervención directa)</option>'];
+    candidatas.forEach((s) => {
+      const resumen = String(s.descripcion || '').slice(0, 60);
+      opts.push(
+        `<option value="${Number(s.id)}">#${Number(s.id)} · ${esc(s.equipoCodigo)} (${esc(
+          s.prioridad
+        )}) — ${esc(resumen)}</option>`
+      );
+    });
+    selectSolicitud.innerHTML = opts.join('');
+  }
+
+  function actualizarInfoEquipo() {
+    if (!infoEquipo) return;
+    const codigo = TI.utils.normalizeCode(selectEquipo.value);
+    poblarSolicitudesEquipo(codigo);
+    const eq = equiposCatalogo.find((e) => TI.utils.normalizeCode(e.codigo) === codigo);
+    if (!eq) {
+      infoEquipo.classList.add('d-none');
+      infoEquipo.innerHTML = '';
+      return;
+    }
+    const partes = [`Estado actual: ${TI.ui.estadoBadge(eq.estado)}`];
+    if (eq.asignadoActual) {
+      partes.push(
+        '<span class="text-warning-emphasis ms-2"><i class="bi bi-person-check me-1"></i>Asignado actualmente (no admite baja sin devolución)</span>'
+      );
+    }
+    infoEquipo.innerHTML = partes.join('');
+    infoEquipo.classList.remove('d-none');
+  }
+
+  function alCambiarSolicitud() {
+    if (!selectSolicitud || !inputDescripcion) return;
+    const solId = Number(selectSolicitud.value);
+    if (!solId) return;
+    const sol = solicitudesAbiertas.find((s) => Number(s.id) === solId);
+    if (!sol) return;
+    if (!selectEquipo.value && sol.equipoCodigo) {
+      selectEquipo.value = TI.utils.normalizeCode(sol.equipoCodigo);
+      actualizarInfoEquipo();
+      selectSolicitud.value = String(solId);
+    }
+    if (!inputDescripcion.value.trim() && sol.descripcion) {
+      inputDescripcion.value = `Atención a solicitud #${sol.id}: ${sol.descripcion}`;
+    }
   }
 
   async function manejarParams(params) {
     const equipo = TI.utils.normalizeCode(params && params.get('equipo'));
-    if (!equipo) return;
+    const solicitudId = params && params.get('solicitud') ? Number(params.get('solicitud')) : null;
+    if (!equipo && !solicitudId) return;
     prepararNuevo();
-    if (Array.from(selectEquipo.options).some((o) => o.value === equipo)) {
-      selectEquipo.value = equipo;
-      modal.show();
-    } else {
-      TI.ui.showAlert(
-        'manAlert',
-        `El equipo ${equipo} no está disponible para una nueva intervención.`,
-        'warning'
-      );
+    if (equipo) {
+      if (Array.from(selectEquipo.options).some((o) => o.value === equipo)) {
+        selectEquipo.value = equipo;
+        actualizarInfoEquipo();
+      } else {
+        TI.ui.showAlert(
+          'manAlert',
+          `El equipo ${equipo} no está disponible para una nueva intervención.`,
+          'warning'
+        );
+        return;
+      }
     }
+    if (solicitudId && selectSolicitud) {
+      if (Array.from(selectSolicitud.options).some((o) => Number(o.value) === solicitudId)) {
+        selectSolicitud.value = String(solicitudId);
+        alCambiarSolicitud();
+      }
+    }
+    modal.show();
   }
 
   async function cargarCatalogos() {
-    const equipos = await TI.data.listEquipos();
+    const [equipos, solicitudes] = await Promise.all([
+      TI.data.listEquipos(),
+      TI.data.listSolicitudes().catch(() => []),
+    ]);
+    equiposCatalogo = equipos;
+    solicitudesAbiertas = (solicitudes || []).filter(
+      (s) =>
+        (s.estadoCodigo === 'PENDIENTE' || s.estadoCodigo === 'EN_PROCESO') &&
+        !s.mantenimientoId
+    );
 
     selectEquipo.innerHTML =
       '<option value="">Seleccione…</option>' +
@@ -117,9 +213,25 @@
     if (!tabla) {
       tabla = new DataTable('#manTabla', {
         data: mantenimientos,
+        layout: {
+          topStart: 'pageLength',
+          topEnd: null,
+          bottomStart: 'info',
+          bottomEnd: 'paging',
+        },
+        searchDelay: 250,
         columns: [
-          { data: 'fecha', render: TI.utils.dateCell },
-          { data: 'equipoCodigo', render: (d) => `<strong>${esc(d)}</strong>` },
+          { data: 'fecha', render: TI.utils.dateCell, searchable: false },
+          {
+            data: 'equipoCodigo',
+            render: (d, type, row) => {
+              if (type === 'filter') {
+                return `${d || ''} ${row.equipoDescripcion || ''}`;
+              }
+              if (type !== 'display') return d;
+              return `<strong>${esc(d)}</strong>`;
+            },
+          },
           { data: 'tecnicoNombre', render: (d) => esc(d) },
           { data: 'tipo', render: (d) => esc(d) },
           {
@@ -141,15 +253,26 @@
           },
         ],
         order: [[0, 'desc']],
+        infoCallback: (settings, start, end, max, total) => {
+          const visibles = total;
+          if (!visibles) return 'Sin intervenciones para mostrar';
+          const etiqueta = visibles === 1 ? 'intervención' : 'intervenciones';
+          const extra = max !== visibles ? ` (de ${max} en total)` : '';
+          return `Mostrando ${start}–${end} de ${visibles} ${etiqueta}${extra}`;
+        },
         language: {
           search: 'Buscar:',
           lengthMenu: 'Mostrar _MENU_ registros',
           info: 'Mostrando _START_–_END_ de _TOTAL_ intervenciones',
-          infoEmpty: 'Sin registros',
+          infoEmpty: 'Sin intervenciones para mostrar',
+          infoFiltered: ' (de _MAX_ en total)',
           zeroRecords: 'No se encontraron intervenciones',
           paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
         },
       });
+      if (inputBuscar.value.trim()) {
+        tabla.search(inputBuscar.value.trim());
+      }
     } else {
       tabla.clear().rows.add(mantenimientos).draw();
     }
@@ -170,7 +293,29 @@
       tabla.column(5).search(event.target.value).draw();
     });
 
+    const aplicarBusqueda = () => {
+      if (!tabla) return;
+      tabla.search(inputBuscar.value.trim()).draw();
+    };
+
+    inputBuscar.addEventListener('input', aplicarBusqueda);
+    inputBuscar.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        inputBuscar.value = '';
+        aplicarBusqueda();
+      }
+    });
+    btnLimpiarBuscar.addEventListener('click', () => {
+      inputBuscar.value = '';
+      aplicarBusqueda();
+      inputBuscar.focus();
+    });
+
     btnNuevo.addEventListener('click', prepararNuevo);
+    selectEquipo.addEventListener('change', actualizarInfoEquipo);
+    if (selectSolicitud) {
+      selectSolicitud.addEventListener('change', alCambiarSolicitud);
+    }
     form.addEventListener('submit', registrar);
 
     document.querySelector('#manTabla tbody').addEventListener('click', (event) => {
@@ -183,7 +328,14 @@
     form.reset();
     form.classList.remove('was-validated');
     TI.ui.hideAlert('manModalAlert');
-    inputFecha.max = TI.utils.hoyLocal();
+    const hoy = TI.utils.hoyLocal();
+    inputFecha.max = hoy;
+    inputFecha.value = hoy;
+    if (infoEquipo) {
+      infoEquipo.classList.add('d-none');
+      infoEquipo.innerHTML = '';
+    }
+    poblarSolicitudesEquipo('');
     if (!esAdmin) {
       const opcion = Array.from(selectTecnico.options).find(
         (o) => o.value === sesion.username
@@ -207,19 +359,27 @@
       fecha: inputFecha.value,
       tecnico: selectTecnico.value,
       tipo: document.getElementById('manTipo').value,
-      descripcion: document.getElementById('manDescripcion').value.trim(),
+      descripcion: inputDescripcion.value.trim(),
       observaciones: document.getElementById('manObservaciones').value.trim(),
-      resultado: document.getElementById('manResultado').value,
+      resultado: selectResultado.value,
     };
+    const solId = selectSolicitud ? Number(selectSolicitud.value) : 0;
+    if (solId) {
+      payload.solicitudId = solId;
+    }
 
+    if (btnSubmit) btnSubmit.disabled = true;
     try {
       const registro = await TI.data.createMantenimiento(payload);
       modal.hide();
       await cargarTabla();
       await cargarCatalogos();
+      const extraSol = registro.solicitudOrigenId
+        ? ` Solicitud #${registro.solicitudOrigenId} actualizada.`
+        : '';
       TI.ui.showAlert(
         'manAlert',
-        `Intervención registrada. Estado de ${registro.equipoCodigo} actualizado a "${registro.resultado}".`,
+        `Intervención registrada. Estado de ${registro.equipoCodigo} actualizado a "${registro.resultado}".${extraSol}`,
         'success'
       );
     } catch (err) {
@@ -227,12 +387,19 @@
         timeout: 0,
         scroll: false,
       });
+    } finally {
+      if (btnSubmit) btnSubmit.disabled = false;
     }
   }
 
   async function verDetalle(id) {
     try {
       const m = await TI.data.getMantenimiento(id);
+      const filaSolicitud = m.solicitudOrigenId
+        ? `<dt class="col-5">Solicitud asociada</dt><dd class="col-7"><strong>#${Number(
+            m.solicitudOrigenId
+          )}</strong></dd>`
+        : '';
       document.getElementById('manDetalleBody').innerHTML = `
         <dl class="row mb-0">
           <dt class="col-5">Equipo</dt><dd class="col-7"><strong>${esc(m.equipoCodigo)}</strong><br>
@@ -240,6 +407,7 @@
           <dt class="col-5">Fecha</dt><dd class="col-7">${esc(TI.utils.formatDate(m.fecha))}</dd>
           <dt class="col-5">Técnico</dt><dd class="col-7">${esc(m.tecnicoNombre)}</dd>
           <dt class="col-5">Tipo</dt><dd class="col-7">${esc(m.tipo)}</dd>
+          ${filaSolicitud}
           <dt class="col-5">Descripción</dt><dd class="col-7">${esc(m.descripcion)}</dd>
           <dt class="col-5">Observaciones</dt><dd class="col-7">${esc(m.observaciones || '—')}</dd>
           <dt class="col-5">Estado anterior</dt><dd class="col-7">${TI.ui.estadoBadge(

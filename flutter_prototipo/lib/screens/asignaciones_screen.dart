@@ -1,7 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/mock_data.dart';
-import '../models/models.dart';
 import '../theme.dart';
 import '../widgets/widgets.dart';
 
@@ -18,9 +17,8 @@ class _AsignacionesScreenState extends State<AsignacionesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final lista = asignacionesMock
-        .where((a) => !_soloActivas || a.activa)
-        .toList();
+    final lista =
+        asignacionesMock.where((a) => !_soloActivas || a.activa).toList();
 
     return Column(
       children: [
@@ -34,7 +32,8 @@ class _AsignacionesScreenState extends State<AsignacionesScreen> {
               ),
               const Spacer(),
               FilterChip(
-                label: const Text('Solo activas', style: TextStyle(fontSize: 12)),
+                label:
+                    const Text('Solo activas', style: TextStyle(fontSize: 12)),
                 selected: _soloActivas,
                 showCheckmark: false,
                 backgroundColor: ctSuperficie,
@@ -61,13 +60,18 @@ class _AsignacionesScreenState extends State<AsignacionesScreen> {
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: (a.activa ? ctTurquesa : const Color(0xFF94A3B8)).withOpacity(0.14),
+                          color:
+                              (a.activa ? ctTurquesa : const Color(0xFF94A3B8))
+                                  .withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(11),
                         ),
                         child: Icon(
-                          a.activa ? Icons.swap_horiz_rounded : Icons.archive_outlined,
+                          a.activa
+                              ? Icons.swap_horiz_rounded
+                              : Icons.archive_outlined,
                           size: 20,
-                          color: a.activa ? ctTurquesa : const Color(0xFF94A3B8),
+                          color:
+                              a.activa ? ctTurquesa : const Color(0xFF94A3B8),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -77,19 +81,22 @@ class _AsignacionesScreenState extends State<AsignacionesScreen> {
                           children: [
                             Text(
                               a.equipoCodigo,
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800, fontSize: 13.5),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               a.responsable,
-                              style: const TextStyle(color: ctTextoSuave, fontSize: 12),
+                              style: const TextStyle(
+                                  color: ctTextoSuave, fontSize: 12),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               a.activa
                                   ? 'Entrega ${a.fechaEntrega} · prevista ${a.fechaPrevista}'
                                   : 'Devuelto el ${a.fechaDevolucion}',
-                              style: const TextStyle(color: ctTextoMudo, fontSize: 10.5),
+                              style: const TextStyle(
+                                  color: ctTextoMudo, fontSize: 10.5),
                             ),
                           ],
                         ),

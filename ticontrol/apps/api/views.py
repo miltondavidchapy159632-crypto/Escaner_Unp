@@ -1,9 +1,19 @@
 """Endpoints JSON consumidos por las cinco pantallas del sistema."""
 
-from django.contrib.auth import authenticate, login, logout
+from datetime import timedelta
+
+from django.contrib.auth import (
+    authenticate,
+    login,
+    logout,
+    update_session_auth_hash,
+)
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Q
+from django.db.models.functions import TruncMonth
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -19,19 +29,33 @@ from rest_framework.response import Response
 
 from apps.asignaciones.models import Asignacion
 from apps.inventario.models import Area, Empleado, Equipo
-from apps.mantenimiento.models import Mantenimiento
-from apps.usuarios.models import Usuario
+from apps.mantenimiento.models import Mantenimiento, SolicitudMantenimiento
+from apps.usuarios.models import IntentoLogin, Usuario
 
+from . import listados
 from .authentication import SessionAuthentication401
-from .permissions import AdminParaEscritura, EsAdministrador
+from .login_security import (
+    bloqueo_activo,
+    clave_cuenta,
+    clave_ip,
+    datos_bloqueo,
+    limpiar_intentos_login,
+    registrar_fallo_login,
+    resolver_usuario,
+)
+from .permissions import AdminParaEscritura, EsAdministrador, EsAdminOTecnico
 from .serializers import (
     AreaSerializer,
     AsignacionSerializer,
+    CambioPasswordSerializer,
     DevolucionSerializer,
     EmpleadoSerializer,
     EquipoSerializer,
     LoginSerializer,
     MantenimientoSerializer,
+    PerfilEdicionSerializer,
+    PerfilUsuarioSerializer,
+    SolicitudMantenimientoSerializer,
     UsuarioAdminSerializer,
     UsuarioResponseSerializer,
     UsuarioResumenSerializer,
@@ -41,10 +65,24 @@ from .serializers import (
 # ---------------------------------------------------------------------------
 # Autenticación
 # ---------------------------------------------------------------------------
+def _respuesta_login_bloqueado(intento: IntentoLogin) -> Response:
+    retry_after, mensaje = datos_bloqueo(intento)
+    response = Response(
+        {"detail": mensaje},
+        status=status.HTTP_429_TOO_MANY_REQUESTS,
+    )
+    response["Retry-After"] = str(retry_after)
+    return response
+
+
 @ensure_csrf_cookie
 @extend_schema(
     request=LoginSerializer,
-    responses=UsuarioResponseSerializer,
+    responses={
+        200: UsuarioResponseSerializer,
+        401: OpenApiTypes.OBJECT,
+        429: OpenApiTypes.OBJECT,
+    },
     tags=["Autenticación"],
     operation_id="auth_login",
 )
@@ -52,25 +90,38 @@ from .serializers import (
 @authentication_classes([SessionAuthentication401])
 @permission_classes([AllowAny])
 def login_api(request):
-    """Inicia la sesión de Django y opcionalmente la extiende 30 días."""
+    """Inicia la sesión con usuario o correo y limita los intentos fallidos."""
     # DRF solo aplica CSRF en SessionAuthentication cuando ya hay usuario; el
     # login también es una operación de escritura y debe llevar el token.
     SessionAuthentication401().enforce_csrf(request)
     serializer = LoginSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
 
-    username = serializer.validated_data["username"].strip()
+    identificador = serializer.validated_data["username"].strip()
     password = serializer.validated_data["password"]
     remember = serializer.validated_data["remember"]
+    ip_clave = clave_ip(request)
 
-    usuario = Usuario.objects.filter(username__iexact=username).first()
+    bloqueo = bloqueo_activo(IntentoLogin.Tipo.IP, ip_clave)
+    if bloqueo:
+        return _respuesta_login_bloqueado(bloqueo)
+
+    usuario = resolver_usuario(identificador)
+    cuenta_clave = clave_cuenta(usuario, identificador)
+    bloqueo = bloqueo_activo(IntentoLogin.Tipo.CUENTA, cuenta_clave)
+    if bloqueo:
+        return _respuesta_login_bloqueado(bloqueo)
+
     if usuario is None or not usuario.is_active:
+        registrar_fallo_login(identificador, request, usuario)
         raise AuthenticationFailed("Usuario o contraseña incorrectos.")
 
     user = authenticate(request, username=usuario.username, password=password)
     if user is None or not user.is_active:
+        registrar_fallo_login(identificador, request, usuario)
         raise AuthenticationFailed("Usuario o contraseña incorrectos.")
 
+    limpiar_intentos_login(user, request)
     login(request, user)
     request.session.set_expiry(60 * 60 * 24 * 30 if remember else 0)
     return Response({"user": UsuarioResumenSerializer(user).data})
@@ -115,12 +166,36 @@ def logout_api(request):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@extend_schema(
+    request=CambioPasswordSerializer,
+    responses={200: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT},
+    tags=["Autenticación"],
+    operation_id="auth_password",
+)
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def cambiar_password_api(request):
+    """Permite al usuario autenticado cambiar su propia contraseña."""
+    serializer = CambioPasswordSerializer(
+        data=request.data,
+        context={"request": request},
+    )
+    serializer.is_valid(raise_exception=True)
+
+    request.user.set_password(serializer.validated_data["passwordNueva"])
+    request.user.save(update_fields=["password", "actualizado_en"])
+    update_session_auth_hash(request, request.user)
+    return Response({"detail": "Contraseña actualizada correctamente."})
+
+
 # ---------------------------------------------------------------------------
 # Catálogos (administración)
 # ---------------------------------------------------------------------------
 @extend_schema(
     methods=["GET"],
     responses={200: AreaSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(listados.SEARCH_PARAM),
     tags=["Catálogos"],
     operation_id="areas_list",
 )
@@ -136,7 +211,8 @@ def logout_api(request):
 def areas_api(request):
     if request.method == "GET":
         areas = Area.objects.filter(activo=True)
-        return Response(AreaSerializer(areas, many=True).data)
+        areas = listados.filtrar_texto(request, areas, ["nombre"])
+        return listados.respuesta_listado(request, areas, AreaSerializer)
 
     serializer = AreaSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -146,7 +222,46 @@ def areas_api(request):
 
 @extend_schema(
     methods=["GET"],
+    responses={200: AreaSerializer},
+    tags=["Catálogos"],
+    operation_id="areas_retrieve",
+)
+@extend_schema(
+    methods=["PATCH"],
+    request=AreaSerializer,
+    responses={200: AreaSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Catálogos"],
+    operation_id="areas_partial_update",
+)
+@extend_schema(
+    methods=["PUT"],
+    request=AreaSerializer,
+    responses={200: AreaSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Catálogos"],
+    operation_id="areas_update",
+)
+@api_view(["GET", "PATCH", "PUT"])
+@permission_classes([EsAdministrador])
+def area_detalle_api(request, pk):
+    area = get_object_or_404(Area, pk=pk)
+    if request.method == "GET":
+        return Response(AreaSerializer(area).data)
+
+    serializer = AreaSerializer(
+        area,
+        data=request.data,
+        partial=request.method == "PATCH",
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)
+
+
+@extend_schema(
+    methods=["GET"],
     responses={200: EmpleadoSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(listados.SEARCH_PARAM),
     tags=["Catálogos"],
     operation_id="empleados_list",
 )
@@ -162,7 +277,21 @@ def areas_api(request):
 def empleados_api(request):
     if request.method == "GET":
         empleados = Empleado.objects.filter(activo=True).select_related("area")
-        return Response(EmpleadoSerializer(empleados, many=True).data)
+        empleados = listados.filtrar_texto(
+            request,
+            empleados,
+            [
+                "nombres",
+                "apellidos",
+                "documento",
+                "cargo",
+                "email",
+                "area__nombre",
+            ],
+        )
+        return listados.respuesta_listado(
+            request, empleados, EmpleadoSerializer
+        )
 
     serializer = EmpleadoSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -171,7 +300,48 @@ def empleados_api(request):
 
 
 @extend_schema(
+    methods=["GET"],
+    responses={200: EmpleadoSerializer},
+    tags=["Catálogos"],
+    operation_id="empleados_retrieve",
+)
+@extend_schema(
+    methods=["PATCH"],
+    request=EmpleadoSerializer,
+    responses={200: EmpleadoSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Catálogos"],
+    operation_id="empleados_partial_update",
+)
+@extend_schema(
+    methods=["PUT"],
+    request=EmpleadoSerializer,
+    responses={200: EmpleadoSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Catálogos"],
+    operation_id="empleados_update",
+)
+@api_view(["GET", "PATCH", "PUT"])
+@permission_classes([EsAdministrador])
+def empleado_detalle_api(request, pk):
+    empleado = get_object_or_404(
+        Empleado.objects.select_related("area"), pk=pk
+    )
+    if request.method == "GET":
+        return Response(EmpleadoSerializer(empleado).data)
+
+    serializer = EmpleadoSerializer(
+        empleado,
+        data=request.data,
+        partial=request.method == "PATCH",
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)
+
+
+@extend_schema(
     responses={200: UsuarioResumenSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(listados.SEARCH_PARAM),
     tags=["Catálogos"],
     operation_id="tecnicos_list",
 )
@@ -181,7 +351,14 @@ def tecnicos_api(request):
     tecnicos = Usuario.objects.filter(
         rol=Usuario.Rol.TECNICO, is_active=True
     ).order_by("first_name", "last_name", "username")
-    return Response(UsuarioResumenSerializer(tecnicos, many=True).data)
+    tecnicos = listados.filtrar_texto(
+        request,
+        tecnicos,
+        ["username", "first_name", "last_name", "email"],
+    )
+    return listados.respuesta_listado(
+        request, tecnicos, UsuarioResumenSerializer
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -190,6 +367,12 @@ def tecnicos_api(request):
 @extend_schema(
     methods=["GET"],
     responses={200: EquipoSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(
+        listados.SEARCH_PARAM,
+        listados.TIPO_PARAM,
+        listados.ESTADO_PARAM,
+    ),
     tags=["Equipos"],
     operation_id="equipos_list",
 )
@@ -205,7 +388,25 @@ def tecnicos_api(request):
 def equipos_api(request):
     if request.method == "GET":
         equipos = Equipo.objects.all()
-        return Response(EquipoSerializer(equipos, many=True).data)
+        equipos = listados.filtrar_texto(
+            request,
+            equipos,
+            [
+                "codigo_identificacion",
+                "marca",
+                "modelo",
+                "numero_serie",
+                "ubicacion",
+                "observaciones",
+            ],
+        )
+        equipos = listados.filtrar_choice(
+            request, equipos, "tipo", "tipo", Equipo.Tipo.values
+        )
+        equipos = listados.filtrar_choice(
+            request, equipos, "estado", "estado", Equipo.Estado.values
+        )
+        return listados.respuesta_listado(request, equipos, EquipoSerializer)
 
     serializer = EquipoSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -226,13 +427,27 @@ def equipos_api(request):
 
 @extend_schema(
     responses={200: EquipoSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(
+        listados.SEARCH_PARAM,
+        listados.TIPO_PARAM,
+    ),
     tags=["Equipos"],
     operation_id="equipos_disponibles",
 )
 @api_view(["GET"])
 @permission_classes([EsAdministrador])
 def equipos_disponibles_api(request):
-    return Response(EquipoSerializer(_equipos_disponibles(), many=True).data)
+    equipos = _equipos_disponibles()
+    equipos = listados.filtrar_texto(
+        request,
+        equipos,
+        ["codigo_identificacion", "marca", "modelo", "numero_serie"],
+    )
+    equipos = listados.filtrar_choice(
+        request, equipos, "tipo", "tipo", Equipo.Tipo.values
+    )
+    return listados.respuesta_listado(request, equipos, EquipoSerializer)
 
 
 def _equipos_disponibles():
@@ -337,6 +552,24 @@ def escaner_api(request, codigo):
             {"detail": f"No existe un equipo con el código {codigo}."},
             status=status.HTTP_404_NOT_FOUND,
         )
+    if request.user.es_solicitante:
+        tiene_asignacion = bool(
+            request.user.empleado_id
+            and equipo.asignaciones.filter(
+                empleado_id=request.user.empleado_id,
+                fecha_devolucion__isnull=True,
+            ).exists()
+        )
+        if not tiene_asignacion:
+            return Response(
+                {
+                    "detail": (
+                        "Solo puedes consultar con el escáner equipos que "
+                        "tengas asignados actualmente."
+                    )
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
     return Response(_ficha_equipo(equipo))
 
 
@@ -346,6 +579,11 @@ def escaner_api(request, codigo):
 @extend_schema(
     methods=["GET"],
     responses={200: AsignacionSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(
+        listados.SEARCH_PARAM,
+        listados.ESTADO_PARAM,
+    ),
     tags=["Asignaciones"],
     operation_id="asignaciones_list",
 )
@@ -366,7 +604,25 @@ def asignaciones_api(request):
             "registrado_por",
             "devuelto_por",
         ).all()
-        return Response(AsignacionSerializer(asignaciones, many=True).data)
+        asignaciones = listados.filtrar_texto(
+            request,
+            asignaciones,
+            [
+                "equipo__codigo_identificacion",
+                "equipo__marca",
+                "equipo__modelo",
+                "empleado__nombres",
+                "empleado__apellidos",
+                "empleado__documento",
+                "empleado__area__nombre",
+            ],
+        )
+        asignaciones = listados.filtrar_estado_asignacion(
+            request, asignaciones
+        )
+        return listados.respuesta_listado(
+            request, asignaciones, AsignacionSerializer
+        )
 
     serializer = AsignacionSerializer(
         data=request.data,
@@ -469,6 +725,13 @@ def devolver_asignacion_api(request, pk):
 @extend_schema(
     methods=["GET"],
     responses={200: MantenimientoSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(
+        listados.SEARCH_PARAM,
+        listados.TIPO_PARAM,
+        listados.RESULTADO_PARAM,
+        listados.TECNICO_PARAM,
+    ),
     tags=["Mantenimientos"],
     operation_id="mantenimientos_list",
 )
@@ -480,7 +743,7 @@ def devolver_asignacion_api(request, pk):
     operation_id="mantenimientos_create",
 )
 @api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([EsAdminOTecnico])
 def mantenimientos_api(request):
     if request.method == "GET":
         mantenimientos = Mantenimiento.objects.select_related(
@@ -489,9 +752,42 @@ def mantenimientos_api(request):
             "registrado_por",
         )
         if request.user.es_tecnico:
-            # Un técnico solo consulta sus propias intervenciones.
-            mantenimientos = mantenimientos.filter(registrado_por=request.user)
-        return Response(MantenimientoSerializer(mantenimientos, many=True).data)
+            # Un técnico consulta las intervenciones donde es responsable o las que registró.
+            mantenimientos = mantenimientos.filter(
+                Q(tecnico=request.user) | Q(registrado_por=request.user)
+            )
+        mantenimientos = listados.filtrar_texto(
+            request,
+            mantenimientos,
+            [
+                "equipo__codigo_identificacion",
+                "descripcion",
+                "observaciones",
+                "tecnico__username",
+                "tecnico__first_name",
+                "tecnico__last_name",
+            ],
+        )
+        mantenimientos = listados.filtrar_choice(
+            request,
+            mantenimientos,
+            "tipo",
+            "tipo",
+            Mantenimiento.Tipo.values,
+        )
+        mantenimientos = listados.filtrar_choice(
+            request,
+            mantenimientos,
+            "resultado",
+            "resultado",
+            Equipo.Estado.values,
+        )
+        mantenimientos = listados.filtrar_tecnico(
+            request, mantenimientos, "tecnico"
+        )
+        return listados.respuesta_listado(
+            request, mantenimientos, MantenimientoSerializer
+        )
 
     data = request.data.copy()
     if request.user.rol == Usuario.Rol.TECNICO:
@@ -519,7 +815,7 @@ def mantenimientos_api(request):
     operation_id="mantenimientos_retrieve",
 )
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([EsAdminOTecnico])
 def mantenimiento_detalle_api(request, pk):
     mantenimientos = Mantenimiento.objects.select_related(
         "equipo",
@@ -528,7 +824,9 @@ def mantenimiento_detalle_api(request, pk):
     )
     if request.user.es_tecnico:
         # Un técnico no puede consultar intervenciones de otros.
-        mantenimientos = mantenimientos.filter(registrado_por=request.user)
+        mantenimientos = mantenimientos.filter(
+            Q(tecnico=request.user) | Q(registrado_por=request.user)
+        )
     mantenimiento = get_object_or_404(mantenimientos, pk=pk)
     return Response(MantenimientoSerializer(mantenimiento).data)
 
@@ -536,6 +834,122 @@ def mantenimiento_detalle_api(request, pk):
 # ---------------------------------------------------------------------------
 # Estadísticas del tablero
 # ---------------------------------------------------------------------------
+MESES_CORTOS = (
+    "ene",
+    "feb",
+    "mar",
+    "abr",
+    "may",
+    "jun",
+    "jul",
+    "ago",
+    "sep",
+    "oct",
+    "nov",
+    "dic",
+)
+
+
+def _conteo_por_choices(choices, valores):
+    """Convierte un diccionario {código: total} en una lista con etiquetas."""
+    return [
+        {"codigo": codigo, "etiqueta": etiqueta, "total": valores.get(codigo, 0)}
+        for codigo, etiqueta in choices
+    ]
+
+
+def _actividad_mensual(queryset, limite=6):
+    """Totales por mes de los últimos ``limite`` meses con registros.
+
+    Se usan los meses con actividad (y no una ventana fija desde hoy) para que
+    el tablero siga siendo útil aunque la base tenga periodos sin registros.
+    """
+    filas = (
+        queryset.annotate(mes=TruncMonth("fecha"))
+        .values("mes")
+        .annotate(total=Count("id"))
+        .order_by("mes")
+    )
+    filas = [fila for fila in filas if fila["mes"]][-limite:]
+    return [
+        {
+            "mes": f"{fila['mes'].year:04d}-{fila['mes'].month:02d}",
+            "etiqueta": (
+                f"{MESES_CORTOS[fila['mes'].month - 1]} "
+                f"{fila['mes'].year % 100:02d}"
+            ),
+            "total": fila["total"],
+        }
+        for fila in filas
+    ]
+
+
+def _resumen_mantenimientos(queryset):
+    """Indicadores de mantenimiento reutilizables por ambos roles."""
+    conteo_tipos = dict(
+        queryset.values_list("tipo").annotate(total=Count("id"))
+    )
+    return {
+        "total": queryset.count(),
+        "revisiones": queryset.filter(
+            tipo=Mantenimiento.Tipo.REVISION
+        ).count(),
+        "reparaciones": queryset.filter(
+            tipo=Mantenimiento.Tipo.REPARACION
+        ).count(),
+        "operativos": queryset.filter(
+            resultado=Equipo.Estado.OPERATIVO
+        ).count(),
+        "porTipo": _conteo_por_choices(Mantenimiento.Tipo.choices, conteo_tipos),
+        "porMes": _actividad_mensual(queryset),
+        "recientes": [
+            _evento_mantenimiento(mantenimiento)
+            for mantenimiento in (
+                queryset.select_related("equipo", "tecnico")
+                .order_by("-fecha", "-id")[:5]
+            )
+        ],
+    }
+
+
+def _evento_mantenimiento(mantenimiento):
+    return {
+        "tipo": "mantenimiento",
+        "fecha": mantenimiento.fecha.isoformat(),
+        "titulo": mantenimiento.equipo.codigo_identificacion,
+        "detalle": mantenimiento.get_tipo_display(),
+        "responsable": mantenimiento.tecnico.nombre_completo,
+        "resultado": mantenimiento.get_resultado_display(),
+    }
+
+
+def _actividad_reciente(limite=6):
+    """Mezcla las últimas intervenciones y asignaciones del sistema."""
+    eventos = [
+        _evento_mantenimiento(mantenimiento)
+        for mantenimiento in (
+            Mantenimiento.objects.select_related("equipo", "tecnico")
+            .order_by("-fecha", "-id")[:limite]
+        )
+    ]
+    eventos.extend(
+        {
+            "tipo": "asignacion",
+            "fecha": asignacion.fecha_entrega.isoformat(),
+            "titulo": asignacion.equipo.codigo_identificacion,
+            "detalle": f"Asignado a {asignacion.empleado.nombre_completo}",
+            "responsable": asignacion.empleado.area.nombre,
+            "resultado": "Activa" if asignacion.activa else "Devuelta",
+        }
+        for asignacion in (
+            Asignacion.objects.select_related("equipo", "empleado__area")
+            .order_by("-fecha_entrega", "-id")[:limite]
+        )
+    )
+    eventos.sort(key=lambda evento: (evento["fecha"], evento["tipo"]), reverse=True)
+    return eventos[:limite]
+
+
 @extend_schema(
     responses={200: OpenApiTypes.OBJECT},
     tags=["Dashboard"],
@@ -544,68 +958,162 @@ def mantenimiento_detalle_api(request, pk):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def estadisticas_api(request):
+    if request.user.es_solicitante:
+        activas = (
+            Asignacion.objects.filter(
+                empleado_id=request.user.empleado_id,
+                fecha_devolucion__isnull=True,
+            ).count()
+            if request.user.empleado_id
+            else 0
+        )
+        solicitudes_qs = SolicitudMantenimiento.objects.filter(
+            solicitante=request.user
+        )
+        return Response(
+            {
+                "alcance": "solicitante",
+                "equiposAsignados": activas,
+                "solicitudes": {
+                    "total": solicitudes_qs.count(),
+                    "pendientes": solicitudes_qs.filter(
+                        estado=SolicitudMantenimiento.Estado.PENDIENTE
+                    ).count(),
+                    "enProceso": solicitudes_qs.filter(
+                        estado=SolicitudMantenimiento.Estado.EN_PROCESO
+                    ).count(),
+                    "resueltas": solicitudes_qs.filter(
+                        estado=SolicitudMantenimiento.Estado.RESUELTA
+                    ).count(),
+                },
+                "recientes": SolicitudMantenimientoSerializer(
+                    solicitudes_qs.select_related("equipo", "tecnico_asignado")[:5],
+                    many=True,
+                ).data,
+            }
+        )
+
+    equipos_qs = Equipo.objects.all()
+    total_equipos = equipos_qs.count()
+    operativos = equipos_qs.filter(estado=Equipo.Estado.OPERATIVO).count()
+    reparacion = equipos_qs.filter(
+        estado=Equipo.Estado.EN_REPARACION
+    ).count()
+    baja = equipos_qs.filter(estado=Equipo.Estado.DADO_DE_BAJA).count()
+    conteo_tipos = dict(
+        equipos_qs.values_list("tipo").annotate(total=Count("id"))
+    )
+
     equipos = {
-        "total": Equipo.objects.count(),
-        "operativos": Equipo.objects.filter(
-            estado=Equipo.Estado.OPERATIVO
-        ).count(),
-        "reparacion": Equipo.objects.filter(
-            estado=Equipo.Estado.EN_REPARACION
-        ).count(),
-        "baja": Equipo.objects.filter(
-            estado=Equipo.Estado.DADO_DE_BAJA
-        ).count(),
+        "total": total_equipos,
+        "operativos": operativos,
+        "reparacion": reparacion,
+        "baja": baja,
+        "porcentajeOperativo": (
+            round(operativos * 100 / total_equipos) if total_equipos else 0
+        ),
+        "porTipo": _conteo_por_choices(Equipo.Tipo.choices, conteo_tipos),
     }
 
     mantenimientos = Mantenimiento.objects.all()
     if request.user.es_tecnico:
-        # El técnico solo ve sus propios indicadores; el estado general de los
-        # equipos es contexto de su trabajo diario.
-        mantenimientos = mantenimientos.filter(registrado_por=request.user)
+        # El técnico solo ve sus propios indicadores (asignados o registrados);
+        # el estado general de los equipos es contexto de su trabajo diario.
+        mantenimientos = mantenimientos.filter(
+            Q(tecnico=request.user) | Q(registrado_por=request.user)
+        )
         return Response(
             {
+                "alcance": "tecnico",
                 "equipos": equipos,
-                "mantenimientos": {
-                    "total": mantenimientos.count(),
-                    "revisiones": mantenimientos.filter(
-                        tipo=Mantenimiento.Tipo.REVISION
-                    ).count(),
-                    "reparaciones": mantenimientos.filter(
-                        tipo=Mantenimiento.Tipo.REPARACION
-                    ).count(),
-                    "operativos": mantenimientos.filter(
-                        resultado=Equipo.Estado.OPERATIVO
-                    ).count(),
-                },
+                "mantenimientos": _resumen_mantenimientos(mantenimientos),
+                "actividad": [
+                    _evento_mantenimiento(mantenimiento)
+                    for mantenimiento in (
+                        mantenimientos.select_related("equipo", "tecnico")
+                        .order_by("-fecha", "-id")[:5]
+                    )
+                ],
             }
         )
 
+    hoy = timezone.localdate()
     activas = Asignacion.objects.filter(fecha_devolucion__isnull=True)
     disponibles = _equipos_disponibles().count()
     total_asignaciones = Asignacion.objects.count()
     total_activas = activas.count()
+    vencidas = activas.filter(fecha_devolucion_prevista__lt=hoy).count()
+    por_vencer = activas.filter(
+        fecha_devolucion_prevista__gte=hoy,
+        fecha_devolucion_prevista__lte=hoy + timedelta(days=7),
+    ).count()
+    areas = [
+        {"nombre": fila["empleado__area__nombre"], "total": fila["total"]}
+        for fila in (
+            activas.values("empleado__area__nombre")
+            .annotate(total=Count("id"))
+            .order_by("-total", "empleado__area__nombre")[:5]
+        )
+    ]
+    tecnicos = [
+        {
+            "username": fila["tecnico__username"],
+            "nombre": (
+                f"{fila['tecnico__first_name']} "
+                f"{fila['tecnico__last_name']}"
+            ).strip()
+            or fila["tecnico__username"],
+            "total": fila["total"],
+        }
+        for fila in (
+            mantenimientos.values(
+                "tecnico__username",
+                "tecnico__first_name",
+                "tecnico__last_name",
+            )
+            .annotate(total=Count("id"))
+            .order_by("-total", "tecnico__username")[:5]
+        )
+    ]
+    resumen_usuarios = {
+        "total": Usuario.objects.count(),
+        "activos": Usuario.objects.filter(is_active=True).count(),
+        "administradores": Usuario.objects.filter(
+            Q(rol=Usuario.Rol.ADMIN) | Q(is_superuser=True)
+        )
+        .distinct()
+        .count(),
+        "tecnicos": Usuario.objects.filter(
+            rol=Usuario.Rol.TECNICO, is_active=True
+        ).count(),
+    }
 
     return Response(
         {
+            "alcance": "administrador",
             "equipos": equipos,
             "asignaciones": {
                 "disponibles": disponibles,
                 "asignados": activas.values("equipo_id").distinct().count(),
                 "activas": total_activas,
                 "devueltas": total_asignaciones - total_activas,
+                "vencidas": vencidas,
+                "porVencer": por_vencer,
+                "tasaDevolucion": (
+                    round(
+                        (total_asignaciones - total_activas)
+                        * 100
+                        / total_asignaciones
+                    )
+                    if total_asignaciones
+                    else 0
+                ),
             },
-            "mantenimientos": {
-                "total": mantenimientos.count(),
-                "revisiones": mantenimientos.filter(
-                    tipo=Mantenimiento.Tipo.REVISION
-                ).count(),
-                "reparaciones": mantenimientos.filter(
-                    tipo=Mantenimiento.Tipo.REPARACION
-                ).count(),
-                "operativos": mantenimientos.filter(
-                    resultado=Equipo.Estado.OPERATIVO
-                ).count(),
-            },
+            "mantenimientos": _resumen_mantenimientos(mantenimientos),
+            "areas": areas,
+            "tecnicos": tecnicos,
+            "usuarios": resumen_usuarios,
+            "actividad": _actividad_reciente(),
         }
     )
 
@@ -616,6 +1124,11 @@ def estadisticas_api(request):
 @extend_schema(
     methods=["GET"],
     responses={200: UsuarioAdminSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(
+        listados.SEARCH_PARAM,
+        listados.ROL_PARAM,
+    ),
     tags=["Usuarios"],
     operation_id="usuarios_list",
 )
@@ -631,7 +1144,17 @@ def estadisticas_api(request):
 def usuarios_api(request):
     if request.method == "GET":
         usuarios = Usuario.objects.all().order_by("username")
-        return Response(UsuarioAdminSerializer(usuarios, many=True).data)
+        usuarios = listados.filtrar_texto(
+            request,
+            usuarios,
+            ["username", "first_name", "last_name", "email"],
+        )
+        usuarios = listados.filtrar_choice(
+            request, usuarios, "rol", "rol", Usuario.Rol.values
+        )
+        return listados.respuesta_listado(
+            request, usuarios, UsuarioAdminSerializer
+        )
 
     serializer = UsuarioAdminSerializer(
         data=request.data,
@@ -672,3 +1195,618 @@ def usuario_detalle_api(request, username):
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return Response(serializer.data)
+
+
+# ---------------------------------------------------------------------------
+# Mis equipos y Solicitudes de mantenimiento (Solicitante / TI)
+# ---------------------------------------------------------------------------
+@extend_schema(
+    responses={200: AsignacionSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(listados.SEARCH_PARAM),
+    tags=["Solicitante"],
+    operation_id="mis_equipos_list",
+)
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def mis_equipos_api(request):
+    if not request.user.empleado_id:
+        asignaciones = Asignacion.objects.none()
+    else:
+        asignaciones = (
+            Asignacion.objects.filter(
+                empleado_id=request.user.empleado_id,
+                fecha_devolucion__isnull=True,
+            )
+            .select_related(
+                "equipo",
+                "empleado__area",
+                "registrado_por",
+                "devuelto_por",
+            )
+            .order_by("-fecha_entrega", "-id")
+        )
+        asignaciones = listados.filtrar_texto(
+            request,
+            asignaciones,
+            [
+                "equipo__codigo_identificacion",
+                "equipo__marca",
+                "equipo__modelo",
+            ],
+        )
+    return listados.respuesta_listado(
+        request, asignaciones, AsignacionSerializer
+    )
+
+
+def _solicitudes_para_usuario(user):
+    qs = SolicitudMantenimiento.objects.select_related(
+        "equipo", "solicitante", "tecnico_asignado", "mantenimiento"
+    )
+    if user.es_admin:
+        return qs
+    if user.es_tecnico:
+        return qs.filter(
+            Q(tecnico_asignado=user)
+            | Q(estado=SolicitudMantenimiento.Estado.PENDIENTE)
+        )
+    return qs.filter(solicitante=user)
+
+
+@extend_schema(
+    methods=["GET"],
+    responses={200: SolicitudMantenimientoSerializer(many=True)},
+    description=listados.DESCRIPCION_LISTADO,
+    parameters=listados.parametros_listado(
+        listados.SEARCH_PARAM,
+        listados.ESTADO_PARAM,
+        listados.PRIORIDAD_PARAM,
+        listados.TECNICO_PARAM,
+    ),
+    tags=["Solicitudes"],
+    operation_id="solicitudes_list",
+)
+@extend_schema(
+    methods=["POST"],
+    request=SolicitudMantenimientoSerializer,
+    responses={
+        201: SolicitudMantenimientoSerializer,
+        400: OpenApiTypes.OBJECT,
+        403: OpenApiTypes.OBJECT,
+    },
+    tags=["Solicitudes"],
+    operation_id="solicitudes_create",
+)
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def solicitudes_api(request):
+    if request.method == "GET":
+        solicitudes = _solicitudes_para_usuario(request.user)
+        solicitudes = listados.filtrar_texto(
+            request,
+            solicitudes,
+            [
+                "equipo__codigo_identificacion",
+                "descripcion",
+                "solicitante__username",
+                "solicitante__first_name",
+                "solicitante__last_name",
+                "tecnico_asignado__username",
+            ],
+        )
+        solicitudes = listados.filtrar_choice(
+            request,
+            solicitudes,
+            "estado",
+            "estado",
+            SolicitudMantenimiento.Estado.values,
+        )
+        solicitudes = listados.filtrar_choice(
+            request,
+            solicitudes,
+            "prioridad",
+            "prioridad",
+            SolicitudMantenimiento.Prioridad.values,
+        )
+        solicitudes = listados.filtrar_tecnico(
+            request, solicitudes, "tecnico_asignado"
+        )
+        return listados.respuesta_listado(
+            request, solicitudes, SolicitudMantenimientoSerializer
+        )
+
+    if not (request.user.es_solicitante or request.user.es_admin):
+        return Response(
+            {
+                "detail": (
+                    "Solo un solicitante o administrador puede registrar "
+                    "solicitudes de mantenimiento."
+                )
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    serializer = SolicitudMantenimientoSerializer(
+        data=request.data,
+        context={"request": request},
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(
+    methods=["GET"],
+    responses={200: SolicitudMantenimientoSerializer},
+    tags=["Solicitudes"],
+    operation_id="solicitudes_retrieve",
+)
+@extend_schema(
+    methods=["PATCH"],
+    request=SolicitudMantenimientoSerializer,
+    responses={200: SolicitudMantenimientoSerializer, 400: OpenApiTypes.OBJECT},
+    tags=["Solicitudes"],
+    operation_id="solicitudes_partial_update",
+)
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated])
+def solicitud_detalle_api(request, pk):
+    solicitud = get_object_or_404(
+        _solicitudes_para_usuario(request.user),
+        pk=pk,
+    )
+    if request.method == "GET":
+        return Response(SolicitudMantenimientoSerializer(solicitud).data)
+
+    serializer = SolicitudMantenimientoSerializer(
+        solicitud,
+        data=request.data,
+        partial=True,
+        context={"request": request},
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)
+
+
+# ---------------------------------------------------------------------------
+# Mi perfil (datos estrictamente del usuario autenticado)
+# ---------------------------------------------------------------------------
+def _tarjeta_perfil(clave, etiqueta, valor, icono, tono):
+    return {
+        "clave": clave,
+        "etiqueta": etiqueta,
+        "valor": valor,
+        "icono": icono,
+        "tono": tono,
+    }
+
+
+def _perfil_base(user):
+    return {
+        "usuario": PerfilUsuarioSerializer(user).data,
+        "empleado": (
+            EmpleadoSerializer(user.empleado).data if user.empleado_id else None
+        ),
+    }
+
+
+def _equipos_activos_usuario(user):
+    if not user.empleado_id:
+        return Asignacion.objects.none()
+    return (
+        Asignacion.objects.filter(
+            empleado_id=user.empleado_id,
+            fecha_devolucion__isnull=True,
+        )
+        .select_related(
+            "equipo",
+            "empleado__area",
+            "registrado_por",
+            "devuelto_por",
+        )
+        .order_by("-fecha_entrega", "-id")
+    )
+
+
+def _perfil_solicitante(user):
+    equipos = list(_equipos_activos_usuario(user))
+    solicitudes = list(
+        SolicitudMantenimiento.objects.filter(solicitante=user)
+        .select_related("equipo", "solicitante", "tecnico_asignado", "mantenimiento")
+        .order_by("-creado_en", "-id")
+    )
+    return {
+        **_perfil_base(user),
+        "tarjetas": [
+            _tarjeta_perfil(
+                "equipos_activos",
+                "Equipos a cargo",
+                len(equipos),
+                "bi-laptop",
+                "iris",
+            ),
+            _tarjeta_perfil(
+                "solicitudes_pendientes",
+                "Solicitudes pendientes",
+                sum(
+                    1
+                    for solicitud in solicitudes
+                    if solicitud.estado == SolicitudMantenimiento.Estado.PENDIENTE
+                ),
+                "bi-hourglass-split",
+                "ambar",
+            ),
+            _tarjeta_perfil(
+                "solicitudes_proceso",
+                "En proceso",
+                sum(
+                    1
+                    for solicitud in solicitudes
+                    if solicitud.estado
+                    == SolicitudMantenimiento.Estado.EN_PROCESO
+                ),
+                "bi-tools",
+                "azul",
+            ),
+            _tarjeta_perfil(
+                "solicitudes_resueltas",
+                "Resueltas",
+                sum(
+                    1
+                    for solicitud in solicitudes
+                    if solicitud.estado == SolicitudMantenimiento.Estado.RESUELTA
+                ),
+                "bi-check-circle",
+                "menta",
+            ),
+        ],
+        "equipos": AsignacionSerializer(equipos, many=True).data,
+        "solicitudes": SolicitudMantenimientoSerializer(
+            solicitudes[:8], many=True
+        ).data,
+        "solicitudesAsignadas": [],
+        "intervenciones": [],
+        "actividad": [],
+    }
+
+
+def _perfil_tecnico(user):
+    intervenciones = Mantenimiento.objects.filter(
+        Q(tecnico=user) | Q(registrado_por=user)
+    )
+    solicitudes_asignadas = (
+        SolicitudMantenimiento.objects.filter(tecnico_asignado=user)
+        .exclude(
+            estado__in=(
+                SolicitudMantenimiento.Estado.RESUELTA,
+                SolicitudMantenimiento.Estado.CANCELADA,
+            )
+        )
+        .select_related("equipo", "solicitante", "tecnico_asignado", "mantenimiento")
+        .order_by("-creado_en", "-id")
+    )
+    hoy = timezone.localdate()
+    intervenciones_mes = intervenciones.filter(
+        fecha__year=hoy.year,
+        fecha__month=hoy.month,
+    ).count()
+    equipos_atendidos = intervenciones.values("equipo_id").distinct().count()
+    intervenciones_recientes = (
+        intervenciones.select_related(
+            "equipo",
+            "tecnico",
+            "registrado_por",
+            "solicitud_origen",
+        )
+        .order_by("-fecha", "-id")[:8]
+    )
+    return {
+        **_perfil_base(user),
+        "tarjetas": [
+            _tarjeta_perfil(
+                "intervenciones",
+                "Intervenciones",
+                intervenciones.count(),
+                "bi-clipboard-check",
+                "iris",
+            ),
+            _tarjeta_perfil(
+                "solicitudes_asignadas",
+                "Solicitudes abiertas",
+                solicitudes_asignadas.count(),
+                "bi-life-preserver",
+                "ambar",
+            ),
+            _tarjeta_perfil(
+                "equipos_atendidos",
+                "Equipos atendidos",
+                equipos_atendidos,
+                "bi-hdd-stack",
+                "azul",
+            ),
+            _tarjeta_perfil(
+                "intervenciones_mes",
+                "Este mes",
+                intervenciones_mes,
+                "bi-calendar-check",
+                "menta",
+            ),
+        ],
+        "equipos": AsignacionSerializer(
+            _equipos_activos_usuario(user), many=True
+        ).data,
+        "solicitudes": [],
+        "solicitudesAsignadas": SolicitudMantenimientoSerializer(
+            solicitudes_asignadas[:8], many=True
+        ).data,
+        "intervenciones": MantenimientoSerializer(
+            intervenciones_recientes, many=True
+        ).data,
+        "actividad": [],
+    }
+
+
+def _perfil_admin(user):
+    asignaciones = Asignacion.objects.filter(registrado_por=user)
+    mantenimientos = Mantenimiento.objects.filter(
+        Q(registrado_por=user) | Q(tecnico=user)
+    )
+    total_asignaciones = asignaciones.count()
+    total_mantenimientos = mantenimientos.count()
+
+    actividad = []
+    for asignacion in asignaciones.select_related(
+        "equipo", "empleado__area"
+    ).order_by("-fecha_entrega", "-id")[:8]:
+        actividad.append(
+            {
+                "tipo": "asignacion",
+                "fecha": asignacion.fecha_entrega.isoformat(),
+                "titulo": (
+                    f"{asignacion.equipo.codigo_identificacion} · "
+                    f"{asignacion.empleado.nombre_completo}"
+                ),
+                "detalle": (
+                    "Entrega de equipo"
+                    if asignacion.activa
+                    else "Asignación con devolución registrada"
+                ),
+                "resultado": "Activa" if asignacion.activa else "Devuelta",
+                "resultadoCodigo": (
+                    "ACTIVA" if asignacion.activa else "DEVUELTA"
+                ),
+                "icono": "bi-arrow-left-right",
+            }
+        )
+
+    for mantenimiento in mantenimientos.select_related(
+        "equipo", "tecnico", "solicitud_origen"
+    ).order_by("-fecha", "-id")[:8]:
+        descripcion_equipo = (
+            f"{mantenimiento.equipo.get_tipo_display()} "
+            f"{mantenimiento.equipo.marca} {mantenimiento.equipo.modelo}"
+        ).strip()
+        actividad.append(
+            {
+                "tipo": "mantenimiento",
+                "fecha": mantenimiento.fecha.isoformat(),
+                "titulo": (
+                    f"{mantenimiento.equipo.codigo_identificacion} · "
+                    f"{mantenimiento.tecnico.nombre_completo}"
+                ),
+                "detalle": (
+                    f"{mantenimiento.get_tipo_display()} · "
+                    f"{descripcion_equipo}"
+                ),
+                "resultado": mantenimiento.get_resultado_display(),
+                "resultadoCodigo": mantenimiento.resultado,
+                "icono": "bi-tools",
+            }
+        )
+
+    actividad.sort(key=lambda item: item["fecha"], reverse=True)
+
+    return {
+        **_perfil_base(user),
+        "tarjetas": [
+            _tarjeta_perfil(
+                "asignaciones_registradas",
+                "Asignaciones registradas",
+                total_asignaciones,
+                "bi-arrow-left-right",
+                "iris",
+            ),
+            _tarjeta_perfil(
+                "mantenimientos_registrados",
+                "Mantenimientos registrados",
+                total_mantenimientos,
+                "bi-tools",
+                "ambar",
+            ),
+            _tarjeta_perfil(
+                "acciones_registradas",
+                "Acciones de equipos",
+                total_asignaciones + total_mantenimientos,
+                "bi-activity",
+                "azul",
+            ),
+        ],
+        "equipos": AsignacionSerializer(
+            _equipos_activos_usuario(user), many=True
+        ).data,
+        "solicitudes": [],
+        "solicitudesAsignadas": [],
+        "intervenciones": [],
+        "actividad": actividad[:8],
+    }
+
+
+def _perfil_completo(user):
+    if user.es_admin:
+        return _perfil_admin(user)
+    if user.es_tecnico:
+        return _perfil_tecnico(user)
+    return _perfil_solicitante(user)
+
+
+@extend_schema(
+    methods=["get"],
+    responses={200: OpenApiTypes.OBJECT},
+    tags=["Perfil"],
+    operation_id="perfil_me",
+)
+@extend_schema(
+    methods=["patch"],
+    request=PerfilEdicionSerializer,
+    responses={200: OpenApiTypes.OBJECT, 400: OpenApiTypes.OBJECT},
+    tags=["Perfil"],
+    operation_id="perfil_editar",
+)
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated])
+def perfil_api(request):
+    """Consulta y autoedición del perfil del usuario autenticado."""
+    if request.method == "PATCH":
+        serializer = PerfilEdicionSerializer(
+            request.user,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+    return Response(_perfil_completo(request.user))
+
+
+# ---------------------------------------------------------------------------
+# Auditoría y trazabilidad (solo administración)
+# ---------------------------------------------------------------------------
+@extend_schema(
+    responses={200: OpenApiTypes.OBJECT},
+    tags=["Auditoría"],
+    operation_id="auditoria_list",
+)
+@api_view(["GET"])
+@permission_classes([EsAdministrador])
+def auditoria_api(request):
+    """Consolida la bitácora de trazabilidad del sistema para el administrador."""
+    tipo_filtro = str(request.query_params.get("tipo") or "").strip().lower()
+    desde = str(request.query_params.get("desde") or "").strip()
+    hasta = str(request.query_params.get("hasta") or "").strip()
+
+    eventos = []
+
+    for eq in Equipo.objects.all():
+        eventos.append(
+            {
+                "fecha": eq.actualizado_en.isoformat(),
+                "modulo": "equipo",
+                "moduloLabel": "Equipo",
+                "referencia": eq.codigo_identificacion,
+                "detalle": f"{eq.get_tipo_display()} {eq.marca} {eq.modelo}".strip(),
+                "responsable": eq.ubicacion or "Inventario TI",
+                "resultado": eq.get_estado_display(),
+            }
+        )
+
+    for asg in Asignacion.objects.select_related(
+        "equipo", "empleado__area", "registrado_por", "devuelto_por"
+    ):
+        eventos.append(
+            {
+                "fecha": asg.creado_en.isoformat(),
+                "modulo": "asignacion",
+                "moduloLabel": "Asignación",
+                "referencia": asg.equipo.codigo_identificacion,
+                "detalle": f"Entregado a {asg.empleado.nombre_completo} ({asg.empleado.area.nombre})",
+                "responsable": asg.registrado_por.nombre_completo,
+                "resultado": "Activa" if asg.activa else "Devuelta",
+            }
+        )
+        if asg.fecha_devolucion:
+            eventos.append(
+                {
+                    "fecha": asg.actualizado_en.isoformat(),
+                    "modulo": "devolucion",
+                    "moduloLabel": "Devolución",
+                    "referencia": asg.equipo.codigo_identificacion,
+                    "detalle": f"Devuelto por {asg.empleado.nombre_completo}",
+                    "responsable": (
+                        asg.devuelto_por.nombre_completo
+                        if asg.devuelto_por
+                        else asg.registrado_por.nombre_completo
+                    ),
+                    "resultado": "Devuelta",
+                }
+            )
+
+    for mant in Mantenimiento.objects.select_related(
+        "equipo", "tecnico", "registrado_por"
+    ):
+        eventos.append(
+            {
+                "fecha": mant.creado_en.isoformat(),
+                "modulo": "mantenimiento",
+                "moduloLabel": "Mantenimiento",
+                "referencia": mant.equipo.codigo_identificacion,
+                "detalle": f"{mant.get_tipo_display()}: {mant.descripcion[:80]}",
+                "responsable": mant.tecnico.nombre_completo,
+                "resultado": f"{mant.get_estado_anterior_display()} → {mant.get_estado_nuevo_display()}",
+            }
+        )
+
+    for sol in SolicitudMantenimiento.objects.select_related(
+        "equipo", "solicitante", "tecnico_asignado"
+    ):
+        eventos.append(
+            {
+                "fecha": sol.creado_en.isoformat(),
+                "modulo": "solicitud",
+                "moduloLabel": "Solicitud",
+                "referencia": f"#{sol.pk} · {sol.equipo.codigo_identificacion}",
+                "detalle": sol.descripcion[:80],
+                "responsable": sol.solicitante.nombre_completo,
+                "resultado": sol.get_estado_display(),
+            }
+        )
+
+    for usr in Usuario.objects.all():
+        eventos.append(
+            {
+                "fecha": usr.actualizado_en.isoformat(),
+                "modulo": "usuario",
+                "moduloLabel": "Usuario",
+                "referencia": usr.username,
+                "detalle": f"{usr.nombre_completo} ({usr.get_rol_display()})",
+                "responsable": "Administración",
+                "resultado": "Activa" if usr.is_active else "Inactiva",
+            }
+        )
+
+    if tipo_filtro:
+        eventos = [e for e in eventos if e["modulo"] == tipo_filtro]
+    if desde:
+        eventos = [e for e in eventos if e["fecha"][:10] >= desde]
+    if hasta:
+        eventos = [e for e in eventos if e["fecha"][:10] <= hasta]
+
+    eventos.sort(key=lambda e: e["fecha"], reverse=True)
+
+    hoy = timezone.localdate()
+    resumen = {
+        "totalEventos": len(eventos),
+        "equiposDadosDeBaja": Equipo.objects.filter(
+            estado=Equipo.Estado.DADO_DE_BAJA
+        ).count(),
+        "asignacionesVencidas": Asignacion.objects.filter(
+            fecha_devolucion__isnull=True,
+            fecha_devolucion_prevista__lt=hoy,
+        ).count(),
+        "solicitudesPendientes": SolicitudMantenimiento.objects.filter(
+            estado=SolicitudMantenimiento.Estado.PENDIENTE
+        ).count(),
+        "usuariosInactivos": Usuario.objects.filter(is_active=False).count(),
+    }
+
+    return Response({"resumen": resumen, "eventos": eventos})

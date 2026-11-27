@@ -55,7 +55,7 @@ async function main() {
   await screenshot(page, '01-login.png', { fullPage: true });
 
   // ----- Sesión del administrador -----
-  await page.fill('#username', 'admin');
+  await page.fill('#username', 'admin@ticontrol.local');
   await page.fill('#password', 'admin123');
   await page.click('#loginBtn');
   await page.waitForURL('**/panel.html');
@@ -129,7 +129,7 @@ async function main() {
 
   await pageTecnico.goto('/panel.html?seccion=equipos');
   await pageTecnico.locator('#loginBtn').waitFor({ state: 'visible' });
-  await pageTecnico.fill('#username', 'tecnico');
+  await pageTecnico.fill('#username', 'luis.garcia@ticontrol.local');
   await pageTecnico.fill('#password', 'tec123');
   await pageTecnico.click('#loginBtn');
   await pageTecnico.waitForURL('**/panel.html?seccion=equipos');

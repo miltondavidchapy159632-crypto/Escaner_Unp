@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../theme.dart';
@@ -37,7 +37,8 @@ class EquipoDetalleScreen extends StatelessWidget {
                       Expanded(
                         child: Text(
                           equipo.descripcion,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w800),
                         ),
                       ),
                       PillEstado(estado: equipo.estado),
@@ -50,8 +51,13 @@ class EquipoDetalleScreen extends StatelessWidget {
                   _fila('Serie', equipo.serie),
                   _fila('Adquisición', equipo.fechaAdquisicion),
                   _fila('Ubicación', equipo.ubicacion),
-                  _fila('Observaciones', equipo.observaciones.isEmpty ? '—' : equipo.observaciones),
-                  _fila('Responsable', equipo.responsable ?? 'Sin asignación activa'),
+                  _fila(
+                      'Observaciones',
+                      equipo.observaciones.isEmpty
+                          ? '—'
+                          : equipo.observaciones),
+                  _fila('Responsable',
+                      equipo.responsable ?? 'Sin asignación activa'),
                 ],
               ),
             ),
@@ -72,9 +78,12 @@ class EquipoDetalleScreen extends StatelessWidget {
               Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  leading: const Icon(Icons.history_rounded, color: ctTextoSuave),
-                  title: Text('${m.tipo.etiqueta} · ${m.fecha}', style: const TextStyle(fontSize: 13)),
-                  subtitle: Text(m.descripcion, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  leading:
+                      const Icon(Icons.history_rounded, color: ctTextoSuave),
+                  title: Text('${m.tipo.etiqueta} · ${m.fecha}',
+                      style: const TextStyle(fontSize: 13)),
+                  subtitle: Text(m.descripcion,
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
                   trailing: PillEstado(estado: m.resultado),
                 ),
               ),
@@ -91,7 +100,8 @@ class EquipoDetalleScreen extends StatelessWidget {
         children: [
           SizedBox(
             width: 120,
-            child: Text(etiqueta, style: const TextStyle(color: ctTextoMudo, fontSize: 12.5)),
+            child: Text(etiqueta,
+                style: const TextStyle(color: ctTextoMudo, fontSize: 12.5)),
           ),
           Expanded(
             child: Text(valor, style: const TextStyle(fontSize: 13)),
@@ -112,9 +122,9 @@ class EquipoDetalleScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
+              const Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const [
+                children: [
                   Text(
                     'CONTROL TI',
                     style: TextStyle(
@@ -126,7 +136,8 @@ class EquipoDetalleScreen extends StatelessWidget {
                   ),
                   Text(
                     'INVENTARIO',
-                    style: TextStyle(color: Colors.black54, fontSize: 9, letterSpacing: 1),
+                    style: TextStyle(
+                        color: Colors.black54, fontSize: 9, letterSpacing: 1),
                   ),
                 ],
               ),
@@ -147,9 +158,9 @@ class EquipoDetalleScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border.all(color: Colors.black),
                 ),
-                child: Row(
+                child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  children: const [
+                  children: [
                     Icon(Icons.qr_code_rounded, color: Colors.black, size: 28),
                     SizedBox(width: 8),
                     Text(

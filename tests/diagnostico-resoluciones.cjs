@@ -10,7 +10,7 @@ async function revisar(ancho) {
   const context = await browser.newContext({ viewport: { width: ancho, height: 768 } });
   const page = await context.newPage();
   await page.goto(`${BASE}/`);
-  await page.fill('#username', 'admin');
+  await page.fill('#username', 'admin@ticontrol.local');
   await page.fill('#password', 'admin123');
   await page.click('#loginBtn');
   await page.waitForURL('**/panel.html');

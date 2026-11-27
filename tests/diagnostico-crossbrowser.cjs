@@ -37,7 +37,7 @@ async function medir(nombre, browserType) {
   });
 
   // Login → panel
-  await page.fill('#username', 'admin');
+  await page.fill('#username', 'admin@ticontrol.local');
   await page.fill('#password', 'admin123');
   await page.click('#loginBtn');
   await page.waitForURL('**/panel.html');

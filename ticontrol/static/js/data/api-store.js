@@ -91,6 +91,27 @@
       return api.post('/mantenimientos/', payload);
     },
 
+    // ---------- Mis equipos y Solicitudes ----------
+    listMisEquipos() {
+      return api.get('/mis-equipos/');
+    },
+
+    listSolicitudes() {
+      return api.get('/solicitudes/');
+    },
+
+    getSolicitud(id) {
+      return api.get(`/solicitudes/${idUrl(id)}/`);
+    },
+
+    createSolicitud(payload) {
+      return api.post('/solicitudes/', payload);
+    },
+
+    updateSolicitud(id, payload) {
+      return api.patch(`/solicitudes/${idUrl(id)}/`, payload);
+    },
+
     // ---------- Usuarios (solo administración) ----------
     listUsuarios() {
       return api.get('/usuarios/');
@@ -112,6 +133,16 @@
     // ---------- Estadísticas ----------
     stats() {
       return api.get('/estadisticas/');
+    },
+
+    // ---------- Auditoría (solo administración) ----------
+    getAuditoria(params) {
+      const qs = new URLSearchParams();
+      if (params && params.tipo) qs.set('tipo', params.tipo);
+      if (params && params.desde) qs.set('desde', params.desde);
+      if (params && params.hasta) qs.set('hasta', params.hasta);
+      const query = qs.toString();
+      return api.get(`/auditoria/${query ? `?${query}` : ''}`);
     },
 
     // ---------- Utilidades de presentación ----------

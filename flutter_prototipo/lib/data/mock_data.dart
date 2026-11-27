@@ -4,9 +4,12 @@ import '../models/models.dart';
 /// Son listas mutables para que las pantallas del prototipo puedan
 /// registrar intervenciones y usuarios en memoria durante la demo.
 final List<UsuarioApp> usuariosMock = [
-  UsuarioApp(username: 'admin', nombre: 'Administrador TI', rol: RolUsuario.admin),
-  UsuarioApp(username: 'tecnico', nombre: 'Luis García', rol: RolUsuario.tecnico),
-  UsuarioApp(username: 'psanchez', nombre: 'Pedro Sánchez', rol: RolUsuario.tecnico),
+  UsuarioApp(
+      username: 'admin', nombre: 'Administrador TI', rol: RolUsuario.admin),
+  UsuarioApp(
+      username: 'tecnico', nombre: 'Luis García', rol: RolUsuario.tecnico),
+  UsuarioApp(
+      username: 'psanchez', nombre: 'Pedro Sánchez', rol: RolUsuario.tecnico),
   UsuarioApp(username: 'rdiaz', nombre: 'Rosa Díaz', rol: RolUsuario.tecnico),
 ];
 
@@ -27,7 +30,8 @@ final List<Equipo> equiposMock = [
         equipoCodigo: 'TI-LAP-001',
         tecnicoNombre: 'Luis García',
         tipo: TipoMantenimiento.actualizacion,
-        descripcion: 'Ampliación de RAM a 16 GB y actualización del sistema operativo.',
+        descripcion:
+            'Ampliación de RAM a 16 GB y actualización del sistema operativo.',
         resultado: EstadoEquipo.operativo,
       ),
     ],
@@ -68,7 +72,8 @@ final List<Equipo> equiposMock = [
         equipoCodigo: 'TI-PC-003',
         tecnicoNombre: 'Pedro Sánchez',
         tipo: TipoMantenimiento.revision,
-        descripcion: 'Revisión preventiva: limpieza interna y verificación de antivirus.',
+        descripcion:
+            'Revisión preventiva: limpieza interna y verificación de antivirus.',
         resultado: EstadoEquipo.operativo,
       ),
     ],
@@ -150,7 +155,8 @@ final List<Equipo> equiposMock = [
         equipoCodigo: 'TI-PC-008',
         tecnicoNombre: 'Luis García',
         tipo: TipoMantenimiento.revision,
-        descripcion: 'Diagnóstico por reinicios aleatorios: sobrecalentamiento de CPU.',
+        descripcion:
+            'Diagnóstico por reinicios aleatorios: sobrecalentamiento de CPU.',
         resultado: EstadoEquipo.enReparacion,
       ),
     ],
@@ -201,16 +207,27 @@ Map<String, int> estadisticas(bool esAdmin) {
   final equipos = equiposMock;
   final mantenimientos = esAdmin
       ? mantenimientosMock
-      : mantenimientosMock.where((m) => m.tecnicoNombre == 'Luis García').toList();
+      : mantenimientosMock
+          .where((m) => m.tecnicoNombre == 'Luis García')
+          .toList();
   return {
     'equipos': equipos.length,
-    'operativos': equipos.where((e) => e.estado == EstadoEquipo.operativo).length,
-    'reparacion': equipos.where((e) => e.estado == EstadoEquipo.enReparacion).length,
+    'operativos':
+        equipos.where((e) => e.estado == EstadoEquipo.operativo).length,
+    'reparacion':
+        equipos.where((e) => e.estado == EstadoEquipo.enReparacion).length,
     'baja': equipos.where((e) => e.estado == EstadoEquipo.dadoDeBaja).length,
     'intervenciones': mantenimientos.length,
-    'revisiones': mantenimientos.where((m) => m.tipo == TipoMantenimiento.revision).length,
-    'reparaciones': mantenimientos.where((m) => m.tipo == TipoMantenimiento.reparacion).length,
-    'disponibles': equipos.where((e) => e.estado == EstadoEquipo.operativo && e.responsable == null).length,
+    'revisiones': mantenimientos
+        .where((m) => m.tipo == TipoMantenimiento.revision)
+        .length,
+    'reparaciones': mantenimientos
+        .where((m) => m.tipo == TipoMantenimiento.reparacion)
+        .length,
+    'disponibles': equipos
+        .where(
+            (e) => e.estado == EstadoEquipo.operativo && e.responsable == null)
+        .length,
     'asignadas': asignacionesMock.where((a) => a.activa).length,
     'devueltas': asignacionesMock.where((a) => !a.activa).length,
   };

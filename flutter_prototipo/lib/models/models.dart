@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
@@ -21,7 +21,7 @@ extension EstadoEquipoX on EstadoEquipo {
   Color get colorPill => switch (this) {
         EstadoEquipo.operativo => ctExito,
         EstadoEquipo.enReparacion => ctAviso,
-        EstadoEquipo.dadoDeBaja => Color(0xFF94A3B8),
+        EstadoEquipo.dadoDeBaja => const Color(0xFF94A3B8),
       };
 }
 
@@ -39,10 +39,55 @@ extension TipoMantenimientoX on TipoMantenimiento {
 }
 
 /// Roles del sistema.
-enum RolUsuario { admin, tecnico }
+enum RolUsuario { admin, tecnico, solicitante }
 
 extension RolUsuarioX on RolUsuario {
-  String get etiqueta => this == RolUsuario.admin ? 'Administrador' : 'Técnico';
+  String get etiqueta => switch (this) {
+        RolUsuario.admin => 'Administrador',
+        RolUsuario.tecnico => 'Técnico',
+        RolUsuario.solicitante => 'Solicitante',
+      };
+}
+
+enum PrioridadSolicitud { baja, media, alta }
+
+extension PrioridadSolicitudX on PrioridadSolicitud {
+  String get etiqueta => switch (this) {
+        PrioridadSolicitud.baja => 'Baja',
+        PrioridadSolicitud.media => 'Media',
+        PrioridadSolicitud.alta => 'Alta',
+      };
+}
+
+enum EstadoSolicitud { pendiente, enProceso, resuelta, cancelada }
+
+extension EstadoSolicitudX on EstadoSolicitud {
+  String get etiqueta => switch (this) {
+        EstadoSolicitud.pendiente => 'Pendiente',
+        EstadoSolicitud.enProceso => 'En proceso',
+        EstadoSolicitud.resuelta => 'Resuelta',
+        EstadoSolicitud.cancelada => 'Cancelada',
+      };
+}
+
+class SolicitudMantenimiento {
+  SolicitudMantenimiento({
+    required this.id,
+    required this.equipoCodigo,
+    required this.solicitante,
+    required this.descripcion,
+    this.prioridad = PrioridadSolicitud.media,
+    this.estado = EstadoSolicitud.pendiente,
+    this.tecnicoAsignado,
+  });
+
+  final int id;
+  final String equipoCodigo;
+  final String solicitante;
+  final String descripcion;
+  PrioridadSolicitud prioridad;
+  EstadoSolicitud estado;
+  String? tecnicoAsignado;
 }
 
 class Equipo {
@@ -117,12 +162,14 @@ class UsuarioApp {
     required this.username,
     required this.nombre,
     required this.rol,
+    this.empleadoId,
     this.activo = true,
   });
 
   final String username;
   final String nombre;
   RolUsuario rol;
+  int? empleadoId;
   bool activo;
 
   String get iniciales {
