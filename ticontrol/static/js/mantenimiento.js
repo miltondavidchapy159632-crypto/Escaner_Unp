@@ -30,11 +30,13 @@
   const btnSubmit = form.querySelector('button[type="submit"]');
   const inputBuscar = document.getElementById('manBuscar');
   const btnLimpiarBuscar = document.getElementById('manBuscarLimpiar');
+  const filtroFacultad = document.getElementById('manFiltroFacultad');
 
   let tabla = null;
   let mantenimientos = [];
   let equiposCatalogo = [];
   let solicitudesAbiertas = [];
+  let consultaTecnicos = 0;
   let conectado = false;
 
   async function init() {
@@ -100,27 +102,72 @@
     selectSolicitud.innerHTML = opts.join('');
   }
 
-  function actualizarInfoEquipo() {
+  async function actualizarInfoEquipo() {
     if (!infoEquipo) return;
     const codigo = TI.utils.normalizeCode(selectEquipo.value);
+    const consulta = ++consultaTecnicos;
     poblarSolicitudesEquipo(codigo);
     const eq = equiposCatalogo.find((e) => TI.utils.normalizeCode(e.codigo) === codigo);
     if (!eq) {
       infoEquipo.classList.add('d-none');
       infoEquipo.innerHTML = '';
+      if (esAdmin) {
+        selectTecnico.innerHTML = '<option value="">Seleccione…</option>';
+        selectTecnico.disabled = true;
+      }
       return;
     }
-    const partes = [`Estado actual: ${TI.ui.estadoBadge(eq.estado)}`];
-    if (eq.asignadoActual) {
+
+    const partes = [
+      `Estado actual: ${TI.ui.estadoBadge(eq.estado)}`,
+      `Facultad: ${esc(eq.facultadNombre || '—')}`,
+    ];
+    if (eq.asignacionActiva) {
       partes.push(
         '<span class="text-warning-emphasis ms-2"><i class="bi bi-person-check me-1"></i>Asignado actualmente (no admite baja sin devolución)</span>'
       );
     }
     infoEquipo.innerHTML = partes.join('');
     infoEquipo.classList.remove('d-none');
+
+    if (!esAdmin) {
+      selectTecnico.value = sesion.username;
+      selectTecnico.disabled = true;
+      return;
+    }
+
+    const tecnicoPrevio = selectTecnico.value;
+    selectTecnico.innerHTML = '<option value="">Cargando técnicos…</option>';
+    selectTecnico.disabled = true;
+    try {
+      const tecnicos = eq.facultadId
+        ? await TI.data.listTecnicos({ facultad: eq.facultadId })
+        : [];
+      if (consulta !== consultaTecnicos || TI.utils.normalizeCode(selectEquipo.value) !== codigo) {
+        return;
+      }
+      const opciones = ['<option value="">Seleccione…</option>'];
+      tecnicos.forEach((t) => {
+        opciones.push(`<option value="${esc(t.username)}">${esc(t.nombre)}</option>`);
+      });
+      selectTecnico.innerHTML = opciones.join('');
+      if (tecnicoPrevio && tecnicos.some((t) => t.username === tecnicoPrevio)) {
+        selectTecnico.value = tecnicoPrevio;
+      }
+      selectTecnico.disabled = false;
+      selectTecnico.removeAttribute('title');
+    } catch (err) {
+      if (consulta !== consultaTecnicos) return;
+      selectTecnico.innerHTML = '<option value="">No se pudieron cargar los técnicos</option>';
+      selectTecnico.disabled = false;
+      TI.ui.showAlert('manModalAlert', `No se pudieron cargar los técnicos: ${err.message}`, 'danger', {
+        timeout: 0,
+        scroll: false,
+      });
+    }
   }
 
-  function alCambiarSolicitud() {
+  async function alCambiarSolicitud() {
     if (!selectSolicitud || !inputDescripcion) return;
     const solId = Number(selectSolicitud.value);
     if (!solId) return;
@@ -128,7 +175,7 @@
     if (!sol) return;
     if (!selectEquipo.value && sol.equipoCodigo) {
       selectEquipo.value = TI.utils.normalizeCode(sol.equipoCodigo);
-      actualizarInfoEquipo();
+      await actualizarInfoEquipo();
       selectSolicitud.value = String(solId);
     }
     if (!inputDescripcion.value.trim() && sol.descripcion) {
@@ -144,7 +191,7 @@
     if (equipo) {
       if (Array.from(selectEquipo.options).some((o) => o.value === equipo)) {
         selectEquipo.value = equipo;
-        actualizarInfoEquipo();
+        await actualizarInfoEquipo();
       } else {
         TI.ui.showAlert(
           'manAlert',
@@ -157,13 +204,14 @@
     if (solicitudId && selectSolicitud) {
       if (Array.from(selectSolicitud.options).some((o) => Number(o.value) === solicitudId)) {
         selectSolicitud.value = String(solicitudId);
-        alCambiarSolicitud();
+        await alCambiarSolicitud();
       }
     }
     modal.show();
   }
 
   async function cargarCatalogos() {
+    consultaTecnicos += 1;
     const [equipos, solicitudes] = await Promise.all([
       TI.data.listEquipos(),
       TI.data.listSolicitudes().catch(() => []),
@@ -197,13 +245,8 @@
       return;
     }
 
-    const tecnicos = await TI.data.listTecnicos();
-    selectTecnico.innerHTML =
-      '<option value="">Seleccione…</option>' +
-      tecnicos
-        .map((t) => `<option value="${esc(t.username)}">${esc(t.nombre)}</option>`)
-        .join('');
-    selectTecnico.disabled = false;
+    selectTecnico.innerHTML = '<option value="">Seleccione…</option>';
+    selectTecnico.disabled = true;
     selectTecnico.removeAttribute('title');
   }
 
@@ -232,8 +275,17 @@
               return `<strong>${esc(d)}</strong>`;
             },
           },
+          {
+            name: 'facultad',
+            data: 'facultadNombre',
+            render: (d, type, row) => {
+              if (type === 'filter') return `${row.facultadId || ''} ${d || ''}`.trim();
+              if (type !== 'display') return d;
+              return esc(d || '—');
+            },
+          },
           { data: 'tecnicoNombre', render: (d) => esc(d) },
-          { data: 'tipo', render: (d) => esc(d) },
+          { name: 'tipo', data: 'tipo', render: (d) => esc(d) },
           {
             data: 'descripcion',
             render: (d) => {
@@ -241,7 +293,7 @@
               return esc(texto.length > 60 ? `${texto.slice(0, 60)}…` : texto);
             },
           },
-          { data: 'resultado', render: (d) => TI.ui.estadoBadge(d) },
+          { name: 'resultado', data: 'resultado', render: (d) => TI.ui.estadoBadge(d) },
           {
             data: null,
             orderable: false,
@@ -273,6 +325,9 @@
       if (inputBuscar.value.trim()) {
         tabla.search(inputBuscar.value.trim());
       }
+      if (filtroFacultad && filtroFacultad.value) {
+        tabla.column('facultad:name').search(filtroFacultad.value).draw();
+      }
     } else {
       tabla.clear().rows.add(mantenimientos).draw();
     }
@@ -286,12 +341,18 @@
 
     document.getElementById('manFiltroTipo').addEventListener('change', (event) => {
       if (!tabla) return;
-      tabla.column(3).search(event.target.value).draw();
+      tabla.column('tipo:name').search(event.target.value).draw();
     });
     document.getElementById('manFiltroResultado').addEventListener('change', (event) => {
       if (!tabla) return;
-      tabla.column(5).search(event.target.value).draw();
+      tabla.column('resultado:name').search(event.target.value).draw();
     });
+    if (filtroFacultad) {
+      filtroFacultad.addEventListener('change', (event) => {
+        if (!tabla) return;
+        tabla.column('facultad:name').search(event.target.value).draw();
+      });
+    }
 
     const aplicarBusqueda = () => {
       if (!tabla) return;
@@ -325,6 +386,7 @@
   }
 
   function prepararNuevo() {
+    consultaTecnicos += 1;
     form.reset();
     form.classList.remove('was-validated');
     TI.ui.hideAlert('manModalAlert');
@@ -336,7 +398,10 @@
       infoEquipo.innerHTML = '';
     }
     poblarSolicitudesEquipo('');
-    if (!esAdmin) {
+    if (esAdmin) {
+      selectTecnico.innerHTML = '<option value="">Seleccione…</option>';
+      selectTecnico.disabled = true;
+    } else {
       const opcion = Array.from(selectTecnico.options).find(
         (o) => o.value === sesion.username
       );
@@ -404,6 +469,7 @@
         <dl class="row mb-0">
           <dt class="col-5">Equipo</dt><dd class="col-7"><strong>${esc(m.equipoCodigo)}</strong><br>
             <span class="small text-muted">${esc(m.equipoDescripcion)}</span></dd>
+          <dt class="col-5">Facultad</dt><dd class="col-7">${esc(m.facultadNombre || '—')}</dd>
           <dt class="col-5">Fecha</dt><dd class="col-7">${esc(TI.utils.formatDate(m.fecha))}</dd>
           <dt class="col-5">Técnico</dt><dd class="col-7">${esc(m.tecnicoNombre)}</dd>
           <dt class="col-5">Tipo</dt><dd class="col-7">${esc(m.tipo)}</dd>

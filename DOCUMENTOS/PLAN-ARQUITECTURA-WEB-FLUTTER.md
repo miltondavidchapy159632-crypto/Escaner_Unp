@@ -1,249 +1,91 @@
 # Plan de Arquitectura e Implementación: Web + App Flutter (Control TI — UNP)
 
-> **Propósito:** Servir como especificación técnica ejecutable para humanos y agentes de IA. Define la arquitectura objetivo, las invariantes que no deben romperse y las fases para conectar la app Flutter (`flutter_prototipo/`) con el backend Django (`ticontrol/`), manteniendo intacta la aplicación web actual.
->
-> **Estado (revisado 26/11/2026):** Fase 0 parcial y Fase 1 backend completada. El contrato de API está congelado en [`CONTRATO-API.md`](CONTRATO-API.md). Flutter SDK aún no está instalado en este entorno; la generación de carpetas de plataforma y `flutter analyze` siguen pendientes. El backend incorporó el perfil personal, el cambio de contraseña, JWT con rotación/blacklist y la regla de mantenimientos propios/asignados.
+**Actualización:** 28/11/2026
 
----
+**Estado:** backend y cliente Flutter conectados al contrato v2.0; verificación post-refactor y despliegue pendientes.
+
+> **Propósito:** describir la arquitectura vigente, las invariantes del contrato y la verificación necesaria para los clientes web y Flutter.
 
 ## 1. Estado actual del repositorio
 
-| Componente | Ubicación | Stack / estado actual |
+| Componente | Ubicación | Estado |
 |---|---|---|
-| **Backend + API** | `ticontrol/` | Django `5.2.18`, DRF `3.18.3`, PostgreSQL `16`, `drf-spectacular`, WhiteNoise, Gunicorn. |
-| **Web Frontend** | `ticontrol/templates/` + `ticontrol/static/` | Django + Bootstrap + jQuery + DataTables 2.1.8 + JsBarcode + ZXing, 100 % local. |
-| **Autenticación Web** | `ticontrol/apps/api/authentication.py` | `SessionAuthentication401` (cookie `HttpOnly` + CSRF). |
-| **App Flutter** | `flutter_prototipo/` | Prototipo UI en `lib/`, datos simulados en `lib/data/mock_data.dart` y prueba inicial en `test/`. **No hay** carpetas `android/`, `windows/` ni `web/`; se generan con `flutter create`. |
-| **Despliegue** | `render.yaml`, `ticontrol/compose.yaml` | Render en plan **free** (demo) y Docker Compose local. |
-| **Pruebas** | `ticontrol/apps/api/tests.py`, `tests/e2e/`, `flutter_prototipo/test/` | **114 pruebas Django** + **8 E2E Playwright** + prueba inicial Flutter (26/11/2026). CI backend/E2E/Flutter; falta `flutter analyze` y la ejecución local de Flutter. |
+| Backend y API | `ticontrol/` | Django 5.2, DRF 3.18, PostgreSQL 16, OpenAPI, Gunicorn y WhiteNoise. |
+| Web | `ticontrol/templates/` y `ticontrol/static/` | Pantalla única con sesión, CSRF, tres roles y alcance por facultad. |
+| Cliente Flutter | `flutter_prototipo/lib/` | Repositorios API, JWT, almacenamiento seguro, router y pantallas para administrador, técnico y solicitante. |
+| Datos de prueba Flutter | `flutter_prototipo/lib/shared/data/mock_data.dart` | Conservado para pruebas y demos; no es la fuente de producción. |
+| Despliegue | `render.yaml`, `ticontrol/compose.yaml` | Render para demo y Docker Compose local. |
+| Pruebas | `ticontrol/apps/api/tests.py`, `tests/e2e/`, `flutter_prototipo/test/` | Los conteos publicados anteriormente son históricos; se debe registrar una ejecución actual. |
 
-### 1.1 Plataformas objetivo (decisión de Fase 0)
+El contrato vigente está en [`CONTRATO-API.md`](CONTRATO-API.md). No existen `Area`, `Empleado`, `Usuario.empleado`, `/api/areas/` ni `/api/empleados/`. Las asignaciones usan `responsableId` y los usuarios no incluyen `empleadoId`.
 
-| Plataforma | Estado | Escáner | Notas |
-|---|---|---|---|
-| **Android** | Objetivo principal | Cámara con `mobile_scanner` | APK/AAB; permisos de cámara. |
-| **Windows** | Objetivo de escritorio | Lector USB como teclado o entrada manual | `mobile_scanner` **no soporta Windows**; no prometer cámara nativa. |
-| **Web / Chrome** | Secundario | Cámara opcional | Requiere HTTPS/localhost y puede necesitar CDN para ZXing; no es offline puro. |
-| **iOS** | Futuro | Cámara | Requiere macOS/Xcode; no se genera en Windows. |
+## 2. Arquitectura
 
-### 1.2 Decisiones de Fase 0
-
-- **“Mis mantenimientos”:** incluye las intervenciones donde `tecnico == usuario` **o** `registrado_por == usuario`. **Implementado y probado:** listado, detalle y estadísticas usan el filtro combinado; un admin puede registrar para un técnico y un técnico no ve intervenciones ajenas.
-- **Offline:** fuera de alcance de las fases 1–3. Si se requiere, será una fase aparte con base local, cola de sincronización y resolución de conflictos.
-- **Render free:** solo demo. Producción requiere plan pago, base administrada, backups y almacenamiento de medios.
-- **Bundle ID:** provisional; confirmar dominio institucional antes de publicar.
-- **Escáner:** abstraer el servicio por plataforma; no acoplar la app a `mobile_scanner` en Windows.
-
----
-
-## 2. Decisión de arquitectura: backend API-First + clientes desacoplados
-
-Se adopta un **monolito modular API-First en Django + DRF** como única fuente de verdad, consumido por dos clientes independientes:
+Se mantiene un monolito modular Django como fuente de verdad, consumido por dos clientes:
 
 ```text
-+-------------------------------+       +-----------------------------------+
-|      Cliente Web (actual)     |       |     Cliente App (Flutter)         |
-|  panel.html + JS + DataTables |       |  Android / Windows / Web          |
-|  Auth: Cookie Sesión + CSRF   |       |  Auth: JWT (Authorization Bearer) |
-+---------------+---------------+       +-----------------+-----------------+
-                |                                         |
-                +--------------------+--------------------+
-                                     | HTTPS / JSON
-                                     v
-                +-----------------------------------------+
-                |       Django 5.2 + DRF (ticontrol/)     |
-                |  - Permisos: EsAdministrador /          |
-                |    AdminParaEscritura                   |
-                |  - Reglas de negocio en serializers     |
-                |  - Contrato OpenAPI (/api/schema/)      |
-                +--------------------+--------------------+
-                                     |
-                                     v
-                +-----------------------------------------+
-                |             PostgreSQL 16               |
-                +-----------------------------------------+
+Web: panel.html + JavaScript + DataTables
+  Auth: cookie de sesión + CSRF
+
+Flutter: Android / Windows / Web
+  Auth: JWT Bearer + refresh seguro
+                         |
+                         v
+        Django 5.2 + DRF + PostgreSQL 16
+        permisos, alcance, serializers y reglas
 ```
 
-### Por qué NO reemplazar la web actual por Flutter Web
+La web no se reemplaza por Flutter Web. HTML/CSS sigue siendo preferible para tablas densas, impresión Code128 y funcionamiento sin CDN. Flutter aporta movilidad, escaneo en dispositivos compatibles y una interfaz táctil para técnicos.
 
-1. `panel.html` ya está terminado, probado con Playwright y funciona en intranet sin CDN externos.
-2. La web maneja tablas densas (DataTables) e impresión directa de etiquetas Code128 vía CSS (`JsBarcode` + `@media print`), casos donde HTML/CSS es superior a Flutter Web.
-3. Flutter aporta su mayor valor en **dispositivos móviles** para técnicos en campo (escaneo nativo, agilidad táctil y futura caché offline).
+## 3. Invariantes del contrato
 
----
+1. **Sesión web intacta:** `SessionAuthentication401`, cookie `HttpOnly` y CSRF siguen siendo obligatorios para la web.
+2. **JWT seguro:** access de 20 minutos, refresh de 7 días, rotación y blacklist. Las contraseñas y tokens no se guardan en `SharedPreferences`.
+3. **Autorización en servidor:** el router y los menús solo reflejan permisos; el backend devuelve `401`, `403` o `404` según corresponda.
+4. **Tres roles:** `ADMIN`, `TECNICO` y `SOLICITANTE`; el código de rol es el valor canónico.
+5. **Facultad como alcance:** técnico por coberturas, solicitante por facultad directa y administrador global.
+6. **Responsable directo:** una asignación nueva exige un solicitante activo de la misma facultad activa que el equipo.
+7. **Historial:** una asignación migrada sin cuenta conserva `responsableId: null` y `responsableNombre`.
+8. **Mis equipos:** siempre filtra por `responsable=request.user`.
+9. **Solicitudes por facultad:** no dependen de una asignación personal y rechazan equipos dados de baja o de otra facultad.
+10. **Mantenimientos del técnico:** ve intervenciones propias o registradas por él.
+11. **Contrato único:** un cambio incompatible exige actualizar web, Flutter, OpenAPI y pruebas en el mismo cambio.
+12. **Sin regresiones:** ejecutar toda la suite actual; no convertir conteos antiguos en invariante.
 
-## 3. Invariantes y restricciones
+## 4. Autenticación y cliente de red
 
-1. **No romper la Web ni la autenticación por sesión:** `SessionAuthentication401` y CSRF deben seguir funcionando para `index.html` y `panel.html`.
-2. **Autorización siempre en servidor:** nunca delegar seguridad solo a Flutter. Los permisos deben devolver `401` sin credenciales y `403` por rol insuficiente.
-3. **Almacenamiento seguro en móvil:** prohibido guardar JWT o contraseñas en `SharedPreferences`; usar `flutter_secure_storage`.
-4. **Cero regresiones:** toda la suite de Django (114 pruebas al 26/11/2026), la validación OpenAPI y las 8 E2E deben seguir pasando. No fijar el número como invariante rígida: usar “toda la suite actual”.
-5. **Assets web offline:** no introducir dependencias CDN en `ticontrol/templates/`.
-6. **Contrato único:** web y Flutter consumen el contrato documentado en [`CONTRATO-API.md`](CONTRATO-API.md). Un cambio incompatible exige actualizar ambos clientes y las pruebas.
-7. **“Propios” no se decide en el cliente:** la regla de mantenimientos propios/asignados se aplica en el backend y se prueba.
-8. **Escáner por plataforma:** no asumir que la cámara funciona en Windows; usar una abstracción y un fallback manual/USB.
+### Web
 
----
+- `GET /api/auth/csrf/`.
+- `POST /api/auth/login/` con usuario o correo y `remember` opcional.
+- `GET /api/auth/me/` y `POST /api/auth/logout/`.
+- No existe selección de empleado ni campo `empleadoId`.
 
-## 4. Fase 0 — Decisiones, contrato y preparación
+### Flutter
 
-**Objetivo:** evitar construir JWT, modelos Flutter o pantallas sobre supuestos incorrectos.
-
-### 4.1 Entregables
-
-- [x] Plan corregido contra el repositorio real.
-- [x] Contrato de API v0 en [`CONTRATO-API.md`](CONTRATO-API.md).
-- [x] Matriz de plataformas y decisión de escáner.
-- [x] Primera prueba Flutter de modelos (`flutter_prototipo/test/models_test.dart`).
-- [x] Job de Flutter en CI (por ahora ejecuta `flutter test`).
-- [ ] Instalar Flutter SDK en el entorno de desarrollo.
-- [ ] Generar `android/`, `windows/` y `web/` con `flutter create`.
-- [x] Confirmar la semántica de “mis mantenimientos” (`Q(tecnico) | Q(registrado_por)`).
-- [ ] Confirmar el bundle ID definitivo.
-- [ ] Dejar `flutter analyze` limpio y agregarlo al CI.
-
-### 4.2 Preparación del proyecto Flutter
-
-Con Flutter instalado:
-
-```powershell
-cd flutter_prototipo
-flutter create . --platforms=android,windows,web
-flutter pub get
-flutter test
-```
-
-Reglas:
-- No generar iOS en Windows; si iOS es requisito, usar un equipo macOS y un job de CI aparte.
-- Revisar el diff de `flutter create` antes de confirmar: puede agregar `.gitignore`, `test/`, metadatos y archivos de plataforma.
-- Confirmar `--org` y `applicationId`/bundle ID antes de publicar. Mientras tanto, no usar un identificador definitivo.
-- Versionar las carpetas de plataforma necesarias; no versionar `build/`, `.dart_tool/` ni artefactos.
-- Agregar al `.gitignore` las exclusiones de Flutter (`build/`, `.dart_tool/`, `.flutter-plugins*`, `*.iml`, etc.).
-
-### 4.3 Contrato y modelo de datos
-
-- Congelar el contrato v0 antes de escribir repositorios Flutter.
-- Definir modelos tipados para `Equipo`, `Mantenimiento`, `Asignacion`, `Usuario` y `Estadisticas`.
-- `Estadisticas` debe discriminar por `alcance` (`administrador`/`tecnico`) y tolerar campos ausentes.
-- Definir el formato de errores y el manejo de `401/403/404/409`.
-- Decidir paginación/filtros opt-in antes de que la app los use.
-
-### 4.4 CI
-
-El CI ya tiene tres jobs: backend, E2E y Flutter. El job de Flutter instala el SDK y ejecuta `flutter test`; `flutter analyze` se agregará cuando el proyecto tenga las carpetas de plataforma y esté sin warnings críticos.
-
-### 4.5 Criterios de aceptación de Fase 0
-
-- [x] Plan y contrato revisados y sin contradicciones con el código.
-- [x] Decisiones de plataforma, escáner, offline y despliegue documentadas.
-- [x] Existe al menos una prueba Flutter y un job de CI.
-- [ ] `flutter create` ejecutado y carpetas de plataforma versionadas.
-- [ ] `flutter pub get` y `flutter test` verdes en local y CI.
-- [x] Semántica de mantenimientos confirmada e implementada.
-- [ ] Bundle ID definitivo confirmado.
-- [ ] `flutter analyze` sin errores/warnings críticos.
-
-### 4.6 Estado de ejecución (revisado 26/11/2026)
-
-- **Hecho:** plan corregido, contrato API, decisión de plataformas, prueba de modelos y job CI. El backend suma perfil personal, cambio de contraseña, JWT con refresh rotativo/blacklist, bloqueo compartido con el login web, throttling y paginación/filtros opt-in.
-- **Verificado:** 114 pruebas Django y 8 E2E Playwright en verde; validación OpenAPI y `manage.py check` sin errores.
-- **Bloqueado:** el comando `flutter` no está instalado ni en `PATH` en esta máquina. No se pudieron generar las carpetas de plataforma ni ejecutar `flutter test` localmente.
-- **Pendiente siguiente:** Fase 0 sigue bloqueada hasta instalar Flutter SDK (descarga oficial, no `winget`) y ejecutar §4.2. Fase 1 backend quedó completada; el siguiente trabajo es Fase 2 cuando exista SDK.
-
----
-
-## 5. Fase 1 — Preparación del backend para clientes móviles (completada)
-
-### 5.1 Dependencias
-
-Implementado en `ticontrol/requirements.txt`:
-
-- `djangorestframework-simplejwt==5.5.1`.
-- `rest_framework_simplejwt.token_blacklist` para rotación y revocación.
-
-No se agregó `django-cors-headers` porque el objetivo actual es Android/Windows;
-si se habilita Flutter Web desde otro origen, habrá que agregarlo y configurar
-`CORS_ALLOWED_ORIGINS`.
-
-### 5.2 Autenticación dual
-
-`REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]` quedó así:
-
-```python
-[
-    "apps.api.authentication.SessionAuthentication401",
-    "rest_framework_simplejwt.authentication.JWTAuthentication",
-]
-```
-
-Configuración efectiva:
-- Access token: 20 minutos; refresh token: 7 días.
-- Rotación de refresh y blacklist del anterior.
-- `CHECK_REVOKE_TOKEN`: un cambio de contraseña invalida access y refresh.
-- `UPDATE_LAST_LOGIN`: el login JWT actualiza la última conexión.
-- Throttling: 10/minuto para `/auth/token/`; 30/minuto para refresh y
-  blacklist.
-- OpenAPI documenta `SessionAuth` (cookie) y `jwtAuth` (Bearer).
-- `/auth/token/` acepta usuario o correo y comparte el bloqueo persistente por
-  cuenta/IP de `IntentoLogin` con el login web.
-
-### 5.3 Endpoints
-
-Se mantuvieron intactos:
-- `/api/auth/csrf/`
-- `/api/auth/login/`
-- `/api/auth/logout/` (cierre de sesión web)
-- `/api/auth/me/`
-
-Se agregaron:
 - `POST /api/auth/token/`.
-- `POST /api/auth/token/refresh/` (devuelve access y refresh rotado).
-- `POST /api/auth/token/blacklist/` para logout de Flutter.
+- `POST /api/auth/token/refresh/` con rotación.
+- `POST /api/auth/token/blacklist/` al cerrar sesión.
+- `Authorization: Bearer <access>` para el resto de endpoints.
+- Interceptor con refresh single-flight y reintento de la petición original.
+- Un `401` definitivo limpia tokens y vuelve al login.
 
-`/api/auth/me/` funciona con cookie y con `Authorization: Bearer`; las pruebas
-lo verifican sin sesión previa.
+El cambio de contraseña invalida los tokens emitidos anteriormente. El endpoint de tokens comparte el bloqueo persistente por cuenta/IP con el login web.
 
-### 5.4 Contrato, filtros y paginación
+## 5. Modelos y campos que Flutter debe respetar
 
-- Implementado en `apps/api/listados.py`; sin `page`/`pageSize` los listados
-  siguen devolviendo el array actual. Con cualquiera de ellos devuelven
-  `{count, next, previous, results}` (20 por defecto, máximo 100).
-- Filtros opt-in: `search`, `estado`, `tipo`, `resultado`, `tecnico`,
-  `prioridad` y `rol`, según el endpoint.
-- Un valor enumerado inválido devuelve `400`; página fuera de rango, `404`.
-- Los parámetros y la forma condicional están documentados en OpenAPI.
-- La web no necesitó cambios de contrato y las E2E siguen pasando.
+- `Usuario.rol`: `ADMIN`, `TECNICO` o `SOLICITANTE`.
+- `Usuario.facultadId`: facultad directa del solicitante.
+- `Usuario.facultades`: coberturas del técnico.
+- `Equipo.facultadId` y `Equipo.ubicacion`: clasificación y ubicación física son campos distintos.
+- `Asignacion.responsableId`: ID de usuario; puede ser `null` únicamente en historial migrado.
+- `Asignacion.responsableNombre`: nombre histórico conservado.
+- `Asignacion.responsableUsername`: usuario actual o `null` si no hay cuenta.
+- `Asignacion.responsableDetalle`: cadena de presentación, no objeto.
+- `Estadisticas.alcance`: `administrador`, `tecnico` o `solicitante`; los modelos toleran campos ausentes.
+- Las estadísticas administrativas usan `responsables`; no existe una colección `areas`.
 
-### 5.5 Regla de mantenimientos propios (implementada)
-
-El filtro del técnico es:
-
-```python
-Q(tecnico=request.user) | Q(registrado_por=request.user)
-```
-
-Se aplica en listado, detalle y estadísticas. Pruebas existentes:
-- Un admin registra para un técnico → el técnico lo ve.
-- Un técnico no ve el mantenimiento de otro.
-- El detalle ajeno sigue devolviendo `404`.
-
-### 5.6 Pruebas y aceptación (verificado)
-
-- Token válido con usuario y correo; access o refresh inválido/expirado → `401`.
-- Refresh rotativo, refresh anterior en blacklist y blacklist explícito → `401`.
-- Técnico con JWT en `/asignaciones/` y `/usuarios/` → `403`.
-- Throttling del endpoint (10/min) y bloqueo temporal tras credenciales incorrectas → `429`.
-- Cambio de contraseña invalida tokens anteriores.
-- Web con sesión/CSRF sigue pasando.
-- `python manage.py test`: **114 pruebas OK**.
-- `python manage.py spectacular --file schema.yml --validate`: sin errores.
-- `npm run test:e2e`: **8 pruebas OK**.
-
----
-
-## 6. Fase 2 — Refactorización y conexión de Flutter
-
-### 6.1 Arquitectura interna objetivo
+## 6. Organización del cliente Flutter
 
 ```text
 flutter_prototipo/lib/
@@ -252,126 +94,104 @@ flutter_prototipo/lib/
 │   ├── config/env.dart
 │   ├── network/api_client.dart
 │   ├── network/auth_interceptor.dart
+│   ├── network/token_refresher.dart
 │   ├── router/app_router.dart
 │   ├── storage/token_storage.dart
+│   ├── providers.dart
 │   └── theme/theme.dart
 ├── features/
-│   ├── auth/{data,domain,presentation}
-│   ├── dashboard/{data,domain,presentation}
-│   ├── equipos/{data,domain,presentation}
-│   ├── asignaciones/{data,domain,presentation}
-│   ├── mantenimiento/{data,domain,presentation}
-│   ├── escaner/{data,presentation}
-│   └── usuarios/{data,presentation}
-└── shared/widgets/widgets.dart
+│   ├── auth/
+│   ├── dashboard/
+│   ├── equipos/
+│   ├── asignaciones/
+│   ├── mantenimiento/
+│   ├── solicitudes/
+│   ├── usuarios/
+│   ├── escaner/
+│   └── shell/
+├── shared/models/models.dart
+├── shared/widgets/widgets.dart
+└── shared/data/mock_data.dart
 ```
 
-### 6.2 Paquetes
+Dependencias vigentes declaradas en `pubspec.yaml`: `dio`, `flutter_riverpod`, `flutter_secure_storage`, `go_router`, `material_ui` y `mobile_scanner`.
 
-Elegir **una** opción de estado; se recomienda `flutter_riverpod`. Agregar:
+## 7. Roles y navegación
 
-- `dio` (HTTP + interceptores).
-- `flutter_secure_storage`.
-- `flutter_riverpod`.
-- `go_router`.
-- `mobile_scanner` (solo Android/iOS/Web; **no Windows**).
+- **Administrador:** panel, equipos, asignaciones, mantenimiento, solicitudes, facultades/usuarios según la interfaz disponible, escáner y auditoría.
+- **Técnico:** panel, equipos de sus facultades, mantenimiento, solicitudes y escáner. No ve secciones administrativas.
+- **Solicitante:** panel, inventario de su facultad, Mis equipos, solicitudes y escáner. No ve mantenimientos ni administración.
 
-Fijar versiones compatibles con la versión de Flutter que se instale y documentarlas en `pubspec.yaml`/README.
+El selector de responsables usa `/api/usuarios/?rol=SOLICITANTE` y la regla del servidor vuelve a validar rol activo, estado y facultad. Una comprobación en el cliente no sustituye esa validación.
 
-### 6.3 Autenticación
+## 8. Escáner por plataforma
 
-- Login contra `/api/auth/token/`.
-- Guardar `access` y `refresh` en almacenamiento seguro.
-- Interceptor Bearer con refresh single-flight y reintento.
-- En `401` definitivo: limpiar tokens y volver al login.
-- Logout: limpiar tokens y, si hay blacklist, revocar refresh.
+| Plataforma | Método |
+|---|---|
+| Android | `mobile_scanner` con Code128 y permisos de cámara. |
+| Windows | Lector USB como teclado o ingreso manual; `mobile_scanner` no soporta cámara nativa. |
+| Web/Chrome | Cámara opcional sujeta a HTTPS/localhost y permisos. |
+| iOS | Futuro; requiere macOS/Xcode y no se genera desde Windows. |
 
-### 6.4 Repositorios y roles
+La ficha se consulta en `GET /api/escaner/<codigo>/`. Un equipo fuera del alcance devuelve `404`.
 
-- Repositorios por feature, sin acceso directo a `mock_data` desde las pantallas.
-- Mantener `mock_data` detrás de una interfaz para tests/demo; no eliminarlo sin reemplazo.
-- `go_router` con guardias de autenticación y rol; el servidor sigue siendo la autoridad.
-- El técnico no ve Asignaciones ni Usuarios; no puede forzarlos por deep link.
+## 9. Paginación, filtros y errores
 
-### 6.5 Escáner
+- Sin `page` ni `pageSize`, los listados conservan un array.
+- Con cualquiera de esos parámetros devuelven `{count, next, previous, results}`.
+- Tamaño por defecto 20 y máximo 100.
+- Flutter debe usar paginación en listados grandes.
+- Los filtros enumerados inválidos devuelven `400`; una página fuera de rango, `404`.
+- Los parámetros disponibles están documentados por endpoint en el contrato y OpenAPI.
 
-- Android/iOS: `mobile_scanner` con Code128.
-- Windows: lector USB como teclado o entrada manual; no usar `mobile_scanner`.
-- Web: cámara opcional; documentar que el fallback ZXing puede requerir internet.
-- Manual: consultar `/api/escaner/<codigo>/` y mostrar ficha.
+## 10. Verificación requerida
 
-### 6.6 Criterios de aceptación
+Desde `ticontrol/`, en un entorno aislado:
 
-- Login real, persistencia segura y refresh automático.
-- Técnico no ve secciones admin y recibe `403` si fuerza la API.
-- Escáner funciona según la plataforma elegida.
-- `flutter analyze` sin errores/warnings críticos.
-- `flutter test` verde y CI de Flutter activo.
-- Paridad web ↔ app: crear desde una y ver en la otra.
+```powershell
+python manage.py makemigrations --check --dry-run
+python manage.py test
+python manage.py spectacular --file schema.yml --validate
+```
 
----
+Desde la raíz:
 
-## 7. Fase 3 — Seguridad, despliegue y verificación integral
+```powershell
+npm run test:e2e
+cd flutter_prototipo
+flutter pub get
+flutter analyze
+flutter test
+flutter build web --release
+```
 
-1. **HTTPS:** Render provee TLS; en despliegue propio (Docker/Nginx UNP) usar certificado obligatorio. Android/iOS bloquean HTTP sin cifrar por defecto.
-2. **Variables de entorno:** `DJANGO_DEBUG=False`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`; Flutter con `--dart-define=API_BASE_URL=...`.
-3. **Red de desarrollo:** documentar `10.0.2.2` para emulador Android, IP LAN para dispositivo físico, `localhost` para Windows/Web y CORS para Flutter Web.
-4. **Producción real:** el plan free de Render no es apto para producción (suspensión por inactividad, límites/expiración de base). Definir plan pago o infraestructura UNP.
-5. **Medios:** `MEDIA_ROOT` local no persiste en Render. Si se suben fotos, usar almacenamiento externo (S3/equivalente) y backups.
-6. **Documentación:** decidir si `/api/docs/`, `/api/redoc/` y `/api/schema/` son públicos o restringidos.
-7. **Distribución:** definir bundle ID, íconos, firma Android (AAB), instalador Windows (MSIX) y, si aplica, iOS/TestFlight.
-8. **Paridad:** crear equipo/mantenimiento desde Flutter y verlo en web; imprimir Code128 en web y leerlo con la app.
+Casos mínimos de paridad:
 
----
+- Login web y JWT con usuario o correo.
+- Rol y facultades correctos en perfil y navegación.
+- Asignación con responsable de la misma facultad y rechazo de combinaciones inválidas.
+- Visualización de una asignación histórica sin cuenta.
+- “Mis equipos” limitado al responsable autenticado.
+- Solicitud de un equipo no asignado dentro de la facultad.
+- Mantenimiento propio o asignado visible para el técnico.
+- Escáner dentro y fuera del alcance.
+- Paginación y errores `400/401/403/404/409`.
 
-## 8. Checklist rápido
+## 11. Historial de fases
 
-### Fase 0
+- **Fase 0:** plataformas, escáner, offline y bundle ID `pe.edu.unp.ticontrol`.
+- **Fase 1:** JWT, autenticación dual, paginación/filtros y mantenimientos propios o registrados por el técnico (`tecnico` o `registrado_por`).
+- **Fase 2:** repositorios Flutter, router por rol, almacenamiento seguro y conexión API.
+- **Refactor v2.0:** facultades, tres roles, solicitudes, responsables directos y eliminación de fichas laborales.
 
-- [x] Corregir plan contra el repositorio.
-- [x] Crear contrato de API v0.
-- [x] Documentar plataformas, escáner, offline y despliegue.
-- [x] Agregar prueba Flutter de modelos.
-- [x] Agregar job Flutter al CI.
-- [ ] Instalar Flutter SDK.
-- [ ] Ejecutar `flutter create` y versionar plataformas.
-- [x] Confirmar la semántica de mantenimientos.
-- [ ] Confirmar bundle ID definitivo.
-- [ ] `flutter analyze` limpio.
+Las verificaciones de 26/11/2026 (114 pruebas Django, 8 E2E y 3 Flutter), de 27/11/2026 (127 Django y 8/9 E2E en ese momento) y de 28/11/2026 (154 Django y 10 E2E antes del refactor de responsables) son registros históricos. No acreditan el estado actual.
 
-### Fase 1 (completada 26/11/2026)
+## 12. Pendientes de despliegue
 
-- [x] Agregar `simplejwt` y `token_blacklist`.
-- [x] Configurar autenticación dual y throttling.
-- [x] Exponer `/api/auth/token/`, `/refresh/` y `/blacklist/`.
-- [x] Implementar paginación/filtros opt-in.
-- [x] Corregir “mis mantenimientos” y agregar pruebas.
-- [x] Validar OpenAPI y suite completa con JWT (114 pruebas + 8 E2E).
-
-### Fase 2
-
-- [ ] Reestructurar `lib/` a `core/ + features/ + shared/`.
-- [ ] Implementar `AuthInterceptor` con refresh single-flight.
-- [ ] Repositorios conectados a `/api/`.
-- [ ] Router con guardias de rol.
-- [ ] Escáner por plataforma.
-- [ ] Pruebas Flutter y CI.
-
-### Fase 3
-
-- [ ] HTTPS y variables de producción.
-- [ ] Plan de hosting/base/backups/medios.
-- [ ] Programar `python manage.py flushexpiredtokens` para limpiar la tabla de tokens JWT.
-- [ ] Builds y firma Android/Windows; iOS si aplica.
-- [ ] Prueba de paridad web ↔ app.
-
----
-
-## 9. Decisiones abiertas
-
-1. ¿Windows es objetivo real? Si sí, confirmar lector USB/manual como método de escaneo.
-2. ¿iOS es requisito? Si sí, planificar macOS/Xcode y CI específico.
-3. ~~“Mis mantenimientos”: ¿`tecnico` o `registrado_por`?~~ **Resuelto:** ambos (`Q(tecnico) | Q(registrado_por)`), implementado y probado.
-4. ¿Offline entra en esta entrega o queda fuera?
-5. ¿Render free es demo o se requiere producción real?
-6. Bundle ID definitivo de la UNP.
+- Definir URL HTTPS y variables de entorno de Flutter.
+- Confirmar CORS si Flutter Web usa un origen distinto.
+- Programar `flushexpiredtokens` para limpiar tokens JWT.
+- Preparar firma y distribución Android/Windows.
+- Ejecutar prueba de paridad web ↔ app sobre datos aislados.
+- Verificar backups y restaurar en una base temporal con las tablas actuales.
+- No ejecutar `seed_demo` en producción.

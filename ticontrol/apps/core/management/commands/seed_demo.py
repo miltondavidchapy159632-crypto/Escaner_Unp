@@ -4,24 +4,44 @@ La fuente de verdad del esquema son las migraciones de Django. Este comando
 crea/actualiza datos de ejemplo para que el admin y las pruebas tengan un
 estado reproducible.
 """
+from collections import Counter
 from datetime import date
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.asignaciones.models import Asignacion
-from apps.inventario.models import Area, Empleado, Equipo
+from apps.inventario.models import Equipo, Facultad
 from apps.mantenimiento.models import Mantenimiento, SolicitudMantenimiento
 from apps.usuarios.models import Usuario
 
-DEMO_USERNAMES = ["admin", "tecnico", "psanchez", "rdiaz", "jperez"]
+DEMO_USERNAMES = [
+    "admin",
+    "tecnico",
+    "psanchez",
+    "rdiaz",
+    "jperez",
+    "mtorres",
+    "cruz",
+    "alopez",
+    "jsalas",
+]
 
-AREAS = [
-    "Matemáticas",
-    "Secretaría",
+FACULTADES = [
+    "Agronomía",
+    "Arquitectura y Urbanismo",
     "Ciencias",
-    "Biblioteca",
-    "TI",
+    "Ciencias Administrativas",
+    "Ciencias Contables y Financieras",
+    "Ciencias de la Salud",
+    "Ciencias Sociales y Educación",
+    "Derecho y Ciencias Políticas",
+    "Economía",
+    "Ingeniería Civil",
+    "Ingeniería de Minas",
+    "Ingeniería Industrial",
+    "Ingeniería Pesquera",
+    "Facultad de Zootecnia",
 ]
 
 USUARIOS = [
@@ -39,6 +59,7 @@ USUARIOS = [
         "username": "tecnico",
         "password": "tec123",
         "rol": Usuario.Rol.TECNICO,
+        "facultades": FACULTADES,
         "first_name": "Luis",
         "last_name": "García",
         "email": "luis.garcia@ticontrol.local",
@@ -47,6 +68,7 @@ USUARIOS = [
         "username": "psanchez",
         "password": "tec123",
         "rol": Usuario.Rol.TECNICO,
+        "facultades": ["Ciencias"],
         "first_name": "Pedro",
         "last_name": "Sánchez",
         "email": "pedro.sanchez@ticontrol.local",
@@ -55,6 +77,7 @@ USUARIOS = [
         "username": "rdiaz",
         "password": "tec123",
         "rol": Usuario.Rol.TECNICO,
+        "facultades": ["Ingeniería Industrial"],
         "first_name": "Rosa",
         "last_name": "Díaz",
         "email": "rosa.diaz@ticontrol.local",
@@ -66,54 +89,58 @@ USUARIOS = [
         "first_name": "Juan",
         "last_name": "Pérez",
         "email": "juan.perez@ticontrol.local",
-        "empleado_documento": "10000001",
-    },
-]
-
-EMPLEADOS = [
-    {
-        "nombres": "Juan",
-        "apellidos": "Pérez",
-        "documento": "10000001",
-        "cargo": "Docente",
-        "area": "Matemáticas",
-        "email": "juan.perez@ticontrol.local",
+        "facultad": "Ciencias",
     },
     {
-        "nombres": "María",
-        "apellidos": "Torres",
-        "documento": "10000002",
-        "cargo": "Administrativa",
-        "area": "Secretaría",
+        "username": "mtorres",
+        "password": "sol123",
+        "rol": Usuario.Rol.SOLICITANTE,
+        "first_name": "María",
+        "last_name": "Torres",
         "email": "maria.torres@ticontrol.local",
+        "facultad": "Ciencias",
     },
     {
-        "nombres": "Carlos",
-        "apellidos": "Ruiz",
-        "documento": "10000003",
-        "cargo": "Docente",
-        "area": "Ciencias",
+        "username": "cruz",
+        "password": "sol123",
+        "rol": Usuario.Rol.SOLICITANTE,
+        "first_name": "Carlos",
+        "last_name": "Ruiz",
         "email": "carlos.ruiz@ticontrol.local",
+        "facultad": "Ciencias",
     },
     {
-        "nombres": "Ana",
-        "apellidos": "López",
-        "documento": "10000004",
-        "cargo": "Administrativa",
-        "area": "Biblioteca",
+        "username": "alopez",
+        "password": "sol123",
+        "rol": Usuario.Rol.SOLICITANTE,
+        "first_name": "Ana",
+        "last_name": "López",
         "email": "ana.lopez@ticontrol.local",
+        "facultad": "Ingeniería Industrial",
     },
     {
-        "nombres": "Luis",
-        "apellidos": "García",
-        "documento": "10000005",
-        "cargo": "Soporte",
-        "area": "TI",
-        "email": "luis.garcia@ticontrol.local",
+        "username": "jsalas",
+        "password": "sol123",
+        "rol": Usuario.Rol.SOLICITANTE,
+        "first_name": "Jorge",
+        "last_name": "Salas",
+        "email": "jorge.salas@ticontrol.local",
+        "facultad": "Ingeniería Industrial",
     },
 ]
 
-EQUIPOS = [
+FACULTAD_POR_EQUIPO = {
+    "TI-LAP-001": "Ciencias",
+    "TI-LAP-002": "Ingeniería Industrial",
+    "TI-PC-003": "Ciencias",
+    "TI-MON-004": "Ingeniería Industrial",
+    "TI-IMP-005": "Ingeniería Industrial",
+    "TI-PRO-006": "Ciencias",
+    "TI-LAP-007": "Ingeniería Industrial",
+    "TI-PC-008": "Ingeniería Industrial",
+}
+
+EQUIPOS_BASE = [
     {
         "codigo_identificacion": "TI-LAP-001",
         "tipo": Equipo.Tipo.LAPTOP,
@@ -165,9 +192,9 @@ EQUIPOS = [
         "modelo": "EcoTank L3250",
         "numero_serie": "SN-IMP-4005",
         "fecha_adquisicion": date(2022, 8, 25),
-        "estado": Equipo.Estado.DADO_DE_BAJA,
-        "ubicacion": "Almacén de baja",
-        "observaciones": "Costo de reparación superior al valor del equipo.",
+        "estado": Equipo.Estado.EN_REPARACION,
+        "ubicacion": "Taller de TI",
+        "observaciones": "En espera de repuesto; costo de reparación bajo revisión.",
     },
     {
         "codigo_identificacion": "TI-PRO-006",
@@ -204,10 +231,82 @@ EQUIPOS = [
     },
 ]
 
+
+TIPOS_EQUIPO = [
+    Equipo.Tipo.LAPTOP,
+    Equipo.Tipo.DESKTOP,
+    Equipo.Tipo.MONITOR,
+    Equipo.Tipo.IMPRESORA,
+    Equipo.Tipo.PROYECTOR,
+]
+
+MARCAS_MODELOS = [
+    ("Lenovo", "ThinkPad E14"),
+    ("Dell", "OptiPlex 3080"),
+    ("HP", "ProDesk 400"),
+    ("Samsung", "S24C310"),
+    ("Epson", "EcoTank L3250"),
+    ("BenQ", "MS560"),
+]
+
+
+def construir_equipos():
+    equipos = list(EQUIPOS_BASE)
+    conteos = Counter(FACULTAD_POR_EQUIPO.values())
+    reparaciones = Counter(
+        FACULTAD_POR_EQUIPO[spec["codigo_identificacion"]]
+        for spec in EQUIPOS_BASE
+        if spec["estado"] == Equipo.Estado.EN_REPARACION
+    )
+
+    for indice_facultad, facultad in enumerate(FACULTADES, start=1):
+        faltantes = 10 - conteos[facultad]
+        reparaciones_faltantes = max(0, 2 - reparaciones[facultad])
+        for offset in range(faltantes):
+            numero = offset + 1
+            tipo = TIPOS_EQUIPO[(indice_facultad + offset) % len(TIPOS_EQUIPO)]
+            marca, modelo = MARCAS_MODELOS[
+                (indice_facultad + offset) % len(MARCAS_MODELOS)
+            ]
+            equipos.append(
+                {
+                    "codigo_identificacion": (
+                        f"TI-DEMO-{indice_facultad:02d}-{numero:02d}"
+                    ),
+                    "tipo": tipo,
+                    "marca": marca,
+                    "modelo": modelo,
+                    "numero_serie": (
+                        f"SN-DEMO-{indice_facultad:02d}-{numero:02d}"
+                    ),
+                    "fecha_adquisicion": date(
+                        2023 + indice_facultad % 2,
+                        (indice_facultad + offset - 1) % 12 + 1,
+                        1,
+                    ),
+                    "facultad": facultad,
+                    "estado": (
+                        Equipo.Estado.EN_REPARACION
+                        if offset < reparaciones_faltantes
+                        else Equipo.Estado.OPERATIVO
+                    ),
+                    "ubicacion": f"Ambiente demo · {facultad}",
+                    "observaciones": (
+                        "Equipo sintético de demostración; no representa "
+                        "inventario institucional."
+                    ),
+                }
+            )
+
+    return equipos
+
+
+EQUIPOS = construir_equipos()
+
 ASIGNACIONES = [
     {
         "equipo": "TI-LAP-001",
-        "documento": "10000001",
+        "responsable": "jperez",
         "fecha_entrega": date(2024, 2, 1),
         "fecha_devolucion_prevista": date(2024, 12, 31),
         "fecha_devolucion": None,
@@ -218,7 +317,7 @@ ASIGNACIONES = [
     },
     {
         "equipo": "TI-PC-003",
-        "documento": "10000002",
+        "responsable": "mtorres",
         "fecha_entrega": date(2023, 6, 10),
         "fecha_devolucion_prevista": date(2024, 6, 10),
         "fecha_devolucion": date(2024, 1, 15),
@@ -229,7 +328,7 @@ ASIGNACIONES = [
     },
     {
         "equipo": "TI-PRO-006",
-        "documento": "10000003",
+        "responsable": "cruz",
         "fecha_entrega": date(2024, 3, 5),
         "fecha_devolucion_prevista": date(2024, 12, 20),
         "fecha_devolucion": None,
@@ -240,7 +339,7 @@ ASIGNACIONES = [
     },
     {
         "equipo": "TI-MON-004",
-        "documento": "10000004",
+        "responsable": "alopez",
         "fecha_entrega": date(2023, 9, 12),
         "fecha_devolucion_prevista": date(2024, 9, 12),
         "fecha_devolucion": date(2024, 5, 30),
@@ -251,7 +350,7 @@ ASIGNACIONES = [
     },
     {
         "equipo": "TI-LAP-007",
-        "documento": "10000005",
+        "responsable": "jsalas",
         "fecha_entrega": date(2024, 6, 1),
         "fecha_devolucion_prevista": date(2025, 6, 1),
         "fecha_devolucion": None,
@@ -305,10 +404,10 @@ MANTENIMIENTOS = [
         "fecha": date(2024, 4, 30),
         "tipo": Mantenimiento.Tipo.REPARACION,
         "descripcion": "Atasco de papel recurrente; cabezal y rodillos dañados sin repuesto.",
-        "observaciones": "Costo de reparación supera el valor del equipo.",
-        "resultado": Equipo.Estado.DADO_DE_BAJA,
+        "observaciones": "En espera de repuesto para completar la reparación.",
+        "resultado": Equipo.Estado.EN_REPARACION,
         "estado_anterior": Equipo.Estado.OPERATIVO,
-        "estado_nuevo": Equipo.Estado.DADO_DE_BAJA,
+        "estado_nuevo": Equipo.Estado.EN_REPARACION,
         "registrado_por": "rdiaz",
     },
     {
@@ -359,8 +458,7 @@ class Command(BaseCommand):
                 self.style.SUCCESS(
                     "Demo lista: "
                     f"{Usuario.objects.filter(username__in=DEMO_USERNAMES).count()} usuarios, "
-                    f"{Area.objects.count()} áreas, "
-                    f"{Empleado.objects.count()} empleados, "
+                    f"{Facultad.objects.count()} facultades, "
                     f"{Equipo.objects.count()} equipos, "
                     f"{Asignacion.objects.count()} asignaciones, "
                     f"{Mantenimiento.objects.count()} mantenimientos."
@@ -371,34 +469,18 @@ class Command(BaseCommand):
         SolicitudMantenimiento.objects.all().delete()
         Mantenimiento.objects.all().delete()
         Asignacion.objects.all().delete()
-        Equipo.objects.all().delete()
-        Empleado.objects.all().delete()
-        Area.objects.all().delete()
         Usuario.objects.filter(username__in=DEMO_USERNAMES).delete()
+        Equipo.objects.all().delete()
+        Facultad.objects.all().delete()
 
     def _seed(self):
-        areas = {}
-        for nombre in AREAS:
-            area, _ = Area.objects.update_or_create(
+        facultades = {}
+        for nombre in FACULTADES:
+            facultad, _ = Facultad.objects.update_or_create(
                 nombre=nombre,
                 defaults={"activo": True},
             )
-            areas[nombre] = area
-
-        empleados_por_doc = {}
-        for spec in EMPLEADOS:
-            empleado, _ = Empleado.objects.update_or_create(
-                documento=spec["documento"],
-                defaults={
-                    "nombres": spec["nombres"],
-                    "apellidos": spec["apellidos"],
-                    "cargo": spec["cargo"],
-                    "area": areas[spec["area"]],
-                    "email": spec["email"],
-                    "activo": True,
-                },
-            )
-            empleados_por_doc[spec["documento"]] = empleado
+            facultades[nombre] = facultad
 
         usuarios = {}
         for spec in USUARIOS:
@@ -409,16 +491,22 @@ class Command(BaseCommand):
             usuario.first_name = spec["first_name"]
             usuario.last_name = spec["last_name"]
             usuario.email = spec["email"]
-            doc = spec.get("empleado_documento")
-            usuario.empleado = empleados_por_doc[doc] if doc else None
+            facultad = spec.get("facultad")
+            usuario.facultad = facultades[facultad] if facultad else None
             usuario.is_active = True
             usuario.is_staff = spec.get("is_staff", False)
             usuario.is_superuser = spec.get("is_superuser", False)
             usuario.set_password(spec["password"])
             usuario.save()
+            usuario.facultades.set(
+                facultades[nombre] for nombre in spec.get("facultades", [])
+            )
             usuarios[usuario.username] = usuario
 
         for spec in EQUIPOS:
+            facultad_nombre = spec.get("facultad") or FACULTAD_POR_EQUIPO[
+                spec["codigo_identificacion"]
+            ]
             Equipo.objects.update_or_create(
                 codigo_identificacion=spec["codigo_identificacion"],
                 defaults={
@@ -427,6 +515,7 @@ class Command(BaseCommand):
                     "modelo": spec["modelo"],
                     "numero_serie": spec["numero_serie"],
                     "fecha_adquisicion": spec["fecha_adquisicion"],
+                    "facultad": facultades[facultad_nombre],
                     "estado": spec["estado"],
                     "ubicacion": spec["ubicacion"],
                     "observaciones": spec["observaciones"],
@@ -434,13 +523,15 @@ class Command(BaseCommand):
             )
 
         for spec in ASIGNACIONES:
+            responsable = usuarios[spec["responsable"]]
             Asignacion.objects.update_or_create(
                 equipo=Equipo.objects.get(
                     codigo_identificacion=spec["equipo"]
                 ),
-                empleado=Empleado.objects.get(documento=spec["documento"]),
                 fecha_entrega=spec["fecha_entrega"],
                 defaults={
+                    "responsable": responsable,
+                    "responsable_nombre": responsable.nombre_completo,
                     "fecha_devolucion_prevista": spec["fecha_devolucion_prevista"],
                     "fecha_devolucion": spec["fecha_devolucion"],
                     "observaciones_entrega": spec["observaciones_entrega"],

@@ -1,4 +1,8 @@
 --
+-- ADVERTENCIA: datos históricos anteriores al refactor de facultades y responsables.
+-- NO restaurar como seed vigente. Usar manage.py seed_demo en un entorno aislado.
+-- Véase database/README.md.
+--
 -- PostgreSQL database dump
 --
 

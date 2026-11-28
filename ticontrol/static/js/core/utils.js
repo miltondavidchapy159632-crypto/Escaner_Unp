@@ -129,7 +129,8 @@
         'En reparación': 'pill pill-ambar',
         'Dado de baja': 'pill pill-gris',
       };
-      return `<span class="${mapa[estado] || 'pill pill-gris'}">${utils.escapeHtml(estado)}</span>`;
+      const etiqueta = estado === 'En reparación' ? 'En mantenimiento' : estado;
+      return `<span class="${mapa[estado] || 'pill pill-gris'}">${utils.escapeHtml(etiqueta)}</span>`;
     },
 
     asignacionBadge(activa) {

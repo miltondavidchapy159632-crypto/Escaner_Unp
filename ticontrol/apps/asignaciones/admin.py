@@ -22,7 +22,8 @@ class EstadoAsignacionFilter(admin.SimpleListFilter):
 class AsignacionAdmin(admin.ModelAdmin):
     list_display = (
         "equipo",
-        "empleado",
+        "responsable",
+        "responsable_nombre",
         "fecha_entrega",
         "fecha_devolucion_prevista",
         "fecha_devolucion",
@@ -32,12 +33,13 @@ class AsignacionAdmin(admin.ModelAdmin):
     list_filter = (EstadoAsignacionFilter, "fecha_entrega")
     search_fields = (
         "equipo__codigo_identificacion",
-        "empleado__nombres",
-        "empleado__apellidos",
-        "empleado__documento",
+        "responsable__first_name",
+        "responsable__last_name",
+        "responsable__username",
+        "responsable_nombre",
     )
-    autocomplete_fields = ("equipo", "empleado", "registrado_por", "devuelto_por")
-    list_select_related = ("equipo", "empleado", "registrado_por", "devuelto_por")
+    autocomplete_fields = ("equipo", "responsable", "registrado_por", "devuelto_por")
+    list_select_related = ("equipo", "responsable", "registrado_por", "devuelto_por")
     date_hierarchy = "fecha_entrega"
     readonly_fields = ("creado_en", "actualizado_en")
 

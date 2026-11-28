@@ -99,13 +99,20 @@ test('dashboard e inventario mantienen jerarquía, filtros y lectura móvil', as
   await expect(page.locator('#dashboardCards .dash-focus')).toBeVisible();
   await expect(page.locator('#dashboardCards .kpi-card')).toHaveCount(4);
   await expect(page.locator('#dashboardCards .summary-hero')).toHaveCount(0);
+  const resumenFacultades = page.locator('.faculty-overview');
+  await expect(resumenFacultades.getByRole('heading', { name: 'Resumen de facultades' })).toBeVisible();
+  await expect(resumenFacultades.locator('[data-faculty-card]')).toHaveCount(14);
+  await expect(resumenFacultades.locator('.faculty-overview-metric')).toHaveCount(4);
+  await expect(resumenFacultades.locator('.faculty-global-bar')).toBeVisible();
+  await expect(resumenFacultades).not.toContainText('Equipos por facultad');
+  await expect(page.locator('#dashboardCards')).toContainText('Ciencias');
   await page.click('#dashboardCards [data-ir-seccion]');
   await page.waitForURL('**/panel.html?seccion=asignaciones');
 
   await irSeccion(page, 'equipos');
   await page.locator('#eqTabla tbody tr').first().waitFor();
   await page.selectOption('#eqFiltroEstado', 'En reparación');
-  await expect(page.locator('#eqTabla tbody tr').first()).toContainText('En reparación');
+  await expect(page.locator('#eqTabla tbody tr').first()).toContainText('En mantenimiento');
   await page.fill('#eqBuscar', 'NO-EXISTE-REDESIGN');
   await expect(page.locator('#eqEmptyState')).toBeVisible();
   await expect(page.locator('#eqEmptyTitulo')).toHaveText('Ningún equipo coincide con los filtros');
@@ -113,6 +120,15 @@ test('dashboard e inventario mantienen jerarquía, filtros y lectura móvil', as
   await expect(page.locator('#eqBuscar')).toHaveValue('');
   await expect(page.locator('#eqFiltroEstado')).toHaveValue('');
   await expect(page.locator('#eqTabla tbody tr').first()).toBeVisible();
+
+  await irSeccion(page, 'dashboard');
+  const cardCiencias = page.locator('[data-faculty-card]').filter({
+    has: page.getByRole('heading', { name: 'Ciencias', exact: true }),
+  });
+  await cardCiencias.locator('.faculty-action').click();
+  await page.waitForURL(/\/panel\.html\?seccion=equipos&facultad=\d+/);
+  await expect(page.locator('#eqFiltroFacultad option:checked')).toContainText('Ciencias');
+  await expect(page.locator('#eqTabla tbody tr')).toHaveCount(10);
 
   const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const mobile = await mobileContext.newPage();
@@ -127,11 +143,119 @@ test('dashboard e inventario mantienen jerarquía, filtros y lectura móvil', as
   }));
   expect(widths.page).toBeLessThanOrEqual(widths.viewport);
 
+  await mobile.goto('/panel.html?seccion=dashboard');
+  await expect(mobile.locator('.faculty-overview [data-faculty-card]')).toHaveCount(14);
+  const dashboardWidths = await mobile.evaluate(() => ({
+    viewport: window.innerWidth,
+    page: document.documentElement.scrollWidth,
+  }));
+  expect(dashboardWidths.page).toBeLessThanOrEqual(dashboardWidths.viewport);
+
   expect(errors.pageErrors).toEqual([]);
   expect(errors.consoleErrors).toEqual([]);
   expect(mobileErrors.pageErrors).toEqual([]);
   expect(mobileErrors.consoleErrors).toEqual([]);
   await mobileContext.close();
+  await context.close();
+});
+
+test('el administrador registra, edita y desactiva facultades sin eliminarlas', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await context.newPage();
+  const errors = watch(page, 'facultades');
+  const nombre = `Facultad E2E ${Date.now().toString(36).toUpperCase()}`;
+  const nombreEditado = `${nombre} Actualizada`;
+
+  await login(page, 'dashboard', 'admin', 'admin123');
+  await expect(page.locator('[data-seccion="dashboard"]')).toBeVisible();
+  await irSeccion(page, 'facultades');
+  await expect(page).toHaveURL(/\/panel\.html\?seccion=facultades$/);
+  await expect(page.locator('[data-seccion="facultades"]')).toBeVisible();
+  await page.locator('#facTabla tbody tr').first().waitFor();
+  await page.click('#facBtnNuevo');
+  await expect(page.locator('#facModal')).toBeVisible();
+  await expect(page.locator('#facCodigo')).toHaveAttribute('readonly', '');
+  await expect(page.locator('#facCodigo')).toHaveValue('');
+  await page.fill('#facNombre', nombre);
+  await page.click('#facForm button[type="submit"]');
+  await expect(page.locator('#facModal')).toBeHidden();
+  await expect(page.locator('#facAlert')).toContainText('registrada correctamente');
+
+  await filterTable(page, '#facTabla', nombre);
+  let fila = await rowByText(page, '#facTabla', nombre);
+  const codigo = (await fila.locator('td').first().textContent()).trim();
+  expect(codigo).toMatch(/^F[A-Z0-9]+$/);
+  await expect(fila).toContainText('Activa');
+  await fila.locator('.btn-editar').click();
+  await expect(page.locator('#facModal')).toBeVisible();
+  await expect(page.locator('#facCodigo')).toHaveValue(codigo);
+  await expect(page.locator('#facCodigo')).toHaveAttribute('readonly', '');
+  await page.fill('#facNombre', nombreEditado);
+  await page.click('#facForm button[type="submit"]');
+  await expect(page.locator('#facModal')).toBeHidden();
+  await expect(page.locator('#facAlert')).toContainText('actualizada correctamente');
+
+  await filterTable(page, '#facTabla', nombreEditado);
+  fila = await rowByText(page, '#facTabla', nombreEditado);
+  await expect(fila.locator('td').first()).toHaveText(codigo);
+  await fila.locator('.btn-estado').click();
+  await expect(fila).toContainText('Inactiva');
+  await expect(page.locator('#facAlert')).toContainText('desactivada correctamente');
+  await fila.locator('.btn-estado').click();
+  await expect(fila).toContainText('Activa');
+  await expect(page.locator('#facAlert')).toContainText('activada correctamente');
+
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors).toEqual([]);
+  expect(errors.failedRequests).toEqual([]);
+  expect(errors.httpErrors).toEqual([]);
+  await context.close();
+});
+
+test('el menú de perfil cambia el tema y recuerda la preferencia', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const page = await context.newPage();
+  const errors = watch(page, 'tema');
+
+  await login(page, 'dashboard', 'admin', 'admin123');
+  await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'dark');
+  await page.click('#userMenuBtn');
+
+  const menu = page.locator('#userMenuPanel');
+  const light = page.getByRole('menuitemradio', { name: 'Usar modo claro' });
+  const dark = page.getByRole('menuitemradio', { name: 'Usar modo oscuro' });
+  await expect(menu).toBeVisible();
+  await expect(dark).toHaveAttribute('aria-checked', 'true');
+  await expect(light).toHaveAttribute('aria-checked', 'false');
+
+  await light.click();
+  await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'light');
+  await expect(light).toHaveAttribute('aria-checked', 'true');
+  await expect(dark).toHaveAttribute('aria-checked', 'false');
+  await expect(menu).toBeVisible();
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#f4f7fb');
+  expect(await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    'rgb(244, 247, 251)'
+  );
+  expect(await page.evaluate(() => localStorage.getItem('ticontrol-theme'))).toBe('light');
+
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'light');
+  await page.click('#userMenuBtn');
+  await expect(light).toHaveAttribute('aria-checked', 'true');
+  await dark.click();
+  await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'dark');
+  await expect(dark).toHaveAttribute('aria-checked', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('ticontrol-theme'))).toBe('dark');
+
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(page.locator('#userMenuBtn')).toBeFocused();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'dark');
+
+  expect(errors.pageErrors).toEqual([]);
+  expect(errors.consoleErrors).toEqual([]);
   await context.close();
 });
 
@@ -153,6 +277,19 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
 
   const initialTotal = Number((await pageA.textContent('#eqStatsTotal')).trim());
   expect(initialTotal).toBeGreaterThan(0);
+  const facultadCiencias = await pageA
+    .locator('#eqFiltroFacultad option')
+    .filter({ hasText: /^Ciencias$/ })
+    .getAttribute('value');
+  expect(facultadCiencias).toBeTruthy();
+  const totalCiencias = await pageA.evaluate(
+    async (facultadId) => (await TI.data.listEquipos({ facultad: facultadId })).length,
+    facultadCiencias
+  );
+  await pageA.selectOption('#eqFiltroFacultad', facultadCiencias);
+  await expect(pageA.locator('#eqStatsTotal')).toHaveText(String(totalCiencias));
+  await pageA.selectOption('#eqFiltroFacultad', '');
+  await expect(pageA.locator('#eqStatsTotal')).toHaveText(String(initialTotal));
   const nombreAdmin = (await pageA.locator('#userName').textContent()).trim();
   expect(nombreAdmin).not.toBe('');
   await expect(pageA.locator('#userRol')).toHaveText('Administrador');
@@ -194,7 +331,7 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await pageA.locator('#eqTabla tbody tr').first().waitFor();
 
   // El admin ve todas las secciones del menú.
-  for (const seccion of ['dashboard', 'equipos', 'asignaciones', 'mantenimiento', 'escaner', 'usuarios']) {
+  for (const seccion of ['dashboard', 'equipos', 'asignaciones', 'mantenimiento', 'escaner', 'usuarios', 'facultades']) {
     await expect(pageA.locator(`aside.app-sidebar a[data-nav-seccion="${seccion}"]`)).toBeVisible();
   }
 
@@ -220,6 +357,7 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   // El técnico NO ve Asignaciones ni Usuarios en el menú.
   await expect(pageB.locator('aside.app-sidebar a[data-nav-seccion="asignaciones"]')).toBeHidden();
   await expect(pageB.locator('aside.app-sidebar a[data-nav-seccion="usuarios"]')).toBeHidden();
+  await expect(pageB.locator('aside.app-sidebar a[data-nav-seccion="facultades"]')).toBeHidden();
 
   // Ni forzando la URL: cae en el panel general.
   await pageB.goto('/panel.html?seccion=asignaciones');
@@ -228,11 +366,28 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await pageB.goto('/panel.html?seccion=equipos');
   await pageB.locator('#eqTabla tbody tr').first().waitFor();
 
+  await irSeccion(pageB, 'dashboard');
+  await expect(pageB.locator('#dashFacultadFiltro')).toBeVisible();
+  const kpiEquiposTecnico = pageB
+    .locator('#dashboardCards .kpi-card', { hasText: 'Equipos registrados' })
+    .locator('.kpi-value');
+  const totalTecnico = Number((await kpiEquiposTecnico.textContent()).trim());
+  expect(totalTecnico).toBeGreaterThan(0);
+  const totalFacultadTecnico = await pageB.evaluate(
+    async (facultadId) => (await TI.data.stats({ facultad: facultadId })).equipos.total,
+    facultadCiencias
+  );
+  await pageB.selectOption('#dashFacultad', facultadCiencias);
+  await expect(kpiEquiposTecnico).toHaveText(String(totalFacultadTecnico));
+  await pageB.selectOption('#dashFacultad', '');
+  await expect(kpiEquiposTecnico).toHaveText(String(totalTecnico));
+
   // Alta de equipo y rechazo de código duplicado desde el navegador admin.
   await pageA.click('#eqBtnNuevo');
   await expect(pageA.locator('#eqModal')).toBeVisible();
   await pageA.fill('#eqCodigo', CODE.toLowerCase());
   await pageA.selectOption('#eqTipo', 'Laptop');
+  await pageA.selectOption('#eqFacultad', facultadCiencias);
   await pageA.fill('#eqMarca', 'Marca E2E');
   await pageA.fill('#eqModelo', 'Modelo E2E');
   await pageA.fill('#eqSerie', SERIAL);
@@ -247,12 +402,14 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await filterTable(pageA, '#eqTabla', CODE);
   let createdRow = await rowByText(pageA, '#eqTabla', CODE);
   await expect(createdRow).toContainText(CODE);
+  await expect(createdRow).toContainText('Ciencias');
   await expect(createdRow.locator('.btn-etiqueta')).toHaveCount(1);
 
   await pageA.click('#eqBtnNuevo');
   await expect(pageA.locator('#eqModal')).toBeVisible();
   await pageA.fill('#eqCodigo', CODE);
   await pageA.selectOption('#eqTipo', 'Laptop');
+  await pageA.selectOption('#eqFacultad', facultadCiencias);
   await pageA.fill('#eqMarca', 'Duplicada');
   await pageA.fill('#eqModelo', 'Duplicada');
   await pageA.fill('#eqSerie', `${SERIAL}-DUP`);
@@ -264,6 +421,7 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await expect(pageA.locator('#eqModal')).toBeHidden();
 
   // El segundo navegador ve el equipo creado en PostgreSQL.
+  await irSeccion(pageB, 'equipos');
   await pageB.reload();
   await pageB.locator('#eqTabla tbody tr').first().waitFor();
   await filterTable(pageB, '#eqTabla', CODE);
@@ -299,7 +457,11 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await expect(pageA.locator('#asgModal')).toBeVisible();
   const activeBefore = Number((await pageA.textContent('#asgStatsActivas')).trim());
   await pageA.selectOption('#asgEquipo', CODE);
-  await pageA.selectOption('#asgEmpleado', { index: 1 });
+  const responsableJuan = pageA.locator('#asgResponsable option', { hasText: 'Juan Pérez' }).first();
+  const responsableJuanId = await responsableJuan.getAttribute('value');
+  await pageA.selectOption('#asgResponsable', responsableJuanId);
+  await expect(pageA.locator('#asgEquipo')).toHaveValue(CODE);
+  await expect(pageA.locator('#asgResponsable')).toHaveValue(responsableJuanId);
   await pageA.fill('#asgFechaEntrega', TODAY);
   await pageA.fill('#asgFechaPrevista', NEXT_MONTH);
   await pageA.fill('#asgObsEntrega', 'Prueba E2E');
@@ -341,7 +503,7 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await pageA.locator('#eqTabla tbody tr').first().waitFor();
   await filterTable(pageA, '#eqTabla', CODE);
   createdRow = await rowByText(pageA, '#eqTabla', CODE);
-  await expect(createdRow).toContainText('En reparación');
+  await expect(createdRow).toContainText('En mantenimiento');
 
   // Escáner: ficha existente y 404 controlado.
   await irSeccion(pageA, 'escaner');
@@ -366,6 +528,7 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await pageA.fill('#usrUsername', usuarioNuevo);
   await pageA.fill('#usrPassword', 'clave123');
   await pageA.selectOption('#usrRol', 'Tecnico');
+  await pageA.selectOption('#usrFacultades', facultadCiencias);
   await pageA.fill('#usrNombre', 'Técnico');
   await pageA.fill('#usrApellidos', 'E2E');
   await pageA.fill('#usrEmail', `${usuarioNuevo}@ticontrol.local`);
@@ -374,6 +537,7 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await filterTable(pageA, '#usrTabla', usuarioNuevo);
   const usuarioRow = await rowByText(pageA, '#usrTabla', usuarioNuevo);
   await expect(usuarioRow).toContainText('Técnico');
+  await expect(usuarioRow).toContainText('Ciencias');
 
   await usuarioRow.locator('.btn-editar').click();
   await expect(pageA.locator('#usrModal')).toBeVisible();
@@ -392,6 +556,23 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await expect(pageA.locator('#usrModal')).toBeHidden();
   await filterTable(pageA, '#usrTabla', usuarioNuevo);
   await expect(await rowByText(pageA, '#usrTabla', usuarioNuevo)).toContainText('Inactiva');
+
+  const solicitanteNuevo = `sol${Date.now().toString(36).slice(-6)}`;
+  await pageA.click('#usrBtnNuevo');
+  await expect(pageA.locator('#usrModal')).toBeVisible();
+  await pageA.fill('#usrUsername', solicitanteNuevo);
+  await pageA.fill('#usrPassword', 'clave123');
+  await pageA.selectOption('#usrRol', 'Solicitante');
+  await pageA.selectOption('#usrFacultad', facultadCiencias);
+  await pageA.fill('#usrNombre', 'Solicitante');
+  await pageA.fill('#usrApellidos', 'Por facultad');
+  await pageA.fill('#usrEmail', `${solicitanteNuevo}@ticontrol.local`);
+  await expect(pageA.locator('#usrFacultad')).toHaveValue(facultadCiencias);
+  await pageA.click('#usrForm button[type="submit"]');
+  await expect(pageA.locator('#usrModal')).toBeHidden();
+  await filterTable(pageA, '#usrTabla', solicitanteNuevo);
+  const solicitanteRow = await rowByText(pageA, '#usrTabla', solicitanteNuevo);
+  await expect(solicitanteRow).toContainText('Ciencias');
 
   // El técnico registra mantenimiento; el selector se fija a sí mismo.
   await irSeccion(pageB, 'mantenimiento');
@@ -413,6 +594,118 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
     expect(fila).not.toContain('Pedro Sánchez');
   }
 
+  // El solicitante consulta toda su facultad, pero no edita ni imprime y
+  // tampoco puede leer equipos de otra facultad mediante la API.
+  const contextC = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const pageC = await contextC.newPage();
+  const errorsC = watch(pageC, 'solicitante');
+  await login(pageC, 'equipos', 'jperez', 'sol123');
+  await expect(pageC.locator('#eqBtnNuevo')).toBeHidden();
+  await expect(pageC.locator('#eqStatsTotal')).toHaveText(String(totalCiencias + 1));
+  await expect(pageC.locator('#eqTabla .btn-editar')).toHaveCount(0);
+  await expect(pageC.locator('#eqTabla .btn-etiqueta')).toHaveCount(0);
+  await expect(pageC.locator('aside.app-sidebar a[data-nav-seccion="facultades"]')).toBeHidden();
+  await filterTable(pageC, '#eqTabla', CODE);
+  const applicantRow = await rowByText(pageC, '#eqTabla', CODE);
+  await expect(applicantRow).toContainText('Ciencias');
+  await expect(applicantRow).toContainText('En mantenimiento');
+
+  const scopeStatuses = await pageC.evaluate(async ({ codigo, facultadId }) => {
+    const resultado = {};
+    try {
+      await TI.api.post('/equipos/', {
+        codigo,
+        tipo: 'Laptop',
+        marca: 'Denegada',
+        modelo: 'Denegada',
+        serie: `${codigo}-SN`,
+        fechaAdquisicion: '2026-01-01',
+        estado: 'Operativo',
+        facultadId: Number(facultadId),
+      });
+      resultado.write = 200;
+    } catch (err) {
+      resultado.write = err.status;
+    }
+    try {
+      await TI.api.get('/equipos/TI-LAP-002/');
+      resultado.read = 200;
+    } catch (err) {
+      resultado.read = err.status;
+    }
+    return resultado;
+  }, { codigo: `${CODE}-SOLICITANTE`, facultadId: facultadCiencias });
+  expect(scopeStatuses).toEqual({ write: 403, read: 404 });
+
+  await irSeccion(pageC, 'escaner');
+  await pageC.fill('#escCodigoManual', 'TI-LAP-001');
+  await pageC.press('#escCodigoManual', 'Enter');
+  await expect(pageC.locator('#escFichaEquipo')).toBeVisible();
+  await expect(pageC.locator('#escFichaBody')).toContainText('Sin mantenimientos registrados.');
+
+  const contextD = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const pageD = await contextD.newPage();
+  const errorsD = watch(pageD, 'solicitante por facultad');
+  await login(pageD, 'equipos', `${solicitanteNuevo}@ticontrol.local`, 'clave123');
+  await expect(pageD.locator('#eqStatsTotal')).toHaveText(String(totalCiencias + 1));
+  await expect(pageD.locator('aside.app-sidebar a[data-nav-seccion="facultades"]')).toBeHidden();
+
+  await pageD.click('#userMenuBtn');
+  await pageD.click('#userMenuPanel [data-nav-seccion="perfil"]');
+  await pageD.waitForURL('**/panel.html?seccion=perfil');
+  await expect(pageD.locator('#perfilContenido')).toContainText('Facultad de la cuenta');
+  await expect(pageD.locator('#perfilContenido')).toContainText('Ciencias');
+  await expect(pageD.locator('#perfilContenido')).not.toContainText('Documento');
+
+  const respuestaMisEquipos = pageD.waitForResponse(
+    (response) => response.url().includes('/api/mis-equipos/') && response.status() === 200
+  );
+  await irSeccion(pageD, 'mis-equipos');
+  await respuestaMisEquipos;
+  await expect(pageD.locator('#meqTabla_info')).toHaveText('No tienes equipos asignados actualmente');
+
+  await irSeccion(pageD, 'solicitudes');
+  await pageD.click('#solBtnNueva');
+  await expect(pageD.locator('#solModal')).toBeVisible();
+  await expect(pageD.locator('#solEquipoAyuda')).toHaveText(
+    'Puede reportar equipos de su facultad.'
+  );
+  await expect(pageD.locator(`#solEquipo option[value="${CODE}"]`)).toHaveCount(1);
+  await pageD.selectOption('#solEquipo', CODE);
+  await pageD.selectOption('#solPrioridad', 'Alta');
+  await pageD.fill('#solDescripcion', `Solicitud por facultad ${CODE}`);
+  const respuestaSolicitud = pageD.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().includes('/api/solicitudes/') &&
+      response.status() === 201
+  );
+  await pageD.click('#solForm button[type="submit"]');
+  await respuestaSolicitud;
+  await expect(pageD.locator('#solModal')).toBeHidden();
+  await expect(pageD.locator('#solAlert')).toContainText('registrada correctamente');
+  const solicitudSolicitante = await rowByText(pageD, '#solTabla', CODE);
+  await expect(solicitudSolicitante).toContainText('Pendiente');
+
+  await irSeccion(pageB, 'solicitudes');
+  await pageB.locator('#solTabla tbody tr').first().waitFor();
+  await filterTable(pageB, '#solTabla', CODE);
+  const solicitudTecnico = await rowByText(pageB, '#solTabla', CODE);
+  await expect(solicitudTecnico).toContainText('Pendiente');
+  await expect(solicitudTecnico.locator('.btn-sol-gestionar')).toHaveCount(1);
+
+  await irSeccion(pageA, 'solicitudes');
+  await pageA.locator('#solTabla tbody tr').first().waitFor();
+  await filterTable(pageA, '#solTabla', CODE);
+  const solicitudAdmin = await rowByText(pageA, '#solTabla', CODE);
+  await expect(solicitudAdmin).toContainText('Pendiente');
+
+  await irSeccion(pageA, 'auditoria');
+  await pageA.locator('#audTabla tbody tr').first().waitFor();
+  await expect(pageA.locator('#audTabla thead th')).toHaveCount(7);
+  await expect(pageA.locator('#audTabla thead')).toContainText('Facultad');
+  await expect(pageA.locator('#audTabla tbody')).toContainText('Ciencias');
+
   // Logout real desde el menú de usuario y guardia del servidor.
   await pageA.click('#userMenuBtn');
   await pageA.click('#userMenuPanel [data-logout]');
@@ -424,7 +717,7 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await pageB.click('#userMenuPanel [data-logout]');
   await pageB.waitForURL((url) => url.pathname === '/');
 
-  const all = [errorsA, errorsB];
+  const all = [errorsA, errorsB, errorsC, errorsD];
   expect(all.flatMap((e) => e.pageErrors)).toEqual([]);
   expect(all.flatMap((e) => e.consoleErrors)).toEqual([]);
   expect(all.flatMap((e) => e.failedRequests)).toEqual([]);
@@ -433,11 +726,15 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
       'admin: POST /api/equipos/ 400',
       'admin: GET /api/escaner/NO-EXISTE-E2E/ 404',
       'tecnico: POST /api/equipos/ 403',
+      'solicitante: POST /api/equipos/ 403',
+      'solicitante: GET /api/equipos/TI-LAP-002/ 404',
     ].sort()
   );
 
   await contextA.close();
   await contextB.close();
+  await contextC.close();
+  await contextD.close();
 });
 
 test('Mi perfil es individual por usuario y permite autoeditar datos', async ({ browser }) => {

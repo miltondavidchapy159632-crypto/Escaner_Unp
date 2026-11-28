@@ -5,7 +5,7 @@ setlocal
 
 REM ================================================================
 REM  Prototipo Flutter de Control TI
-REM  Requiere Flutter instalado (winget install --id Google.Flutter)
+REM  Requiere Flutter 3.50+ (SDK oficial, no winget)
 REM ================================================================
 
 cd /d "%~dp0"
@@ -21,15 +21,14 @@ if errorlevel 1 (
 )
 
 if not exist "windows" (
-    echo [1/2] Generando los archivos de plataforma (primera vez)...
-    flutter create . --platforms=windows,android,web
-    if errorlevel 1 goto :error
-) else (
-    echo [1/2] Archivos de plataforma ya generados.
+    echo [!] Faltan las carpetas de plataforma versionadas.
+    echo     Restauralas desde git antes de continuar.
+    pause
+    exit /b 1
 )
 
-echo [2/2] Ejecutando el prototipo en Windows...
-echo        (tambien puedes usar: flutter run -d chrome)
+echo [1/1] Ejecutando el prototipo en Windows...
+echo        (alternativa sin Visual Studio: flutter run -d edge)
 flutter run -d windows
 
 goto :eof

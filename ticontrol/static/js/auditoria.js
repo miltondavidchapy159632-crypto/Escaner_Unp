@@ -69,6 +69,7 @@
             { data: 'detalle', render: (d) => esc(d || '—') },
             { data: 'responsable', render: (d) => esc(d || '—') },
             { data: 'resultado', render: (d) => esc(d || '—') },
+            { data: 'facultad', render: (d) => esc(d || 'Sin facultad') },
           ],
           order: [[0, 'desc']],
           language: {
@@ -91,7 +92,7 @@
   }
 
   function exportarCsv() {
-    const encabezados = ['Fecha', 'Módulo', 'Referencia', 'Detalle', 'Responsable', 'Resultado'];
+    const encabezados = ['Fecha', 'Módulo', 'Referencia', 'Detalle', 'Responsable', 'Resultado', 'Facultad'];
     const escaparCsv = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
     const filas = [encabezados.map(escaparCsv).join(',')];
     eventosActuales.forEach((e) => {
@@ -103,6 +104,7 @@
           e.detalle,
           e.responsable,
           e.resultado,
+          e.facultad || 'Sin facultad',
         ]
           .map(escaparCsv)
           .join(',')

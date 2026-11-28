@@ -6,13 +6,17 @@ expone la API JSON con Django REST Framework y persiste todo en PostgreSQL.
 El frontend y el backend comparten la misma sesión y la misma base de datos;
 las etiquetas Code128 se generan localmente.
 
-> **Estado:** Fases 2–5 implementadas y verificadas localmente (16/11/2026).
-> No quedan repositorios de datos en `localStorage` ni una aplicación frontend
-> separada. La fuente de verdad es PostgreSQL. La Fase 5 separa por completo
-> los roles (administrador vs técnico) y consolida la interfaz en una sola
-> pantalla con gestión de usuarios. El despliegue con Gunicorn, WhiteNoise,
-> HTTPS/HSTS y respaldo restaurado está preparado; la publicación pública en
-> Render queda pendiente de credenciales externas.
+> **Estado:** versión 2.0 implementada y verificada localmente (28/11/2026).
+> La fuente de verdad es PostgreSQL y la interfaz se organiza en una sola
+> pantalla con secciones para administrador, técnico y solicitante. El
+> administrador gestiona facultades, equipos, asignaciones, usuarios y
+> solicitudes; los técnicos trabajan dentro de sus coberturas; los solicitantes
+> consultan su facultad, sus equipos asignados y sus solicitudes. Las
+> asignaciones apuntan directamente a un usuario solicitante activo de la misma
+> facultad y conservan un nombre histórico. El despliegue con Gunicorn,
+> WhiteNoise, HTTPS/HSTS está preparado; la publicación pública en Render queda
+> pendiente de credenciales externas. La evidencia de respaldo existente es
+> histórica y debe repetirse con el esquema actual.
 
 ## 1. Inicio rápido con Docker
 
@@ -44,6 +48,11 @@ Credenciales de demostración:
 | `luis.garcia@ticontrol.local` | `tec123` | Técnico | No |
 | `pedro.sanchez@ticontrol.local` | `tec123` | Técnico | No |
 | `rosa.diaz@ticontrol.local` | `tec123` | Técnico | No |
+| `juan.perez@ticontrol.local` | `sol123` | Solicitante | No |
+| `maria.torres@ticontrol.local` | `sol123` | Solicitante | No |
+| `carlos.ruiz@ticontrol.local` | `sol123` | Solicitante | No |
+| `ana.lopez@ticontrol.local` | `sol123` | Solicitante | No |
+| `jorge.salas@ticontrol.local` | `sol123` | Solicitante | No |
 
 Las credenciales son sintéticas y solo para la demostración académica.
 
@@ -116,8 +125,10 @@ docker compose exec db psql -U ticontrol -d ticontrol
 ```
 
 `seed_demo` es idempotente: se puede ejecutar varias veces sin duplicar los
-registros. `--reset` elimina **todos** los datos de las tablas de la
-aplicación, no solo los de la demo.
+registros. Crea 9 usuarios, 14 facultades y 140 equipos sintéticos, 10 por
+facultad, todos operativos o en reparación; también conserva 5 asignaciones,
+6 mantenimientos y 1 solicitud para probar los flujos. `--reset` elimina
+**todos** los datos de las tablas de la aplicación, no solo los de la demo.
 
 ## 4. Autenticación web, JWT, sesión y CSRF
 
@@ -148,19 +159,22 @@ aplicación, no solo los de la demo.
 
 Roles:
 
-| Operación | Administrador | Técnico |
-|---|---|---|
-| Panel de control | Completo | Solo sus indicadores |
-| Consultar equipos y escáner | Sí | Sí |
-| Crear o editar equipos | Sí | No (`403`) |
-| Ver/crear asignaciones y devoluciones | Sí | No (`403`, ni la ve) |
-| Ver/registrar mantenimientos | Sí, todos y elige técnico | Solo los suyos, forzado a sí mismo |
-| Gestionar usuarios, áreas y empleados | Sí | No (`403`) |
-| Administrar el back-office | Sí (`/admin/`) | No |
+| Operación | Administrador | Técnico | Solicitante |
+|---|---|---|---|
+| Panel de control | Completo | Sus indicadores | Su facultad y actividad |
+| Consultar equipos y escáner | Todos | Sus facultades | Su facultad |
+| Crear o editar equipos | Sí | No (`403`) | No (`403`) |
+| Ver/crear asignaciones y devoluciones | Sí | No (`403`, ni las ve) | No (`403`) |
+| Mis equipos | Sí, si es responsable | Sí, si es responsable | Asignaciones activas propias |
+| Ver/registrar mantenimientos | Sí, todos y elige técnico | Propios o registrados por él | No |
+| Crear solicitudes | Sí | No | En su facultad |
+| Gestionar solicitudes | Todas | Asignadas o pendientes de sus facultades | Propias |
+| Gestionar usuarios y facultades | Sí | No (`403`) | No (`403`) |
+| Administrar el back-office | Sí (`/admin/`) | No | No |
 
 Ocultar un botón o una sección en la interfaz es solo una ayuda visual; la
-decisión real se toma en Django (el técnico recibe `403` aunque llame la API
-directamente y no puede ver intervenciones ajenas).
+decisión real se toma en Django (la API devuelve `401` o `403` y aplica el
+alcance por facultad cuando corresponde).
 
 ## 5. API
 
@@ -181,21 +195,28 @@ La API está documentada y validada con `drf-spectacular`:
 | `POST` | `/api/auth/token/blacklist/` | Invalidar un refresh token |
 | `GET` | `/api/auth/csrf/` | Establecer cookie CSRF |
 | `GET/PATCH` | `/api/perfil/` | Consultar o editar los datos propios de la cuenta |
-| `GET/POST` | `/api/areas/` | Áreas activas o alta (solo admin) |
-| `GET/POST` | `/api/empleados/` | Empleados activos o alta (solo admin) |
-| `GET` | `/api/tecnicos/` | Usuarios con rol técnico (solo admin) |
-| `GET/POST` | `/api/equipos/` | Listar (ambos) o crear equipos (admin) |
+| `GET/POST` | `/api/facultades/` | Catálogo de facultades (escritura solo admin) |
+| `GET/PATCH/PUT` | `/api/facultades/<id>/` | Detalle o edición de facultad (solo admin) |
+| `GET` | `/api/tecnicos/` | Técnicos activos (solo admin) |
+| `GET/POST` | `/api/equipos/` | Listar según rol/facultad o crear equipos (admin) |
 | `GET/PATCH` | `/api/equipos/<codigo>/` | Ficha o edición (edición solo admin) |
 | `GET` | `/api/equipos/disponibles/` | Operativos sin asignación activa (solo admin) |
-| `GET` | `/api/escaner/<codigo>/` | Ficha completa; `404` si no existe (ambos) |
+| `GET` | `/api/escaner/<codigo>/` | Ficha completa; `404` si no existe o está fuera del alcance |
 | `GET/POST` | `/api/asignaciones/` | Historial o nueva asignación (solo admin) |
 | `GET` | `/api/asignaciones/<id>/` | Detalle de asignación (solo admin) |
 | `POST` | `/api/asignaciones/<id>/devolver/` | Registrar devolución (solo admin) |
-| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención (el técnico solo ve las suyas) |
-| `GET` | `/api/mantenimientos/<id>/` | Detalle de intervención (`404` para ajenas si es técnico) |
-| `GET` | `/api/estadisticas/` | Métricas del panel (reducidas para el técnico) |
+| `GET` | `/api/mis-equipos/` | Asignaciones activas con `responsable=request.user` |
+| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención según rol y cobertura |
+| `GET` | `/api/mantenimientos/<id>/` | Detalle de intervención |
+| `GET/POST` | `/api/solicitudes/` | Solicitudes según alcance; alta de admin o solicitante |
+| `GET/PATCH` | `/api/solicitudes/<id>/` | Detalle y transiciones permitidas |
+| `GET` | `/api/estadisticas/` | Métricas del panel según rol |
+| `GET` | `/api/estadisticas/facultades/` | Conteos de equipos por facultad (solo admin) |
+| `GET` | `/api/auditoria/` | Eventos de auditoría (solo admin) |
 | `GET/POST` | `/api/usuarios/` | Listar o crear usuarios (solo admin) |
-| `GET/PATCH` | `/api/usuarios/<username>/` | Editar rol, estado y contraseña (solo admin) |
+| `GET/PATCH` | `/api/usuarios/<username>/` | Editar rol, facultad/cobertura, estado y contraseña (solo admin) |
+
+No existen endpoints `/api/areas/` ni `/api/empleados/`.
 
 Códigos de respuesta relevantes:
 
@@ -221,10 +242,10 @@ ticontrol/
 ├── apps/
 │   ├── api/                  # serializers, vistas, permisos, auth y tests
 │   ├── core/                 # timestamps, seed_demo y check_production
-│   ├── usuarios/             # Usuario personalizado (ADMIN/TECNICO)
-│   ├── inventario/           # Area, Empleado y Equipo
-│   ├── asignaciones/         # Asignacion con índice único parcial
-│   └── mantenimiento/        # Mantenimiento
+│   ├── usuarios/             # Usuario personalizado (ADMIN/TECNICO/SOLICITANTE)
+│   ├── inventario/           # Facultad y Equipo
+│   ├── asignaciones/         # Asignacion.responsable e historial
+│   └── mantenimiento/        # Mantenimiento y solicitudes por facultad
 ├── templates/                # index.html (login) y panel.html (pantalla única)
 ├── static/
 │   ├── css/
@@ -241,9 +262,9 @@ ticontrol/
 │   │   └── usuarios.js       # solo admin
 │   └── vendor/               # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
 ├── database/
-│   ├── schema.sql            # DDL exportado
-│   ├── seed.sql              # datos demo exportados
-│   ├── queries.sql           # consultas de reporte
+│   ├── schema.sql            # volcado histórico; no restaurar como esquema actual
+│   ├── seed.sql              # volcado histórico; no restaurar
+│   ├── queries.sql           # consultas de reporte vigentes
 │   └── README.md
 ├── scripts/
 │   ├── export_sql.py         # regenera schema.sql y seed.sql
@@ -259,9 +280,17 @@ ticontrol/
 ## 7. Modelo y reglas implementadas
 
 - `Usuario` extiende `AbstractUser`; `AUTH_USER_MODEL = "usuarios.Usuario"`.
-- Roles estables: `ADMIN` y `TECNICO`; solo el administrador demo es
-  `is_staff` y puede entrar al admin de Django.
-- `Area.nombre` y `Empleado.documento` son únicos.
+- Roles estables: `ADMIN`, `TECNICO` y `SOLICITANTE`. Solo el administrador
+  demo es `is_staff` y puede entrar al admin de Django.
+- El solicitante tiene una `facultad` directa; el técnico tiene una o varias
+  `facultades` de cobertura. La facultad del equipo es obligatoria y la
+  ubicación física se guarda en `Equipo.ubicacion`.
+- `Facultad.nombre` y `Facultad.codigo` son únicos; el código se genera con las
+  iniciales y prefijo `F`, y se puede editar sin cambiar el alcance ya asignado.
+- No existen modelos `Area` ni `Empleado`, ni `Usuario.empleado`.
+- `Asignacion.responsable` apunta a un usuario activo con rol `SOLICITANTE` de
+  la misma facultad que el equipo. `responsable_nombre` conserva el nombre al
+  momento de la entrega y permite consultar asignaciones históricas sin cuenta.
 - `Equipo.codigo_identificacion` es único y se normaliza a mayúsculas; tiene
   un `CHECK` en PostgreSQL que lo exige.
 - `Equipo.numero_serie` es único solo cuando no está vacío (índice parcial).
@@ -276,7 +305,10 @@ ticontrol/
   coincida con el estado nuevo. La API guarda la intervención y actualiza el
   estado del equipo en la misma transacción.
 - No se permite dar de baja un equipo con una asignación activa.
-- FKs con `PROTECT` para no borrar equipos, empleados o usuarios con historial.
+- FKs con `PROTECT` para no borrar equipos o usuarios con historial.
+- Las solicitudes de mantenimiento las crea un solicitante para equipos de su
+  facultad y quedan inicialmente `PENDIENTE`; el técnico solo ve las de sus
+  coberturas y el administrador puede derivarlas o resolverlas.
 - Todas las operaciones sensibles usan el ORM de Django; no se concatena SQL
   con datos del usuario.
 
@@ -289,9 +321,12 @@ cd ticontrol
 python scripts/export_sql.py
 ```
 
-Genera `database/schema.sql` y `database/seed.sql` en UTF-8. El primero es el
-DDL completo; el segundo contiene solo las tablas de la aplicación. Ver
-[`database/README.md`](database/README.md) para más detalle.
+Genera `database/schema.sql` y `database/seed.sql` en UTF-8 cuando se ejecuta
+contra una base PostgreSQL disponible. **Los dos archivos actualmente
+versionados son volcados históricos previos al refactor de facultades y
+responsables; no deben restaurarse ni usarse como esquema vigente.** La fuente
+de verdad actual son las migraciones Django. Ver
+[`database/README.md`](database/README.md) para regenerarlos de forma aislada.
 
 ## 9. Persistencia
 
@@ -310,12 +345,12 @@ docker compose down -v
 
 ## 10. Pruebas y verificación
 
-La suite actual contiene **114 pruebas** de modelos, API, permisos, CSRF,
+La suite actual contiene **160 pruebas** de modelos, API, permisos, CSRF,
 sesión, JWT con rotación y blacklist, bloqueo por intentos fallidos, reglas de
-negocio, paginación y filtros opt-in, filtros por rol (técnico solo ve sus
-mantenimientos), perfil y contraseña, gestión de usuarios y catálogos, seed,
-health check, admin, documentación y bloqueo de credenciales demo en
-producción:
+negocio, paginación y filtros, alcance por facultad, facultad directa del
+solicitante, responsables válidos, nombres históricos, solicitudes, perfil y
+contraseña, gestión de usuarios y facultades, seed, health check, admin,
+documentación y bloqueo de credenciales demo en producción:
 
 ```powershell
 docker compose run --rm web python manage.py test -v 1
@@ -335,17 +370,21 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-El E2E comprueba:
+El E2E contiene 10 pruebas y comprueba:
 
-1. Protección de páginas, login de administrador/técnico y logout real.
-2. El técnico no ve acciones de administrador y la API le responde `403`.
-3. El administrador crea un equipo y el otro navegador lo ve al recargar.
-4. Un código duplicado devuelve `400` y el mensaje aparece en el modal.
-5. Asignación, devolución y actualización del estado por mantenimiento.
-6. El escáner devuelve ficha para un código existente y `404` para uno
-   inexistente.
-7. La etiqueta Code128 se imprime y ZXing decodifica el SVG generado.
-8. ZXing se activa automáticamente cuando `BarcodeDetector` no existe.
+1. Jerarquía, filtros y lectura móvil del inventario.
+2. Alta, edición y desactivación de facultades sin eliminarlas.
+3. Tema y preferencia recordada en el perfil.
+4. Panel único y accesos diferenciados para administrador y técnico.
+5. Perfil individual y autoedición de datos.
+6. Impresión y decodificación de una etiqueta Code128.
+7. Respaldo ZXing cuando `BarcodeDetector` no existe.
+8. Login con correo institucional.
+9. Login del administrador con su correo registrado.
+10. Conservación del correo en el perfil recordado.
+
+Las reglas de responsables, facultades, “Mis equipos” y asignaciones históricas
+se cubren además en las pruebas Django y en la verificación funcional aislada.
 
 El workflow `.github/workflows/ci.yml` ejecuta las pruebas Django y el E2E en
 cada push y pull request. Después de una ejecución local conviene restaurar la
@@ -397,9 +436,12 @@ python scripts/backup_restore.py verify
 
 `backup` genera un `pg_dump` custom y su SHA-256 en `backups/` (ignorado por
 Git). `verify` restaura en una base temporal, compara filas, tablas,
-restricciones e índices, y elimina la base temporal. La prueba del 26/10/2026
-restauró 4 usuarios, 5 áreas, 5 empleados, 8 equipos, 5 asignaciones y 6
-mantenimientos. Programar `backup` a diario y `verify` semanalmente.
+restricciones e índices, y elimina la base temporal. La evidencia del
+26/10/2026 restauró 4 usuarios, 5 áreas, 5 empleados, 8 equipos, 5 asignaciones
+y 6 mantenimientos; esa prueba es histórica y no acredita el esquema 2.0. Antes
+de aplicar el refactor a una base real debe crearse un respaldo, verificar su
+restauración y repetir la prueba con las tablas actuales. Programar `backup` a
+diario y `verify` semanalmente.
 
 El plan gratuito de Render no ofrece respaldos administrados; para una
 operación real usar una base con backup del proveedor o programar un `pg_dump`

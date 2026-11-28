@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.inventario.models import Equipo
+from apps.inventario.models import Equipo, Facultad
 from apps.usuarios.models import Usuario
 
 from .models import Mantenimiento, SolicitudMantenimiento
@@ -18,11 +18,13 @@ class MantenimientoModelTests(TestCase):
             password="test12345",
             rol=Usuario.Rol.ADMIN,
         )
+        cls.facultad = Facultad.objects.create(nombre="Facultad de Prueba")
         cls.tecnico = Usuario.objects.create_user(
             username="tecnico",
             password="test12345",
             rol=Usuario.Rol.TECNICO,
         )
+        cls.tecnico.facultades.add(cls.facultad)
         cls.equipo = Equipo.objects.create(
             codigo_identificacion="TI-MAN-001",
             tipo=Equipo.Tipo.DESKTOP,
@@ -31,6 +33,7 @@ class MantenimientoModelTests(TestCase):
             numero_serie="SN-MAN-001",
             fecha_adquisicion=date(2024, 1, 1),
             estado=Equipo.Estado.OPERATIVO,
+            facultad=cls.facultad,
         )
 
     def crear_mantenimiento(self, **overrides):

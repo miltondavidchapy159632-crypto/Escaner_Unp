@@ -1,19 +1,23 @@
 # Checklist de producción y aceptación — Fases 4 y 5
 
-**Proyecto:** Sistema de Control de Equipos Informáticos (TI)  
-**Fecha de verificación local:** 26/10/2026 (Fase 4) · 16/11/2026 (Fase 5: roles y pantalla única)  
-**Entorno:** Windows 11 · Docker Desktop · PostgreSQL 16 · Python 3.13 en contenedor · Edge headless para E2E local; Chromium 1.64.1 en CI.
+**Proyecto:** Sistema de Control de Equipos Informáticos (TI)
 
-> **Estado:** configuración de producción y respaldo verificados localmente.
-> La Fase 5 añade la separación completa de roles (admin vs técnico) y la
-> pantalla única `panel.html` con secciones por rol, incluida la gestión de
-> usuarios. La publicación HTTPS en Render está preparada en `render.yaml`,
-> pero queda pendiente de conectar el repositorio a una cuenta de Render. No
-> se declara una URL pública hasta comprobarla.
+**Fecha de verificación histórica:** 26/10/2026 (Fase 4) · 16/11/2026 (Fase 5: roles y pantalla única)
+
+**Actualización del checklist:** 28/11/2026 (refactor de responsables y tres roles)
+
+**Entorno histórico:** Windows 11 · Docker Desktop · PostgreSQL 16 · Python 3.13 en contenedor · Edge headless para E2E local; Chromium 1.64.1 en CI.
+
+> **Estado:** la configuración de producción y el respaldo se verificaron en la
+> base anterior al refactor. La versión 2.0 elimina áreas/empleados y apunta las
+> asignaciones directamente a usuarios `SOLICITANTE`. La evidencia de respaldo,
+> pruebas y capturas que aparece abajo es histórica y debe repetirse antes de
+> desplegar. La publicación HTTPS en Render sigue pendiente de conectar el
+> repositorio a una cuenta externa; no se declara una URL sin comprobarla.
 
 ---
 
-## 1. Evidencia ejecutada
+## 1. Evidencia histórica ejecutada (pre-refactor v2.0)
 
 | Verificación | Comando o medio | Resultado |
 |---|---|---|
@@ -35,7 +39,8 @@
 | Roles (Fase 5) | E2E con dos sesiones en la pantalla única | El técnico no ve Asignaciones/Usuarios ni puede forzarlas por URL; solo ve sus mantenimientos; admin gestiona usuarios |
 | Capturas del manual | `npm run capture:manual` | 10 PNG en `DOCUMENTOS/capturas/` |
 
-**Respaldo verificado:**
+**Respaldo histórico verificado:** correspondiente al esquema anterior, con
+áreas y empleados. No es válido como evidencia del esquema actual:
 
 ```text
 Archivo: ticontrol-20261026T165306Z.dump (54,2 KiB)
@@ -70,7 +75,10 @@ está en `ticontrol/backups/` y no se versiona.
 - [x] `seed_demo` no se ejecuta en producción; el administrador se crea por
       Render Shell con contraseña única.
 - [x] Respaldo y restauración local verificados con hash y comparación de
-      estructura.
+      estructura en la base anterior al refactor (evidencia histórica).
+- [ ] Repetir `backup` y `verify` con el esquema v2.0 y comprobar las tablas
+      actuales: `facultades`, `usuarios`, `usuarios_facultades`, `intentos_login`,
+      `equipos`, `asignaciones`, `mantenimientos` y `solicitudes_mantenimiento`.
 - [x] Secretos fuera de Git (`.env` y variables de Render).
 - [ ] URL HTTPS pública verificada. **Pendiente de cuenta Render/repositorio remoto.**
 - [ ] Separar el rol de migración (DDL) del rol de ejecución (DML) para una
@@ -122,7 +130,9 @@ día o usar la demo local con Docker.
 | Técnico recibe `403` al crear equipo por API | Cumple; comprobado en navegador y API. |
 | Código duplicado devuelve `400` | Cumple; mensaje dentro del modal. |
 | Escáner devuelve `404` para código inexistente | Cumple; alerta controlada. |
-| Asignación, devolución y mantenimiento actualizan PostgreSQL | Cumple; suite API y E2E. |
+| Asignación, devolución y mantenimiento actualizan PostgreSQL | Cumplía en la suite anterior; repetir con responsable directo. |
+| Una asignación nueva exige solicitante activo de la misma facultad | Pendiente de verificación post-refactor. |
+| Asignación histórica sin cuenta conserva nombre y `responsableId: null` | Pendiente de verificación post-refactor. |
 | Etiqueta Code128 imprimible y legible | Cumple; ZXing decodifica el SVG generado. |
 | Cámara con `BarcodeDetector`/ZXing sin romper USB/manual | Cumple; E2E con cámara sintética. |
 | Sin dependencias CDN para la interfaz | Cumple; assets vendorizados. |
@@ -152,10 +162,12 @@ día o usar la demo local con Docker.
 | Elemento | Estado |
 |---|---|
 | Fases 0–3 | Completadas y verificadas. |
-| Implementación Fase 4 | Completada y verificada localmente. |
+| Implementación Fase 4 | Completada y verificada localmente en el esquema anterior. |
+| Refactor v2.0 | Implementado; verificación y respaldo actuales pendientes. |
 | Publicación HTTPS | Pendiente de credenciales externas. |
-| Manual y capturas | Actualizados el 26/10/2026. |
+| Manual y capturas | Documentación actualizada el 28/11/2026; capturas por regenerar. |
 
-**Siguiente acción:** conectar el repositorio a GitHub y ejecutar el Blueprint de
-Render; después registrar la URL pública y repetir las comprobaciones de
-`/health/`, login, `/api/docs/` y cabeceras HTTPS.
+**Siguiente acción:** repetir las pruebas y el respaldo con el esquema v2.0 en
+un entorno aislado; después conectar el repositorio a GitHub y ejecutar el
+Blueprint de Render. Registrar la URL pública solo tras comprobar `/health/`,
+login, `/api/docs/` y cabeceras HTTPS.

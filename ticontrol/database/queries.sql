@@ -1,5 +1,5 @@
 -- Consultas de ejemplo — Sistema de Control de Equipos Informáticos
--- PostgreSQL 16 / Fase 1
+-- PostgreSQL 16 / esquema vigente con responsable en Usuario
 -- Ejecutar con: docker compose exec db psql -U ticontrol -d ticontrol
 
 -- 1. Resumen general para el dashboard.
@@ -17,8 +17,10 @@ SELECT
     e.tipo,
     e.marca,
     e.modelo,
+    f.nombre AS facultad,
     e.ubicacion
 FROM equipos AS e
+LEFT JOIN facultades AS f ON f.id = e.facultad_id
 WHERE e.estado = 'OPERATIVO'
   AND NOT EXISTS (
       SELECT 1
@@ -28,32 +30,49 @@ WHERE e.estado = 'OPERATIVO'
   )
 ORDER BY e.codigo_identificacion;
 
--- 3. Asignaciones activas con empleado y área.
+-- 3. Asignaciones activas con responsable y facultad.
+-- responsable_nombre conserva el nombre histórico aunque la cuenta ya no exista
+-- o el registro migrado haya quedado con responsable NULL.
 SELECT
     e.codigo_identificacion,
     e.marca || ' ' || e.modelo AS equipo,
-    em.nombres || ' ' || em.apellidos AS empleado,
-    ar.nombre AS area,
+    f.nombre AS facultad,
+    COALESCE(
+        NULLIF(a.responsable_nombre, ''),
+        NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''),
+        u.username,
+        'Sin responsable'
+    ) AS responsable,
+    u.username AS responsable_username,
+    CASE
+        WHEN a.responsable_id IS NULL THEN 'Sin cuenta'
+        ELSE 'Con cuenta'
+    END AS responsable_cuenta,
     a.fecha_entrega,
     a.fecha_devolucion_prevista,
     (a.fecha_devolucion_prevista < CURRENT_DATE) AS vencida
 FROM asignaciones AS a
 JOIN equipos AS e ON e.id = a.equipo_id
-JOIN empleados AS em ON em.id = a.empleado_id
-JOIN areas AS ar ON ar.id = em.area_id
+LEFT JOIN facultades AS f ON f.id = e.facultad_id
+LEFT JOIN usuarios AS u ON u.id = a.responsable_id
 WHERE a.fecha_devolucion IS NULL
 ORDER BY a.fecha_entrega;
 
 -- 4. Asignaciones activas cuya devolución prevista ya venció.
 SELECT
     e.codigo_identificacion,
-    em.nombres || ' ' || em.apellidos AS empleado,
+    COALESCE(
+        NULLIF(a.responsable_nombre, ''),
+        NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''),
+        u.username,
+        'Sin responsable'
+    ) AS responsable,
     a.fecha_entrega,
     a.fecha_devolucion_prevista,
     (CURRENT_DATE - a.fecha_devolucion_prevista) AS dias_vencida
 FROM asignaciones AS a
 JOIN equipos AS e ON e.id = a.equipo_id
-JOIN empleados AS em ON em.id = a.empleado_id
+LEFT JOIN usuarios AS u ON u.id = a.responsable_id
 WHERE a.fecha_devolucion IS NULL
   AND a.fecha_devolucion_prevista IS NOT NULL
   AND a.fecha_devolucion_prevista < CURRENT_DATE
@@ -80,16 +99,16 @@ FROM equipos
 GROUP BY estado
 ORDER BY estado;
 
--- 7. Asignaciones activas por área.
+-- 7. Asignaciones activas por facultad del equipo.
 SELECT
-    ar.nombre AS area,
+    COALESCE(f.nombre, 'Sin facultad') AS facultad,
     COUNT(*) AS asignaciones_activas
 FROM asignaciones AS a
-JOIN empleados AS em ON em.id = a.empleado_id
-JOIN areas AS ar ON ar.id = em.area_id
+JOIN equipos AS e ON e.id = a.equipo_id
+LEFT JOIN facultades AS f ON f.id = e.facultad_id
 WHERE a.fecha_devolucion IS NULL
-GROUP BY ar.nombre
-ORDER BY asignaciones_activas DESC, ar.nombre;
+GROUP BY f.nombre
+ORDER BY asignaciones_activas DESC, facultad;
 
 -- 8. Cantidad de mantenimientos por equipo y último mantenimiento.
 SELECT
@@ -106,21 +125,32 @@ SELECT
     a.fecha_entrega,
     a.fecha_devolucion_prevista,
     a.fecha_devolucion,
-    em.nombres || ' ' || em.apellidos AS empleado,
+    COALESCE(
+        NULLIF(a.responsable_nombre, ''),
+        NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''),
+        u.username,
+        'Sin responsable'
+    ) AS responsable,
+    u.username AS responsable_username,
+    a.responsable_nombre AS responsable_historico,
     a.observaciones_entrega,
     a.observaciones_devolucion
 FROM asignaciones AS a
 JOIN equipos AS e ON e.id = a.equipo_id
-JOIN empleados AS em ON em.id = a.empleado_id
+LEFT JOIN usuarios AS u ON u.id = a.responsable_id
 WHERE e.codigo_identificacion = 'TI-LAP-001'
 ORDER BY a.fecha_entrega DESC;
 
--- 10. Usuarios técnicos activos.
+-- 10. Usuarios técnicos activos y facultades que cubren.
 SELECT
     u.username,
-    u.first_name || ' ' || u.last_name AS nombre,
-    u.email
+    COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), u.username) AS nombre,
+    u.email,
+    STRING_AGG(f.nombre, ', ' ORDER BY f.nombre) AS facultades
 FROM usuarios AS u
+LEFT JOIN usuarios_facultades AS uf ON uf.usuario_id = u.id
+LEFT JOIN facultades AS f ON f.id = uf.facultad_id
 WHERE u.rol = 'TECNICO'
   AND u.is_active = TRUE
+GROUP BY u.id, u.username, u.first_name, u.last_name, u.email
 ORDER BY u.username;

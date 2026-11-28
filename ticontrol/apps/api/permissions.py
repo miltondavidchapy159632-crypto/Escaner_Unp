@@ -15,7 +15,7 @@ class EsAdministrador(BasePermission):
 
 
 class AdminParaEscritura(BasePermission):
-    """Lectura para admin o técnico; escritura solo para admin."""
+    """Lectura para cualquier usuario autenticado; escritura solo para admin."""
 
     message = "Solo un usuario administrador puede realizar esta acción."
 
@@ -24,7 +24,6 @@ class AdminParaEscritura(BasePermission):
             return bool(
                 request.user
                 and request.user.is_authenticated
-                and (request.user.es_admin or request.user.es_tecnico)
             )
         return bool(
             request.user

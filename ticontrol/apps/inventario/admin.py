@@ -1,23 +1,14 @@
 from django.contrib import admin
 
-from .models import Area, Empleado, Equipo
+from .models import Equipo, Facultad
 
 
-@admin.register(Area)
-class AreaAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "activo", "creado_en")
+@admin.register(Facultad)
+class FacultadAdmin(admin.ModelAdmin):
+    list_display = ("codigo", "nombre", "activo", "creado_en")
     list_filter = ("activo",)
-    search_fields = ("nombre",)
-    readonly_fields = ("creado_en", "actualizado_en")
-
-
-@admin.register(Empleado)
-class EmpleadoAdmin(admin.ModelAdmin):
-    list_display = ("nombres", "apellidos", "documento", "cargo", "area", "activo")
-    list_filter = ("area", "activo", "cargo")
-    search_fields = ("nombres", "apellidos", "documento", "email")
-    autocomplete_fields = ("area",)
-    readonly_fields = ("creado_en", "actualizado_en")
+    search_fields = ("codigo", "nombre")
+    readonly_fields = ("codigo", "creado_en", "actualizado_en")
 
 
 @admin.register(Equipo)
@@ -28,10 +19,11 @@ class EquipoAdmin(admin.ModelAdmin):
         "marca",
         "modelo",
         "estado",
+        "facultad",
         "ubicacion",
         "disponible",
     )
-    list_filter = ("tipo", "estado")
+    list_filter = ("facultad", "tipo", "estado")
     search_fields = (
         "codigo_identificacion",
         "marca",

@@ -2,13 +2,15 @@ from io import StringIO
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from apps.asignaciones.models import Asignacion
-from apps.inventario.models import Area, Empleado, Equipo
+from apps.inventario.models import Equipo, Facultad
 from apps.mantenimiento.models import Mantenimiento
 from apps.usuarios.models import Usuario
+
+from .context_processors import ti_user
 
 
 class SeedDemoTests(TestCase):
@@ -16,10 +18,19 @@ class SeedDemoTests(TestCase):
         call_command("seed_demo", verbosity=0)
         counts = {
             "usuarios": Usuario.objects.filter(
-                username__in=["admin", "tecnico", "psanchez", "rdiaz"]
+                username__in=[
+                    "admin",
+                    "tecnico",
+                    "psanchez",
+                    "rdiaz",
+                    "jperez",
+                    "mtorres",
+                    "cruz",
+                    "alopez",
+                    "jsalas",
+                ]
             ).count(),
-            "areas": Area.objects.count(),
-            "empleados": Empleado.objects.count(),
+            "facultades": Facultad.objects.count(),
             "equipos": Equipo.objects.count(),
             "asignaciones": Asignacion.objects.count(),
             "mantenimientos": Mantenimiento.objects.count(),
@@ -27,26 +38,48 @@ class SeedDemoTests(TestCase):
         self.assertEqual(
             counts,
             {
-                "usuarios": 4,
-                "areas": 5,
-                "empleados": 5,
-                "equipos": 8,
+                "usuarios": 9,
+                "facultades": 14,
+                "equipos": 140,
                 "asignaciones": 5,
                 "mantenimientos": 6,
             },
         )
 
         call_command("seed_demo", verbosity=0)
-        self.assertEqual(Area.objects.count(), 5)
-        self.assertEqual(Empleado.objects.count(), 5)
-        self.assertEqual(Equipo.objects.count(), 8)
+        self.assertEqual(Facultad.objects.count(), 14)
+        self.assertFalse(
+            Usuario.objects.filter(
+                rol=Usuario.Rol.SOLICITANTE, facultad__isnull=True
+            ).exists()
+        )
+        self.assertFalse(Equipo.objects.filter(facultad__isnull=True).exists())
+        self.assertEqual(Usuario.objects.count(), 9)
+        self.assertEqual(Equipo.objects.count(), 140)
         self.assertEqual(Asignacion.objects.count(), 5)
         self.assertEqual(Mantenimiento.objects.count(), 6)
+        self.assertFalse(
+            Equipo.objects.exclude(
+                estado__in=[
+                    Equipo.Estado.OPERATIVO,
+                    Equipo.Estado.EN_REPARACION,
+                ]
+            ).exists()
+        )
+        for facultad in Facultad.objects.all():
+            with self.subTest(facultad=facultad.nombre):
+                self.assertEqual(facultad.equipos.count(), 10)
 
         admin = Usuario.objects.get(username="admin")
         self.assertTrue(admin.is_superuser)
         self.assertTrue(admin.check_password("admin123"))
         self.assertEqual(admin.rol, Usuario.Rol.ADMIN)
+
+        solicitante = Usuario.objects.get(username="jperez")
+        self.assertEqual(solicitante.rol, Usuario.Rol.SOLICITANTE)
+        self.assertEqual(
+            solicitante.facultad, Facultad.objects.get(nombre="Ciencias")
+        )
 
     def test_seed_demo_con_reset_restaura_los_datos(self):
         call_command("seed_demo", verbosity=0)
@@ -57,14 +90,33 @@ class SeedDemoTests(TestCase):
             modelo="Extra",
             fecha_adquisicion="2024-01-01",
             estado=Equipo.Estado.OPERATIVO,
+            facultad=Facultad.objects.get(nombre="Ingeniería Industrial"),
         )
-        self.assertEqual(Equipo.objects.count(), 9)
+        self.assertEqual(Equipo.objects.count(), 141)
 
         call_command("seed_demo", reset=True, verbosity=0)
-        self.assertEqual(Equipo.objects.count(), 8)
+        self.assertEqual(Equipo.objects.count(), 140)
         self.assertFalse(
             Equipo.objects.filter(codigo_identificacion="TI-EXTRA-999").exists()
         )
+
+
+class SolicitanteContextTests(TestCase):
+    def test_contexto_usa_facultad_directa(self):
+        facultad = Facultad.objects.create(nombre="Facultad de Prueba")
+        solicitante = Usuario.objects.create_user(
+            username="sol_contexto",
+            password="clave123",
+            rol=Usuario.Rol.SOLICITANTE,
+            facultad=facultad,
+        )
+        request = RequestFactory().get("/panel/")
+        request.user = solicitante
+
+        contexto = ti_user(request)["ti_user"]
+        self.assertNotIn("empleadoId", contexto)
+        self.assertEqual(contexto["facultadNombre"], facultad.nombre)
+        self.assertEqual(contexto["facultades"], [])
 
 
 class ProductionSafetyTests(TestCase):
@@ -117,8 +169,6 @@ class AdminSmokeTests(TestCase):
         urls = [
             reverse("admin:index"),
             reverse("admin:usuarios_usuario_changelist"),
-            reverse("admin:inventario_area_changelist"),
-            reverse("admin:inventario_empleado_changelist"),
             reverse("admin:inventario_equipo_changelist"),
             reverse("admin:asignaciones_asignacion_changelist"),
             reverse("admin:mantenimiento_mantenimiento_changelist"),
@@ -127,3 +177,20 @@ class AdminSmokeTests(TestCase):
             with self.subTest(url=url):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, 200)
+
+    def test_admin_alta_usuario_usa_facultad_sin_empleado(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("admin:usuarios_usuario_add"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="id_facultad"')
+        self.assertNotContains(response, 'id="id_empleado"')
+        self.assertNotContains(response, 'id="id_usable_password"')
+
+    def test_admin_alta_asignacion_usa_responsable(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("admin:asignaciones_asignacion_add"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="id_responsable"')
+        self.assertNotContains(response, 'id="id_empleado"')

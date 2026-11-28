@@ -23,7 +23,6 @@
   let tablaMisEquipos = null;
   let tablaSolicitudes = null;
   let solicitudes = [];
-  let tecnicos = [];
   let solicitudActualId = null;
   let conectado = false;
 
@@ -58,6 +57,7 @@
         columns: [
           { data: 'equipoCodigo', render: (d) => `<strong>${esc(d)}</strong>` },
           { data: 'equipoDescripcion', render: (d) => esc(d || '—') },
+          { data: 'facultadNombre', render: (d) => esc(d || '—') },
           { data: 'fechaEntrega', render: (d) => esc(TI.utils.formatDate(d)) },
           { data: 'fechaPrevista', render: (d) => esc(d ? TI.utils.formatDate(d) : 'Sin fecha') },
           {
@@ -69,7 +69,7 @@
                 <i class="bi bi-life-preserver me-1"></i>Reportar falla</button>`,
           },
         ],
-        order: [[2, 'desc']],
+        order: [[3, 'desc']],
         language: {
           search: 'Buscar:',
           lengthMenu: 'Mostrar _MENU_ registros',
@@ -88,13 +88,13 @@
     const botones = [];
     if (esSolicitante && row.estadoCodigo === 'PENDIENTE') {
       botones.push(
-        `<button class="btn btn-sm btn-outline-danger btn-sol-cancelar" data-id="${row.id}" title="Cancelar solicitud">
+        `<button class="btn btn-sm btn-outline-danger btn-sol-cancelar" data-id="${esc(row.id)}" title="Cancelar solicitud">
           <i class="bi bi-x-circle"></i></button>`
       );
     }
     if ((esAdmin || esTecnico) && row.estadoCodigo !== 'RESUELTA' && row.estadoCodigo !== 'CANCELADA') {
       botones.push(
-        `<button class="btn btn-sm btn-outline-primary btn-sol-gestionar" data-id="${row.id}" title="Gestionar solicitud">
+        `<button class="btn btn-sm btn-outline-primary btn-sol-gestionar" data-id="${esc(row.id)}" title="Gestionar solicitud">
           <i class="bi bi-sliders"></i></button>`
       );
       botones.push(
@@ -116,6 +116,7 @@
         columns: [
           { data: 'id', render: (d) => `#${esc(d)}` },
           { data: 'equipoCodigo', render: (d) => `<strong>${esc(d)}</strong>` },
+          { data: 'facultadNombre', render: (d) => esc(d || '—') },
           { data: 'solicitanteNombre', render: (d) => esc(d || '—') },
           { data: 'descripcion', render: (d) => esc(d || '—') },
           { data: 'prioridad', render: (d) => prioridadBadge(d) },
@@ -150,14 +151,28 @@
 
   async function poblarEquiposSolicitud(codigoPreseleccionado) {
     if (!solSelectEquipo) return;
-    const lista = esSolicitante
-      ? await TI.data.listMisEquipos()
-      : await TI.data.listEquipos();
-    const opciones = ['<option value="">Seleccione un equipo…</option>'];
+    const lista = (await TI.data.listEquipos()).filter(
+      (item) => item.estadoCodigo !== 'DADO_DE_BAJA'
+    );
+    const ayuda = document.getElementById('solEquipoAyuda');
+    if (ayuda) {
+      ayuda.textContent = esSolicitante
+        ? 'Puede reportar equipos de su facultad.'
+        : 'Puede reportar cualquier equipo registrado.';
+    }
+    const placeholder = lista.length
+      ? 'Seleccione un equipo…'
+      : esSolicitante
+        ? 'No hay equipos disponibles en su facultad.'
+        : 'No hay equipos disponibles.';
+    const opciones = [`<option value="">${placeholder}</option>`];
     lista.forEach((item) => {
       const codigo = item.equipoCodigo || item.codigo;
       const desc = item.equipoDescripcion || item.descripcion || '';
-      opciones.push(`<option value="${esc(codigo)}">${esc(codigo)} — ${esc(desc)}</option>`);
+      const facultad = item.facultadNombre || '—';
+      opciones.push(
+        `<option value="${esc(codigo)}">${esc(codigo)} — ${esc(desc)} · ${esc(facultad)}</option>`
+      );
     });
     solSelectEquipo.innerHTML = opciones.join('');
     if (codigoPreseleccionado) {
@@ -214,7 +229,7 @@
     solicitudActualId = sol.id;
     TI.ui.hideAlert('solGestionAlert');
     document.getElementById('solGestionInfo').textContent =
-      `#${sol.id} · ${sol.equipoCodigo} — ${sol.descripcion}`;
+      `#${sol.id} · ${sol.equipoCodigo} — ${sol.descripcion} · Facultad: ${sol.facultadNombre || '—'}`;
     const selectEstado = document.getElementById('solGestionEstado');
     const opcionesEstado = [`<option value="${esc(sol.estado)}">${esc(sol.estado)}</option>`];
     if (sol.estadoCodigo === 'PENDIENTE') {
@@ -230,15 +245,27 @@
     const selectTec = document.getElementById('solGestionTecnico');
     if (esAdmin && grupoTec && selectTec) {
       grupoTec.classList.remove('d-none');
-      if (!tecnicos.length) {
-        tecnicos = await TI.data.listTecnicos();
+      const tecnicos = sol.facultadId
+        ? await TI.data.listTecnicos({ facultad: sol.facultadId })
+        : [];
+      const opcionesTecnicos = [...tecnicos];
+      if (
+        sol.tecnicoAsignado &&
+        !opcionesTecnicos.some((t) => t.username === sol.tecnicoAsignado)
+      ) {
+        opcionesTecnicos.push({
+          username: sol.tecnicoAsignado,
+          nombre: sol.tecnicoAsignadoNombre || sol.tecnicoAsignado,
+        });
       }
       const opts = ['<option value="">Sin asignar</option>'];
-      tecnicos.forEach((t) => {
-        opts.push(`<option value="${esc(t.username)}">${esc(t.nombre)}</option>`);
+      opcionesTecnicos.forEach((t) => {
+        opts.push(`<option value="${esc(t.username)}">${esc(t.nombre || t.username)}</option>`);
       });
       selectTec.innerHTML = opts.join('');
       selectTec.value = sol.tecnicoAsignado || '';
+      selectTec.dataset.inicial = sol.tecnicoAsignado || '';
+      selectTec.disabled = false;
     } else if (grupoTec) {
       grupoTec.classList.add('d-none');
     }
@@ -254,7 +281,7 @@
       estado: document.getElementById('solGestionEstado').value,
     };
     const selectTec = document.getElementById('solGestionTecnico');
-    if (esAdmin && selectTec) {
+    if (esAdmin && selectTec && selectTec.value !== (selectTec.dataset.inicial || '')) {
       payload.tecnicoAsignado = selectTec.value || null;
     }
 
@@ -302,7 +329,9 @@
         }
         const btnGest = event.target.closest('.btn-sol-gestionar');
         if (btnGest) {
-          abrirGestion(btnGest.dataset.id);
+          abrirGestion(btnGest.dataset.id).catch((err) => {
+            TI.ui.showAlert('solAlert', err.message, 'danger', { timeout: 0 });
+          });
         }
       });
     }

@@ -1,5 +1,13 @@
 # Plan de mejora — Sistema de Control de Equipos Informáticos (TI)
 
+> **Advertencia de vigencia (28/11/2026):** este documento conserva el plan y
+> la evidencia de las fases iniciales. Es contexto histórico, no el diseño
+> vigente. El sistema actual incluye el rol `SOLICITANTE`, facultades y
+> coberturas, solicitudes por facultad y `Asignacion.responsable`; ya no existen
+> `Area`, `Empleado` ni endpoints de áreas/empleados. Consultar
+> [`README.md`](README.md), [`PLAN-FACULTADES.md`](PLAN-FACULTADES.md) y
+> [`DOCUMENTOS/CONTRATO-API.md`](DOCUMENTOS/CONTRATO-API.md).
+
 > **Fecha:** 26/10/2026<br>
 > **Estado actual:** Fases 0–5 implementadas y verificadas localmente (16/11/2026). El frontend y el backend están unificados en `ticontrol/`: Django sirve el login y la pantalla única `panel.html` con secciones por rol, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 3 añade etiquetas Code128, respaldo ZXing y pruebas E2E con GitHub Actions. La Fase 4 añade Render/Gunicorn/WhiteNoise, HTTPS/HSTS, respaldo restaurado, capturas reales y checklist de producción. La Fase 5 separa por completo los roles (admin vs técnico) y consolida la interfaz en una sola pantalla con gestión de usuarios. La publicación HTTPS pública queda pendiente de conectar el repositorio a Render.<br>
 > **Objetivo:** convertir la maqueta en un sistema completo Django + PostgreSQL, defendible en la universidad y desplegable.

@@ -1,12 +1,16 @@
-# Contrato de API — Control TI (v0)
+# Contrato de API — Control TI (v2.0.0)
 
-**Estado:** Fase 0 · 24/11/2026
+**Estado:** Refactor de responsables sobre `Usuario` · 28/11/2026
 
 **Fuente de verdad:** `ticontrol/apps/api/urls.py`, `serializers.py` y `views.py`
 
 **Clientes:** web (`panel.html`, sesión + CSRF) y app Flutter (JWT con `Authorization: Bearer`)
 
-> Este documento congela el contrato que ambos clientes deben respetar. Los cambios incompatibles requieren actualizar la web, Flutter y las pruebas en el mismo cambio. La Fase 1 agregará JWT, paginación opt-in y filtros sin romper el contrato actual.
+> Este documento congela el contrato que ambos clientes deben respetar. La
+> versión 2.0 elimina los recursos de áreas/empleados y sustituye
+> `Asignacion.empleado` por `Asignacion.responsable`, una FK directa a `Usuario`.
+> Los cambios incompatibles requieren actualizar web, Flutter y pruebas en el
+> mismo cambio.
 
 ---
 
@@ -27,22 +31,26 @@
 |---|---|---|---|
 | `/auth/*` | Sí | Sí | Sí |
 | `/perfil/` | Sí (propio) | Sí (propio) | Sí (propio) |
-| `/areas/`, `/empleados/`, `/tecnicos/` | Sí | `403` | `403` |
-| `/equipos/` GET | Sí | Sí | `403` |
+| `/facultades/` GET | Todas | Solo las que cubre | Su facultad |
+| `/facultades/` POST/PATCH/PUT | Sí | `403` | `403` |
+| `/tecnicos/` | Sí | `403` | `403` |
+| `/areas/`, `/empleados/` | No existen | No existen | No existen |
+| `/equipos/` GET | Todas | Solo sus facultades | Solo su facultad, en lectura |
 | `/equipos/` POST/PATCH/PUT | Sí | `403` | `403` |
 | `/equipos/disponibles/` | Sí | `403` | `403` |
-| `/escaner/<codigo>/` | Sí | Sí | Solo equipos asignados (`403` ajenos) |
+| `/escaner/<codigo>/` | Sí | Solo sus facultades | Solo su facultad (`404` fuera de alcance) |
 | `/asignaciones/` | Sí | `403` | `403` |
-| `/mis-equipos/` | Sí (si vinculado) | Sí (si vinculado) | Sí (asignaciones activas propias) |
-| `/solicitudes/` GET/POST/PATCH | Todas | Pendientes y asignadas | Propias (crea y cancela pendientes) |
-| `/mantenimientos/` GET | Todos | Solo propios/asignados | `403` |
-| `/mantenimientos/` POST | Para cualquier técnico | Solo para sí mismo (sin baja directa) | `403` |
-| `/mantenimientos/<id>/` GET | Sí | Solo propios/asignados (`404` para ajenos) | `403` |
-| `/estadisticas/` | Resumen completo | Resumen reducido | Alcance `solicitante` |
+| `/mis-equipos/` | Asignaciones activas propias | Asignaciones activas propias | Asignaciones activas propias |
+| `/solicitudes/` GET/POST/PATCH | Todas | Asignadas o pendientes de sus facultades | Propias; crea sobre equipos de su facultad |
+| `/mantenimientos/` GET | Todos | Solo propios o registrados por él | `403` |
+| `/mantenimientos/` POST | Para técnico que cubre la facultad | Solo para sí mismo y equipos de sus facultades | `403` |
+| `/mantenimientos/<id>/` GET | Sí | Solo propios o registrados por él (`404` para ajenos) | `403` |
+| `/estadisticas/` | Global, con filtro `facultad` | Inventario de sus facultades | Inventario de su facultad |
+| `/estadisticas/facultades/` | Sí | `403` | `403` |
 | `/auditoria/` | Bitácora consolidada y filtros | `403` | `403` |
 | `/usuarios/` | Sí | `403` | `403` |
 
-> **Nota implementada:** “propios/asignados” se implementa en el backend como `tecnico == usuario` **o** `registrado_por == usuario`. Además, solo el administrador puede confirmar el resultado `Dado de baja` desde `/api/mantenimientos/`.
+> **Notas implementadas:** “propios/asignados” significa `tecnico == usuario` **o** `registrado_por == usuario`. Las solicitudes pendientes visibles para un técnico se limitan a sus facultades; una solicitud ya asignada sigue visible aunque se retire su cobertura. Solo el administrador puede confirmar `Dado de baja`. Una asignación nueva exige que equipo y responsable sean de la misma facultad activa y que el responsable sea un usuario activo con rol `SOLICITANTE`. “Mis equipos” filtra por `responsable == request.user`. Los equipos sin facultad solo son visibles para el administrador.
 
 ---
 
@@ -58,6 +66,8 @@
 | `POST` | `/api/auth/logout/` | — | `204` |
 | `POST` | `/api/auth/password/` | `{passwordActual, passwordNueva, passwordConfirmacion}` | `200 {"detail": "Contraseña actualizada correctamente."}` |
 
+El login web y el login JWT aceptan usuario o correo y solo requieren
+`username` y `password`; no existe `empleadoId` ni selección de empleado.
 El login web exige el token CSRF. `remember=true` extiende la sesión 30 días.
 
 ### 2.2 JWT para Flutter (implementado)
@@ -89,9 +99,12 @@ Reglas implementadas:
   "id": 1,
   "username": "admin",
   "nombre": "Administrador TI",
-  "rol": "Administrador",
+  "rol": "ADMIN",
   "rolLabel": "Administrador",
-  "email": "admin@ticontrol.local"
+  "email": "admin@ticontrol.local",
+  "facultadId": null,
+  "facultadNombre": "",
+  "facultades": []
 }
 ```
 
@@ -99,22 +112,37 @@ Reglas implementadas:
 
 - `GET /api/perfil/` devuelve exclusivamente los datos del usuario autenticado;
   cualquier parámetro para consultar otra cuenta se ignora. Incluye identidad,
-  ficha laboral si está vinculada, métricas y actividad según el rol, además de
-  equipos y solicitudes propias cuando corresponden.
+  facultad o coberturas, métricas y actividad según el rol, además de equipos y
+  solicitudes propios cuando corresponden.
 - `PATCH /api/perfil/` permite cambiar solo `first_name`, `last_name` y `email`.
-  Rechaza `username`, `rol`, estado, permisos y vínculo laboral con `400`.
+  Rechaza `username`, `rol`, estado, permisos y facultades con `400`.
 - El cambio de contraseña usa los validadores de Django, exige la contraseña
   actual y mantiene activa la sesión desde la que se realiza el cambio.
 
 ---
 
-## 3. Catálogos (solo administrador)
+## 3. Catálogos y facultades
+
+Las facultades se pueden leer con autenticación dentro del alcance del usuario; su escritura es exclusiva del administrador. El listado de técnicos también es exclusivo del administrador. No existen catálogos ni endpoints de áreas o empleados.
 
 | Método | Ruta | Respuesta |
 |---|---|---|
-| `GET/POST` | `/api/areas/` | `[{id, nombre, activo}]` |
-| `GET/POST` | `/api/empleados/` | `[{id, nombres, apellidos, documento, cargo, areaId, areaNombre, email, activo, nombreCompleto}]` |
-| `GET` | `/api/tecnicos/` | `[{id, username, nombre, rol, rolLabel, email}]` |
+| `GET` | `/api/tecnicos/` | `[{id, username, nombre, rol, rolLabel, email, facultadId, facultadNombre, facultades}]` |
+| `GET/POST` | `/api/facultades/` | `[{id, codigo, nombre, activo}]` |
+| `GET/PATCH/PUT` | `/api/facultades/<id>/` | `{id, codigo, nombre, activo}` |
+
+### 3.1 Facultades
+
+- El administrador lista todas las facultades, activas e inactivas.
+- El técnico lista únicamente las facultades que cubre; el solicitante, su facultad directa.
+- Filtros de facultades: `search` por nombre y `activo=true/false` (también acepta `1`/`0`). El alcance por rol se aplica antes de cualquier filtro; no hay un parámetro `facultad` en este listado.
+- El nombre es obligatorio y único sin distinguir mayúsculas, espacios repetidos ni acentos.
+- `codigo` se genera automáticamente al crear la facultad: `F` más las iniciales de las palabras significativas, ignorando «Facultad» y conectores. Ejemplos: `Facultad de Ciencias` → `FC`; `Facultad de Ciencias Administrativas` → `FCA`.
+- El código tiene un máximo de 20 caracteres. Si colisiona, recibe un sufijo numérico (`FC`, `FC2`, `FC3`). Es único, siempre se devuelve en mayúsculas y no puede escribirse ni editarse mediante la API.
+- Cambiar el nombre no modifica el código. Las facultades existentes reciben código durante la migración `inventario.0003_facultad_codigo`.
+- No existe `DELETE`: `activo=false` conserva equipos e historial.
+- Las facultades inactivas no se aceptan para nuevas clasificaciones o coberturas.
+- Un técnico nuevo debe indicar `facultadesIds` con al menos una facultad activa. Un solicitante nuevo debe indicar `facultadId` activa; la facultad vive en la cuenta y no existe `empleadoId`.
 
 ---
 
@@ -133,6 +161,8 @@ Reglas implementadas:
   "fechaAdquisicion": "2026-01-15",
   "estado": "Operativo",
   "estadoCodigo": "OPERATIVO",
+  "facultadId": 1,
+  "facultadNombre": "Facultad de Ingeniería",
   "ubicacion": "Laboratorio 1",
   "observaciones": "",
   "disponible": true,
@@ -147,11 +177,13 @@ Reglas implementadas:
 
 | Método | Ruta | Notas |
 |---|---|---|
-| `GET` | `/api/equipos/` | Array completo; admite paginación y filtros opt-in (`search`, `estado`, `tipo`). |
-| `POST` | `/api/equipos/` | Solo admin. `409` si código/serie duplicados. |
-| `GET` | `/api/equipos/<codigo>/` | Cualquier autenticado. Código en mayúsculas. |
-| `PATCH/PUT` | `/api/equipos/<codigo>/` | Solo admin. |
-| `GET` | `/api/equipos/disponibles/` | Solo admin. Operativos sin asignación activa. |
+| `GET` | `/api/equipos/` | Admin: todos; técnico: sus facultades; solicitante: su facultad en lectura. Filtros `search`, `estado`, `tipo`, `facultad`. |
+| `POST` | `/api/equipos/` | Solo admin. Exige `facultadId` activa. |
+| `GET` | `/api/equipos/<codigo>/` | Solo dentro del alcance; `404` si es ajeno. Código en mayúsculas. |
+| `PATCH/PUT` | `/api/equipos/<codigo>/` | Solo admin. No permite quitar facultad ni cambiarla con asignación activa. |
+| `GET` | `/api/equipos/disponibles/` | Solo admin. Operativos sin asignación activa; admite `facultad`. |
+
+La facultad es obligatoria para equipos nuevos. Los registros heredados sin clasificar se conservan como `facultadId: null` y solo aparecen para el administrador. El filtro `facultad` siempre restringe el queryset ya autorizado; nunca amplía el alcance.
 
 ### 4.3 Escáner
 
@@ -165,7 +197,7 @@ Reglas implementadas:
 }
 ```
 
-`404` si el código no existe. No devuelve datos de equipos dados de baja de forma especial; el cliente debe revisar `estado`.
+`404` si el código no existe **o pertenece a una facultad fuera del alcance del usuario**. No devuelve datos de equipos dados de baja de forma especial; el cliente debe revisar `estado`.
 
 ---
 
@@ -177,7 +209,7 @@ Reglas implementadas:
 {
   "id": 10,
   "equipoCodigo": "TI-LAP-001",
-  "empleadoId": 3,
+  "responsableId": 3,
   "fechaEntrega": "2026-02-01",
   "fechaPrevista": "2026-03-01",
   "fechaDevolucion": null,
@@ -187,10 +219,12 @@ Reglas implementadas:
   "registradoPorNombre": "Administrador TI",
   "devueltoPor": null,
   "devueltoPorNombre": null,
-  "empleadoNombre": "Ana Pérez",
-  "empleadoDetalle": { "...": "datos del empleado" },
-  "areaNombre": "Sistemas",
+  "responsableNombre": "Ana Pérez",
+  "responsableUsername": "ana.perez",
+  "responsableDetalle": "Ana Pérez · ana.perez",
   "equipoDescripcion": "Laptop Lenovo ThinkPad T14",
+  "facultadId": 1,
+  "facultadNombre": "Facultad de Ingeniería",
   "activa": true,
   "creadoEn": "2026-02-01T09:00:00-05:00",
   "actualizadoEn": "2026-02-01T09:00:00-05:00"
@@ -199,10 +233,20 @@ Reglas implementadas:
 
 | Método | Ruta | Notas |
 |---|---|---|
-| `GET` | `/api/asignaciones/` | Historial completo. |
-| `POST` | `/api/asignaciones/` | `409` si el equipo ya tiene asignación activa. |
+| `GET` | `/api/asignaciones/` | Historial completo para admin; filtros `search`, `estado`, `facultad`. |
+| `POST` | `/api/asignaciones/` | Exige equipo operativo y `responsableId`: usuario activo con rol `SOLICITANTE` y la misma facultad activa que el equipo. `409` si ya existe asignación activa. |
 | `GET` | `/api/asignaciones/<id>/` | Detalle. |
 | `POST` | `/api/asignaciones/<id>/devolver/` | Cuerpo `{fechaDevolucion, obsDevolucion}`. |
+
+`responsableId` es obligatorio al crear y apunta directamente a `Usuario`. Al
+guardar una asignación nueva se copia el nombre completo del responsable en
+`responsableNombre`; ese nombre histórico no cambia al editar la cuenta.
+`responsableUsername` es `null` si no hay cuenta vinculada. Las asignaciones
+migradas cuya ficha de empleado no tenía usuario conservan
+`responsableId: null` y `responsableNombre`; solo pueden aparecer en respuestas
+de lectura, nunca como alternativa para crear una asignación.
+`responsableDetalle` es una cadena (`"nombre · username"`, o
+`"nombre · Sin cuenta"`), no un objeto.
 
 ---
 
@@ -214,6 +258,8 @@ Reglas implementadas:
 {
   "id": 20,
   "equipoCodigo": "TI-LAP-001",
+  "facultadId": 1,
+  "facultadNombre": "Facultad de Ingeniería",
   "tecnico": "tecnico",
   "tecnicoNombre": "Luis García",
   "fecha": "2026-03-10",
@@ -239,8 +285,8 @@ Reglas implementadas:
 
 | Método | Ruta | Notas |
 |---|---|---|
-| `GET` | `/api/mantenimientos/` | Admin: todos. Técnico: propios/asignados. |
-| `POST` | `/api/mantenimientos/` | Admin: cualquier técnico. Técnico: se fuerza `tecnico` al usuario. |
+| `GET` | `/api/mantenimientos/` | Admin: todos. Técnico: solo propios o registrados por él. Filtro `facultad`. |
+| `POST` | `/api/mantenimientos/` | El técnico debe cubrir la facultad del equipo. Admin: solo técnicos que cubran esa facultad. |
 | `GET` | `/api/mantenimientos/<id>/` | **Solo GET.** Técnico ajeno: `404`. |
 
 > No existe `PATCH` de mantenimiento. Si la app necesita editar una intervención, se debe agregar en una fase posterior con reglas de rol y auditoría; no forma parte de Fase 1.
@@ -249,13 +295,14 @@ Reglas de negocio:
 - No se permite intervenir un equipo dado de baja.
 - No se puede dar de baja un equipo con asignación activa.
 - La fecha no puede ser futura.
+- El equipo debe tener facultad y el técnico debe cubrirla.
 - El resultado actualiza el estado del equipo y registra estado anterior/nuevo.
 
 ---
 
 ## 7. Estadísticas
 
-`GET /api/estadisticas/` responde con `alcance: "administrador"` o `"tecnico"`.
+`GET /api/estadisticas/` responde con `alcance: "administrador"`, `"tecnico"` o `"solicitante"`. Los dos primeros aceptan `facultad=<id>` para intersectar su alcance autorizado.
 
 ### 7.1 Administrador
 
@@ -263,17 +310,48 @@ Incluye:
 - `equipos`: total, operativos, reparación, baja, porcentaje, por tipo.
 - `asignaciones`: disponibles, asignados, activas, devueltas, vencidas, porVencer, tasaDevolucion.
 - `mantenimientos`: resumen + `recientes` + `porMes`.
-- `areas`, `tecnicos`, `usuarios`, `actividad`.
+- `responsables`, `tecnicos`, `usuarios`, `actividad`.
+
+`GET /api/estadisticas/facultades/` es exclusivo del administrador y devuelve una fila por facultad:
+
+```json
+[
+  {
+    "facultadId": 1,
+    "facultadCodigo": "FI",
+    "facultadNombre": "Facultad de Ingeniería",
+    "activo": true,
+    "total": 5,
+    "operativos": 3,
+    "enMantenimiento": 1,
+    "dadosDeBaja": 1,
+    "disponibles": 2
+  }
+]
+```
+
+`enMantenimiento` cuenta el estado interno `EN_REPARACION`. Si existen equipos sin clasificar, se agrega una fila con `facultadId: null`, `facultadCodigo: null` y `facultadNombre: "Sin facultad"`.
 
 ### 7.2 Técnico
 
 Incluye únicamente:
 - `alcance: "tecnico"`.
-- `equipos` (contexto general).
-- `mantenimientos` (solo propios/asignados).
-- `actividad` (lista de mantenimientos recientes).
+- `equipos` (solo sus facultades).
+- `mantenimientos` (solo propios o registrados por el técnico).
+- `actividad` (lista de mantenimientos recientes dentro del alcance).
 
-No incluye `asignaciones`, `areas`, `tecnicos` ni `usuarios`. El modelo Flutter debe ser discriminado por `alcance` y tolerar campos ausentes.
+No incluye `asignaciones`, `responsables`, `tecnicos` ni `usuarios`. Un técnico sin cobertura recibe totales en cero.
+
+### 7.3 Solicitante
+
+Incluye:
+- `alcance: "solicitante"`.
+- `equiposAsignados`: sus asignaciones activas.
+- `inventario`: `total`, `operativos`, `enMantenimiento` y `dadosDeBaja` de su facultad.
+- `solicitudes`: totales personales por estado.
+- `recientes`: sus solicitudes recientes.
+
+El modelo Flutter debe discriminarse por `alcance` y tolerar campos ausentes.
 
 ---
 
@@ -281,14 +359,46 @@ No incluye `asignaciones`, `areas`, `tecnicos` ni `usuarios`. El modelo Flutter 
 
 | Método | Ruta | Notas |
 |---|---|---|
-| `GET` | `/api/usuarios/` | Lista completa. |
-| `POST` | `/api/usuarios/` | Crear; `password` obligatoria. |
+| `GET` | `/api/usuarios/` | Lista completa; filtros `search`, `rol`, `facultad`. |
+| `POST` | `/api/usuarios/` | Crear; `password` obligatoria. Técnico: `facultadesIds` obligatorio. Solicitante: `facultadId` obligatoria. |
 | `GET` | `/api/usuarios/<username>/` | Detalle. |
-| `PATCH` | `/api/usuarios/<username>/` | Rol, estado o contraseña; `username` inmutable. |
+| `PATCH` | `/api/usuarios/<username>/` | Rol, estado, contraseña, facultad del solicitante y coberturas; `username` inmutable. |
+
+Las respuestas incluyen `facultadId`, `facultadNombre` y `facultades: [{id, codigo, nombre, activo}]`. La escritura usa `facultadId` solo para solicitantes y `facultadesIds: [1, 2]` solo para técnicos. Un técnico debe conservar al menos una facultad activa; `facultadesIds: []` se rechaza. Un solicitante requiere facultad directa. Al cambiar a administrador o solicitante se eliminan las coberturas; al abandonar el rol solicitante se limpia `facultadId`. Una facultad inactiva ya asignada se conserva si no se modifica. No existe `empleadoId`.
 
 ---
 
-## 9. Paginación y filtros (implementado)
+## 9. Solicitudes
+
+| Método | Ruta | Notas |
+|---|---|---|
+| `GET` | `/api/solicitudes/` | Admin: todas. Técnico: asignadas o pendientes de sus facultades. Solicitante: propias. Filtros `search`, `estado`, `prioridad`, `tecnico`, `facultad`. |
+| `POST` | `/api/solicitudes/` | Admin: cualquier equipo de su alcance. Solicitante: equipos de su facultad directa. Técnico: `403`. |
+| `GET/PATCH` | `/api/solicitudes/<id>/` | Según alcance y transiciones del rol; un técnico ajeno recibe `404`. |
+
+Reglas para solicitudes nuevas del rol Solicitante:
+
+- La cuenta debe tener `facultadId`; el equipo debe pertenecer a esa misma
+  facultad y no puede estar `DADO_DE_BAJA`.
+- No exige una asignación activa ni que el equipo esté disponible.
+  Puede reportar equipos `OPERATIVO` y `EN_REPARACION`.
+- `estado`, `tecnicoAsignado` y `mantenimiento` enviados por el cliente se
+  ignoran: siempre se crea `PENDIENTE`, sin técnico y sin mantenimiento.
+- El servidor vuelve a validar la facultad dentro de la transacción de
+  creación, después de bloquear el equipo.
+- Los técnicos que cubren la facultad ven la solicitud pendiente y pueden
+  tomarla. Un técnico de otra facultad no puede verla ni gestionarla.
+- El administrador ve todas las solicitudes y solo puede asignar técnicos que
+  cubran la facultad del equipo.
+
+`GET /api/mis-equipos/` devuelve únicamente asignaciones activas con
+`responsable=request.user`; no se amplía por compartir facultad ni por crear una
+solicitud. Crear una solicitud no modifica el estado del equipo ni genera
+notificaciones automáticas.
+
+---
+
+## 10. Paginación y filtros (implementado)
 
 Los listados conservan el array completo para la web y ofrecen paginación
 opt-in para Flutter:
@@ -298,14 +408,17 @@ opt-in para Flutter:
 - `page` empieza en 1; `pageSize` vale 20 por defecto y 100 como máximo. Una
   página fuera de rango responde `404`.
 - Filtros implementados por listado:
-  - Equipos: `search`, `estado`, `tipo`.
-  - Asignaciones: `search`, `estado` (`ACTIVA` o `DEVUELTA`).
-  - Mantenimientos: `search`, `tipo`, `resultado`, `tecnico`.
-  - Solicitudes: `search`, `estado`, `prioridad`, `tecnico`.
-  - Usuarios: `search`, `rol`.
-  - Áreas, empleados, técnicos y “mis equipos”: `search`.
+  - Equipos: `search`, `estado`, `tipo`, `facultad`.
+  - Asignaciones: `search`, `estado` (`ACTIVA` o `DEVUELTA`), `facultad`.
+  - Mantenimientos: `search`, `tipo`, `resultado`, `tecnico`, `facultad`.
+  - Solicitudes: `search`, `estado`, `prioridad`, `tecnico`, `facultad`.
+  - Usuarios: `search`, `rol`, `facultad` (facultad directa del solicitante o cobertura del técnico).
+  - Facultades: `search`, `activo`.
+  - Técnicos: `search`, `facultad` (cobertura del técnico).
+  - “Mis equipos”: `search`.
 - Un valor de filtro enumerado inválido responde `400` con el parámetro
-  afectado.
+  afectado. `facultad` debe ser un ID numérico y siempre se combina con el
+  queryset autorizado del rol; un ID sin resultados no amplía el alcance.
 - La app Flutter debe usar paginación para listados grandes y la web puede
   seguir sin ella.
 - Los parámetros y la forma condicional de la respuesta están documentados en
@@ -313,20 +426,29 @@ opt-in para Flutter:
 
 ---
 
-## 10. Versionado y cambios
+## 11. Versionado y cambios
 
-- Versión actual: **v0** sobre `/api/`.
-- Cambios aditivos permitidos (nuevos campos opcionales).
-- Cambios incompatibles: nueva versión `/api/v1/` o adaptación simultánea de web, Flutter y pruebas.
+- Versión actual: **v2.0.0** sobre `/api/`. Los cambios de esta versión se
+  aplicaron de forma coordinada a web, Flutter y pruebas.
+- Cambios incompatibles de v2.0: se eliminan `Area`, `Empleado`,
+  `Usuario.empleado`, `/api/areas/` y `/api/empleados/`;
+  `Asignacion.empleado` pasa a `Asignacion.responsable` (FK a `Usuario`) y
+  `empleadoId` desaparece de usuarios, login y asignaciones. Las respuestas de
+  asignación usan `responsableId`, `responsableNombre`,
+  `responsableUsername` y `responsableDetalle`.
+- Las asignaciones históricas sin cuenta conservan `responsableId: null` y su
+  nombre histórico; las nuevas exigen un solicitante activo de la misma
+  facultad que el equipo.
+- Cambios aditivos permitidos (nuevos campos opcionales). Otros cambios
+  incompatibles requieren adaptación simultánea de web, Flutter y pruebas.
 - El esquema OpenAPI ya documenta JWT (`SessionAuth` + `jwtAuth`), paginación y filtros; debe regenerarse y validarse en cada cambio del contrato.
 - Definir si `/api/docs/`, `/api/redoc/` y `/api/schema/` serán públicos o restringidos en producción.
 
 ---
 
-## 11. Pendientes de decisión
+## 12. Pendientes de decisión
 
-1. ID de aplicación/bundle de la UNP.
-2. ¿iOS es objetivo? Requiere macOS.
-3. ¿Escáner en Windows? `mobile_scanner` no soporta Windows.
-4. ¿Offline es parte de la entrega?
-5. ¿Render free es demo o producción?
+1. ¿iOS es objetivo? Requiere macOS.
+2. ¿Escáner en Windows? `mobile_scanner` no soporta Windows.
+3. ¿Offline es parte de la entrega?
+4. ¿Render free es demo o producción?

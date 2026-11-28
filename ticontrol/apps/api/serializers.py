@@ -12,12 +12,20 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, models, transaction
 from django.utils import timezone
+from drf_spectacular.utils import OpenApiTypes, extend_schema_field
 from rest_framework import serializers
 
 from apps.asignaciones.models import Asignacion
-from apps.inventario.models import Area, Empleado, Equipo
+from apps.inventario.models import Equipo, Facultad
 from apps.mantenimiento.models import Mantenimiento, SolicitudMantenimiento
 from apps.usuarios.models import Usuario
+
+from .scopes import (
+    equipos_visibles,
+    responsable_valido_para_equipo,
+    solicitudes_visibles,
+    tecnico_cubre_facultad,
+)
 
 
 def _normalizar_texto(valor: object) -> str:
@@ -62,10 +70,43 @@ def _validar_email_unico(valor: str, instancia: Usuario | None = None) -> str:
     return email
 
 
+class FacultadResumenSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Facultad
+        fields = ["id", "codigo", "nombre", "activo"]
+
+
+class FacultadSerializer(serializers.ModelSerializer):
+    codigo = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Facultad
+        fields = ["id", "codigo", "nombre", "activo"]
+
+    def validate_nombre(self, value):
+        nombre = str(value or "").strip()
+        if not nombre:
+            raise serializers.ValidationError("El nombre de la facultad es obligatorio.")
+        nombre_normalizado = Facultad.nombre_normalizado(nombre)
+        facultades = Facultad.objects.all()
+        if self.instance:
+            facultades = facultades.exclude(pk=self.instance.pk)
+        if any(
+            Facultad.nombre_normalizado(existente) == nombre_normalizado
+            for existente in facultades.values_list("nombre", flat=True)
+        ):
+            raise serializers.ValidationError("Ya existe una facultad con ese nombre.")
+        return nombre
+
+
 class UsuarioResumenSerializer(serializers.ModelSerializer):
     nombre = serializers.CharField(source="nombre_completo", read_only=True)
     rolLabel = serializers.CharField(source="get_rol_display", read_only=True)
-    empleadoId = serializers.IntegerField(source="empleado_id", read_only=True)
+    facultadId = serializers.IntegerField(source="facultad_id", read_only=True)
+    facultadNombre = serializers.CharField(
+        source="facultad.nombre", read_only=True, default=""
+    )
+    facultades = FacultadResumenSerializer(many=True, read_only=True)
 
     class Meta:
         model = Usuario
@@ -76,7 +117,9 @@ class UsuarioResumenSerializer(serializers.ModelSerializer):
             "rol",
             "rolLabel",
             "email",
-            "empleadoId",
+            "facultadId",
+            "facultadNombre",
+            "facultades",
         ]
 
 
@@ -96,6 +139,11 @@ class PerfilUsuarioSerializer(serializers.ModelSerializer):
     ultimoAcceso = serializers.DateTimeField(
         source="last_login", read_only=True, allow_null=True
     )
+    facultadId = serializers.IntegerField(source="facultad_id", read_only=True)
+    facultadNombre = serializers.CharField(
+        source="facultad.nombre", read_only=True, default=""
+    )
+    facultades = FacultadResumenSerializer(many=True, read_only=True)
 
     class Meta:
         model = Usuario
@@ -111,6 +159,9 @@ class PerfilUsuarioSerializer(serializers.ModelSerializer):
             "activo",
             "fechaRegistro",
             "ultimoAcceso",
+            "facultadId",
+            "facultadNombre",
+            "facultades",
         ]
 
 
@@ -146,6 +197,38 @@ class PerfilEdicionSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class FacultadesAsignadasField(serializers.PrimaryKeyRelatedField):
+    def get_queryset(self):
+        facultades = Facultad.objects.all()
+        instance = self.root.instance
+        if instance is None:
+            return facultades.filter(activo=True)
+        return facultades.filter(
+            models.Q(pk__in=instance.facultades.all()) | models.Q(activo=True)
+        )
+
+
+class FacultadCuentaField(serializers.PrimaryKeyRelatedField):
+    def get_queryset(self):
+        facultades = Facultad.objects.filter(activo=True)
+        instance = self.root.instance
+        if instance is not None and instance.facultad_id:
+            facultades = facultades | Facultad.objects.filter(
+                pk=instance.facultad_id
+            )
+        return facultades.distinct()
+
+
+@extend_schema_field(OpenApiTypes.INT)
+class SolicitudVisibleField(serializers.PrimaryKeyRelatedField):
+    def get_queryset(self):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            return solicitudes_visibles(user)
+        return SolicitudMantenimiento.objects.none()
+
+
 class UsuarioAdminSerializer(serializers.ModelSerializer):
     """Gestión de usuarios desde la pantalla de administración.
 
@@ -157,16 +240,19 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
     nombre = serializers.CharField(source="nombre_completo", read_only=True)
     rolLabel = serializers.CharField(source="get_rol_display", read_only=True)
     rol = serializers.CharField(max_length=20)
-    empleadoId = serializers.PrimaryKeyRelatedField(
-        source="empleado",
-        queryset=Empleado.objects.filter(activo=True),
+    facultadId = FacultadCuentaField(
+        source="facultad",
         required=False,
         allow_null=True,
     )
-    empleadoNombre = serializers.CharField(
-        source="empleado.nombre_completo",
-        read_only=True,
-        default="",
+    facultadNombre = serializers.CharField(
+        source="facultad.nombre", read_only=True, default=""
+    )
+    facultades = FacultadResumenSerializer(many=True, read_only=True)
+    facultadesIds = FacultadesAsignadasField(
+        source="facultades",
+        many=True,
+        required=False,
     )
     password = serializers.CharField(
         write_only=True,
@@ -186,8 +272,10 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
             "email",
             "rol",
             "rolLabel",
-            "empleadoId",
-            "empleadoNombre",
+            "facultadId",
+            "facultadNombre",
+            "facultades",
+            "facultadesIds",
             "is_active",
             "password",
         ]
@@ -272,98 +360,80 @@ class UsuarioAdminSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"email": "El correo electrónico es obligatorio para iniciar sesión."}
             )
-        empleado_final = attrs.get(
-            "empleado", getattr(self.instance, "empleado", None)
+        facultad_final = attrs.get(
+            "facultad", getattr(self.instance, "facultad", None)
         )
-        if rol_final == Usuario.Rol.SOLICITANTE and empleado_final is None:
-            raise serializers.ValidationError(
-                {
-                    "empleadoId": (
-                        "Un usuario con rol Solicitante debe tener un empleado asociado."
-                    )
-                }
-            )
-        if empleado_final is not None:
-            ocupado = Usuario.objects.filter(empleado=empleado_final)
-            if self.instance:
-                ocupado = ocupado.exclude(pk=self.instance.pk)
-            if ocupado.exists():
+        if rol_final == Usuario.Rol.SOLICITANTE:
+            if facultad_final is None:
                 raise serializers.ValidationError(
                     {
-                        "empleadoId": (
-                            "Este empleado ya está asociado a otro usuario."
+                        "facultadId": (
+                            "Un usuario con rol Solicitante debe tener una facultad."
                         )
                     }
                 )
+        elif attrs.get("facultad") is not None:
+            raise serializers.ValidationError(
+                {
+                    "facultadId": (
+                        "Solamente un solicitante puede tener una facultad asignada."
+                    )
+                }
+            )
+
+        facultades = attrs.get("facultades")
+        if rol_final == Usuario.Rol.TECNICO:
+            if "facultades" in attrs:
+                tiene_facultades = bool(facultades)
+            else:
+                tiene_facultades = (
+                    self.instance is not None
+                    and self.instance.facultades.exists()
+                )
+            if not tiene_facultades:
+                raise serializers.ValidationError(
+                    {
+                        "facultadesIds": (
+                            "Un técnico debe tener al menos una facultad asignada."
+                        )
+                    }
+                )
+        elif facultades:
+            raise serializers.ValidationError(
+                {
+                    "facultadesIds": (
+                        "Solamente un técnico puede tener facultades asignadas."
+                    )
+                }
+            )
 
         return attrs
 
     def create(self, validated_data):
         password = validated_data.pop("password")
+        facultades = validated_data.pop("facultades", [])
         usuario = Usuario(**validated_data)
         usuario.set_password(password)
         usuario.save()
+        usuario.facultades.set(facultades)
         return usuario
 
     def update(self, instance, validated_data):
         password = validated_data.pop("password", None)
+        facultades = validated_data.pop("facultades", None)
         for campo, valor in validated_data.items():
             setattr(instance, campo, valor)
         if password:
             instance.set_password(password)
         instance.save()
+        if facultades is not None:
+            instance.facultades.set(facultades)
+        elif instance.rol != Usuario.Rol.TECNICO:
+            instance.facultades.clear()
+        if instance.rol != Usuario.Rol.SOLICITANTE:
+            instance.facultad = None
+            instance.save(update_fields=["facultad"])
         return instance
-
-
-class AreaSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Area
-        fields = ["id", "nombre", "activo"]
-
-    def validate_nombre(self, value):
-        nombre = str(value or "").strip()
-        if not nombre:
-            raise serializers.ValidationError("El nombre del área es obligatorio.")
-        qs = Area.objects.filter(nombre__iexact=nombre)
-        if self.instance:
-            qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise serializers.ValidationError(f"Ya existe un área llamada {nombre}.")
-        return nombre
-
-
-class EmpleadoSerializer(serializers.ModelSerializer):
-    areaId = serializers.PrimaryKeyRelatedField(source="area", queryset=Area.objects.all())
-    areaNombre = serializers.CharField(source="area.nombre", read_only=True)
-    nombreCompleto = serializers.CharField(source="nombre_completo", read_only=True)
-
-    class Meta:
-        model = Empleado
-        fields = [
-            "id",
-            "nombres",
-            "apellidos",
-            "documento",
-            "cargo",
-            "areaId",
-            "areaNombre",
-            "email",
-            "activo",
-            "nombreCompleto",
-        ]
-
-    def validate_documento(self, value):
-        documento = str(value or "").strip()
-        if not documento:
-            raise serializers.ValidationError("El documento es obligatorio.")
-        qs = Empleado.objects.filter(documento__iexact=documento)
-        if self.instance:
-            qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise serializers.ValidationError(
-                f"Ya existe un empleado con el documento {documento}."
-            )
-        return documento
 
 
 class EquipoSerializer(serializers.ModelSerializer):
@@ -376,6 +446,18 @@ class EquipoSerializer(serializers.ModelSerializer):
         required=False,
     )
     fechaAdquisicion = serializers.DateField(source="fecha_adquisicion")
+    facultadId = serializers.PrimaryKeyRelatedField(
+        source="facultad",
+        queryset=Facultad.objects.filter(activo=True),
+        required=False,
+        allow_null=True,
+    )
+    facultadNombre = serializers.CharField(
+        source="facultad.nombre", read_only=True, default=""
+    )
+    facultadActiva = serializers.BooleanField(
+        source="facultad.activo", read_only=True, allow_null=True, default=None
+    )
     estado = serializers.CharField(max_length=30)
     ubicacion = serializers.CharField(
         max_length=150, allow_blank=True, required=False
@@ -399,6 +481,9 @@ class EquipoSerializer(serializers.ModelSerializer):
             "modelo",
             "serie",
             "fechaAdquisicion",
+            "facultadId",
+            "facultadNombre",
+            "facultadActiva",
             "estado",
             "estadoCodigo",
             "ubicacion",
@@ -449,6 +534,32 @@ class EquipoSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        facultad = attrs.get("facultad", getattr(self.instance, "facultad", None))
+        if not facultad:
+            raise serializers.ValidationError(
+                {"facultadId": "Debe seleccionar la facultad del equipo."}
+            )
+        if "facultad" in attrs and not facultad.activo:
+            raise serializers.ValidationError(
+                {"facultadId": "Solamente puede seleccionar una facultad activa."}
+            )
+        if (
+            self.instance
+            and "facultad" in attrs
+            and facultad.pk != self.instance.facultad_id
+        ):
+            if Asignacion.objects.filter(
+                equipo=self.instance, fecha_devolucion__isnull=True
+            ).exists():
+                raise serializers.ValidationError(
+                    {
+                        "facultadId": (
+                            "No puede cambiar la facultad de un equipo con "
+                            "asignación activa. Registre primero la devolución."
+                        )
+                    }
+                )
+
         if self.instance:
             nuevo_codigo = attrs.get("codigo")
             if nuevo_codigo and nuevo_codigo != self.instance.codigo_identificacion:
@@ -503,15 +614,36 @@ class EquipoCodigoField(serializers.SlugRelatedField):
         kwargs.setdefault("queryset", Equipo.objects.all())
         super().__init__(**kwargs)
 
+    def get_queryset(self):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            return equipos_visibles(user)
+        return Equipo.objects.none()
+
     def to_internal_value(self, data):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and user.es_solicitante and not user.facultad_id:
+            raise serializers.ValidationError(
+                "Tu cuenta no tiene una facultad asignada."
+            )
         return super().to_internal_value(str(data or "").strip().upper())
 
 
 class AsignacionSerializer(serializers.ModelSerializer):
     equipoCodigo = EquipoCodigoField(source="equipo")
-    empleadoId = serializers.PrimaryKeyRelatedField(
-        source="empleado",
-        queryset=Empleado.objects.filter(activo=True),
+    responsableId = serializers.PrimaryKeyRelatedField(
+        source="responsable",
+        queryset=Usuario.objects.filter(
+            rol=Usuario.Rol.SOLICITANTE, is_active=True
+        ),
+        error_messages={
+            "does_not_exist": (
+                "El responsable debe ser un usuario solicitante activo."
+            ),
+            "required": "Debe seleccionar un usuario responsable.",
+        },
     )
     fechaEntrega = serializers.DateField(source="fecha_entrega")
     fechaPrevista = serializers.DateField(
@@ -538,10 +670,18 @@ class AsignacionSerializer(serializers.ModelSerializer):
     devueltoPorNombre = serializers.CharField(
         source="devuelto_por.nombre_completo", read_only=True, allow_null=True
     )
-    empleadoNombre = serializers.SerializerMethodField()
-    empleadoDetalle = serializers.SerializerMethodField()
-    areaNombre = serializers.SerializerMethodField()
+    responsableNombre = serializers.CharField(
+        source="responsable_nombre", read_only=True
+    )
+    responsableUsername = serializers.CharField(
+        source="responsable.username", read_only=True, allow_null=True
+    )
+    responsableDetalle = serializers.SerializerMethodField()
     equipoDescripcion = serializers.SerializerMethodField()
+    facultadId = serializers.IntegerField(source="equipo.facultad_id", read_only=True)
+    facultadNombre = serializers.CharField(
+        source="equipo.facultad.nombre", read_only=True, default=""
+    )
     activa = serializers.SerializerMethodField()
     creadoEn = serializers.DateTimeField(source="creado_en", read_only=True)
     actualizadoEn = serializers.DateTimeField(source="actualizado_en", read_only=True)
@@ -551,7 +691,7 @@ class AsignacionSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "equipoCodigo",
-            "empleadoId",
+            "responsableId",
             "fechaEntrega",
             "fechaPrevista",
             "fechaDevolucion",
@@ -561,10 +701,12 @@ class AsignacionSerializer(serializers.ModelSerializer):
             "registradoPorNombre",
             "devueltoPor",
             "devueltoPorNombre",
-            "empleadoNombre",
-            "empleadoDetalle",
-            "areaNombre",
+            "responsableNombre",
+            "responsableUsername",
+            "responsableDetalle",
             "equipoDescripcion",
+            "facultadId",
+            "facultadNombre",
             "activa",
             "creadoEn",
             "actualizadoEn",
@@ -579,7 +721,9 @@ class AsignacionSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         equipo = attrs.get("equipo") or getattr(self.instance, "equipo", None)
-        empleado = attrs.get("empleado") or getattr(self.instance, "empleado", None)
+        responsable = attrs.get("responsable") or getattr(
+            self.instance, "responsable", None
+        )
         fecha_entrega = attrs.get(
             "fecha_entrega",
             getattr(self.instance, "fecha_entrega", None),
@@ -609,9 +753,45 @@ class AsignacionSerializer(serializers.ModelSerializer):
                     )
                 }
             )
-        if empleado and not empleado.activo:
+        if responsable and (
+            not responsable.is_active
+            or responsable.rol != Usuario.Rol.SOLICITANTE
+        ):
             raise serializers.ValidationError(
-                {"empleadoId": "El responsable seleccionado no está activo."}
+                {
+                    "responsableId": (
+                        "El responsable debe ser un usuario solicitante activo."
+                    )
+                }
+            )
+        if (
+            equipo
+            and responsable
+            and not responsable_valido_para_equipo(equipo, responsable)
+        ):
+            raise serializers.ValidationError(
+                {
+                    "responsableId": (
+                        "El equipo y el responsable deben pertenecer a la "
+                        "misma facultad."
+                    )
+                }
+            )
+        if (
+            equipo
+            and equipo.facultad_id
+            and not equipo.facultad.activo
+        ) or (
+            responsable
+            and responsable.facultad_id
+            and not responsable.facultad.activo
+        ):
+            raise serializers.ValidationError(
+                {
+                    "responsableId": (
+                        "No se pueden crear asignaciones con una facultad inactiva."
+                    )
+                }
             )
         if fecha_prevista and fecha_entrega and fecha_prevista < fecha_entrega:
             raise serializers.ValidationError(
@@ -667,15 +847,13 @@ class AsignacionSerializer(serializers.ModelSerializer):
                 }
             )
 
-    def get_empleadoNombre(self, obj) -> str:
-        return obj.empleado.nombre_completo
-
-    def get_empleadoDetalle(self, obj) -> str:
-        area = obj.empleado.area.nombre if obj.empleado.area else "Sin área"
-        return f"{obj.empleado.nombre_completo} · {obj.empleado.cargo} ({area})"
-
-    def get_areaNombre(self, obj) -> str:
-        return obj.empleado.area.nombre if obj.empleado.area else "—"
+    def get_responsableDetalle(self, obj) -> str:
+        if obj.responsable_id:
+            return (
+                f"{obj.responsable_nombre or obj.responsable.nombre_completo} · "
+                f"{obj.responsable.username}"
+            )
+        return f"{obj.responsable_nombre or 'Sin responsable'} · Sin cuenta"
 
     def get_equipoDescripcion(self, obj) -> str:
         return (
@@ -740,16 +918,22 @@ class MantenimientoSerializer(serializers.ModelSerializer):
     )
     tecnicoNombre = serializers.SerializerMethodField()
     equipoDescripcion = serializers.SerializerMethodField()
+    facultadId = serializers.IntegerField(source="equipo.facultad_id", read_only=True)
+    facultadNombre = serializers.CharField(
+        source="equipo.facultad.nombre", read_only=True, default=""
+    )
     tipoCodigo = serializers.SerializerMethodField()
     resultadoCodigo = serializers.SerializerMethodField()
     estadoAnteriorCodigo = serializers.SerializerMethodField()
     estadoNuevoCodigo = serializers.SerializerMethodField()
-    solicitudId = serializers.PrimaryKeyRelatedField(
+    solicitudId = SolicitudVisibleField(
         source="solicitud_vinculada",
-        queryset=SolicitudMantenimiento.objects.all(),
         required=False,
         allow_null=True,
         write_only=True,
+        error_messages={
+            "does_not_exist": "La solicitud no existe o no está disponible."
+        },
     )
     solicitudOrigenId = serializers.SerializerMethodField()
     creadoEn = serializers.DateTimeField(source="creado_en", read_only=True)
@@ -776,6 +960,8 @@ class MantenimientoSerializer(serializers.ModelSerializer):
             "registradoPor",
             "registradoPorNombre",
             "equipoDescripcion",
+            "facultadId",
+            "facultadNombre",
             "solicitudId",
             "solicitudOrigenId",
             "creadoEn",
@@ -798,7 +984,22 @@ class MantenimientoSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         equipo = attrs.get("equipo")
         resultado = attrs.get("resultado")
+        tecnico = attrs.get("tecnico")
         request = self.context.get("request")
+        if equipo and not equipo.facultad_id:
+            raise serializers.ValidationError(
+                {"equipoCodigo": "El equipo debe tener una facultad asignada."}
+            )
+        if equipo and tecnico and not tecnico_cubre_facultad(
+            tecnico, equipo.facultad_id
+        ):
+            raise serializers.ValidationError(
+                {
+                    "tecnico": (
+                        "El técnico no tiene asignada la facultad del equipo."
+                    )
+                }
+            )
         if (
             request
             and request.user.is_authenticated
@@ -1076,6 +1277,10 @@ class CambioPasswordSerializer(serializers.Serializer):
 class SolicitudMantenimientoSerializer(serializers.ModelSerializer):
     equipoCodigo = EquipoCodigoField(source="equipo")
     equipoDescripcion = serializers.SerializerMethodField()
+    facultadId = serializers.IntegerField(source="equipo.facultad_id", read_only=True)
+    facultadNombre = serializers.CharField(
+        source="equipo.facultad.nombre", read_only=True, default=""
+    )
     solicitante = serializers.CharField(
         source="solicitante.username", read_only=True
     )
@@ -1121,6 +1326,8 @@ class SolicitudMantenimientoSerializer(serializers.ModelSerializer):
             "id",
             "equipoCodigo",
             "equipoDescripcion",
+            "facultadId",
+            "facultadNombre",
             "solicitante",
             "solicitanteNombre",
             "descripcion",
@@ -1145,6 +1352,20 @@ class SolicitudMantenimientoSerializer(serializers.ModelSerializer):
             value, SolicitudMantenimiento.Estado.choices, "estado"
         )
 
+    def _validar_equipo_solicitante(self, equipo, user):
+        if not user.facultad_id:
+            raise serializers.ValidationError(
+                "Tu cuenta no tiene una facultad asignada."
+            )
+        if equipo.facultad_id != user.facultad_id:
+            raise serializers.ValidationError(
+                {
+                    "equipoCodigo": (
+                        "Solo puedes reportar fallas de equipos de tu facultad."
+                    )
+                }
+            )
+
     def validate(self, attrs):
         request = self.context.get("request")
         user = getattr(request, "user", None)
@@ -1161,24 +1382,7 @@ class SolicitudMantenimientoSerializer(serializers.ModelSerializer):
                     }
                 )
             if user and user.es_solicitante:
-                if not user.empleado_id:
-                    raise serializers.ValidationError(
-                        "Tu cuenta no tiene un empleado asociado."
-                    )
-                tiene_asignacion = Asignacion.objects.filter(
-                    equipo=equipo,
-                    empleado_id=user.empleado_id,
-                    fecha_devolucion__isnull=True,
-                ).exists()
-                if not tiene_asignacion:
-                    raise serializers.ValidationError(
-                        {
-                            "equipoCodigo": (
-                                "Solo puedes reportar fallas de equipos que "
-                                "tengas asignados actualmente."
-                            )
-                        }
-                    )
+                self._validar_equipo_solicitante(equipo, user)
                 attrs["estado"] = SolicitudMantenimiento.Estado.PENDIENTE
                 attrs.pop("tecnico_asignado", None)
                 attrs.pop("mantenimiento", None)
@@ -1219,6 +1423,28 @@ class SolicitudMantenimientoSerializer(serializers.ModelSerializer):
         else:
             self._validar_actualizacion(self.instance, attrs, user)
 
+        equipo = attrs.get("equipo", getattr(self.instance, "equipo", None))
+        tecnico = attrs.get(
+            "tecnico_asignado", getattr(self.instance, "tecnico_asignado", None)
+        )
+        if equipo and not equipo.facultad_id:
+            raise serializers.ValidationError(
+                {"equipoCodigo": "El equipo debe tener una facultad asignada."}
+            )
+        cambio_tecnico = not self.instance or "tecnico_asignado" in attrs
+        if (
+            cambio_tecnico
+            and equipo
+            and tecnico
+            and not tecnico_cubre_facultad(tecnico, equipo.facultad_id)
+        ):
+            raise serializers.ValidationError(
+                {
+                    "tecnicoAsignado": (
+                        "El técnico no tiene asignada la facultad del equipo."
+                    )
+                }
+            )
         return attrs
 
     def _validar_actualizacion(self, instance, attrs, user):
@@ -1227,6 +1453,23 @@ class SolicitudMantenimientoSerializer(serializers.ModelSerializer):
 
         estado_actual = instance.estado
         estado_nuevo = attrs.get("estado", estado_actual)
+
+        if (
+            user.es_tecnico
+            and instance.tecnico_asignado_id is None
+            and not instance.equipo.facultad_id
+        ):
+            raise serializers.ValidationError(
+                "El equipo no tiene una facultad asignada."
+            )
+        if (
+            user.es_tecnico
+            and instance.tecnico_asignado_id is None
+            and not tecnico_cubre_facultad(user, instance.equipo.facultad_id)
+        ):
+            raise serializers.ValidationError(
+                "No puedes tomar una solicitud de una facultad que no cubres."
+            )
 
         if user.es_solicitante:
             if set(attrs) - {"estado"}:
@@ -1436,20 +1679,7 @@ class SolicitudMantenimientoSerializer(serializers.ModelSerializer):
                     }
                 )
             if user.es_solicitante:
-                tiene_asignacion = Asignacion.objects.filter(
-                    equipo=equipo,
-                    empleado_id=user.empleado_id,
-                    fecha_devolucion__isnull=True,
-                ).exists()
-                if not tiene_asignacion:
-                    raise serializers.ValidationError(
-                        {
-                            "equipoCodigo": (
-                                "Solo puedes reportar fallas de equipos que "
-                                "tengas asignados actualmente."
-                            )
-                        }
-                    )
+                self._validar_equipo_solicitante(equipo, user)
             validated_data["equipo"] = equipo
             validated_data["solicitante"] = user
             try:

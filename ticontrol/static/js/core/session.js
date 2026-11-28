@@ -13,6 +13,7 @@
   'use strict';
 
   const TI = window.TI;
+  const THEME_STORAGE_KEY = 'ticontrol-theme';
 
   function limpiarRol(valor) {
     return String(valor || '')
@@ -38,7 +39,15 @@
       rol,
       nombre: String(user.nombre || user.nombreCompleto || user.username),
       email: String(user.email || ''),
-      empleadoId: user.empleadoId || null,
+      facultadNombre: String(user.facultadNombre || ''),
+      facultades: Array.isArray(user.facultades)
+        ? user.facultades
+            .filter((facultad) => facultad && facultad.id)
+            .map((facultad) => ({
+              id: Number(facultad.id),
+              nombre: String(facultad.nombre || ''),
+            }))
+        : [],
     };
   }
 
@@ -125,6 +134,46 @@
     return currentUser;
   }
 
+  function leerTema() {
+    try {
+      const guardado = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (guardado === 'light' || guardado === 'dark') return guardado;
+    } catch (err) {}
+    return document.documentElement.dataset.bsTheme === 'light' ? 'light' : 'dark';
+  }
+
+  function aplicarTema(tema, guardar) {
+    const valor = tema === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.bsTheme = valor;
+    document.documentElement.style.colorScheme = valor;
+
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) {
+      themeColor.content = valor === 'light' ? '#f4f7fb' : '#0d1017';
+    }
+
+    document.querySelectorAll('[data-theme-option]').forEach((boton) => {
+      const activo = boton.dataset.themeOption === valor;
+      boton.classList.toggle('is-active', activo);
+      boton.setAttribute('aria-checked', String(activo));
+    });
+
+    if (guardar) {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, valor);
+      } catch (err) {}
+    }
+  }
+
+  function initTema() {
+    aplicarTema(leerTema(), false);
+    document.querySelectorAll('[data-theme-option]').forEach((boton) => {
+      boton.addEventListener('click', () => {
+        aplicarTema(boton.dataset.themeOption, true);
+      });
+    });
+  }
+
   /**
    * Menú desplegable del usuario: apertura/cierre con clic, Escape, clic
    * fuera y navegación con flechas. El estado visual se controla con
@@ -198,7 +247,7 @@
     });
 
     panel.addEventListener('click', (event) => {
-      if (event.target.closest('[data-user-menu-item]')) {
+      if (event.target.closest('[data-user-menu-item]') && !event.target.closest('[data-theme-option]')) {
         cerrar(false);
       }
     });
@@ -237,6 +286,18 @@
     document.querySelectorAll('[data-user-email]').forEach((el) => {
       el.textContent = user.email || 'Sin correo registrado';
     });
+    const facultadTexto =
+      user.rol === 'tecnico'
+        ? user.facultades.length
+          ? `Facultades: ${user.facultades.map((facultad) => facultad.nombre).join(', ')}`
+          : 'Sin facultades asignadas'
+        : user.facultadNombre
+          ? `Facultad: ${user.facultadNombre}`
+          : '';
+    document.querySelectorAll('[data-user-facultad]').forEach((el) => {
+      el.textContent = facultadTexto;
+      el.classList.toggle('d-none', !facultadTexto);
+    });
     document.querySelectorAll('[data-user-avatar]').forEach((el) => {
       const partes = String(user.nombre || user.username)
         .trim()
@@ -267,6 +328,7 @@
       });
     });
     initUserMenu();
+    initTema();
     return user;
   }
 

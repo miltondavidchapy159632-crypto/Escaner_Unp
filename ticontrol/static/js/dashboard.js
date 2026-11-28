@@ -3,11 +3,11 @@
  * ----------------------------------------------------------------------------
  * Tablero de control claro y ejecutivo. Primero un resumen en lenguaje natural,
  * luego indicadores grandes, dos gráficos y las últimas intervenciones. Los
- * detalles secundarios (tipos de equipo, áreas y técnicos) quedan dentro de un
+ * detalles secundarios (tipos de equipo, responsables y técnicos) quedan dentro de un
  * bloque plegable para no saturar la pantalla.
  *
  * El backend entrega los datos según el rol: el administrador ve el panorama
- * completo; el técnico ve el inventario general y solo sus intervenciones.
+ * completo; el técnico ve el inventario de sus facultades y sus intervenciones.
  * Los gráficos son CSS/SVG nativo, sin librerías externas ni internet.
  * ----------------------------------------------------------------------------
  */
@@ -21,25 +21,30 @@
 
   const esAdmin = TI.auth.isAdmin();
   const esSolicitante = TI.auth.isSolicitante();
+  const esTecnico = TI.auth.isTecnico();
   const esc = TI.utils.escapeHtml;
   const fmt = new Intl.NumberFormat('es-EC');
 
+  const filtroFacultad = document.getElementById('dashFacultadFiltro');
+  const selectFacultad = document.getElementById('dashFacultad');
+  let filtroFacultadConectado = false;
+
   const PALETA = {
-    menta: '#34d399',
-    ambar: '#fbbf24',
-    azul: '#38bdf8',
-    iris: '#2dd4bf',
-    coral: '#f87171',
-    gris: '#94a3b8',
+    menta: 'var(--ct-exito)',
+    ambar: 'var(--ct-aviso)',
+    azul: 'var(--ct-info)',
+    iris: 'var(--ct-turquesa)',
+    coral: 'var(--ct-peligro)',
+    gris: 'var(--ct-gris-texto)',
   };
 
   const TILES = {
-    iris: { bg: 'rgba(45, 212, 191, 0.14)', color: '#2dd4bf' },
-    menta: { bg: 'rgba(52, 211, 153, 0.14)', color: '#4ade9b' },
-    ambar: { bg: 'rgba(251, 191, 36, 0.14)', color: '#fcd34d' },
-    azul: { bg: 'rgba(56, 189, 248, 0.14)', color: '#6fd0f8' },
-    coral: { bg: 'rgba(248, 113, 113, 0.14)', color: '#fb8b8b' },
-    gris: { bg: 'rgba(148, 163, 184, 0.14)', color: '#94a3b8' },
+    iris: { bg: 'rgba(45, 212, 191, 0.14)', color: 'var(--ct-acento-texto)' },
+    menta: { bg: 'rgba(52, 211, 153, 0.14)', color: 'var(--ct-exito-texto)' },
+    ambar: { bg: 'rgba(251, 191, 36, 0.14)', color: 'var(--ct-aviso-texto)' },
+    azul: { bg: 'rgba(56, 189, 248, 0.14)', color: 'var(--ct-info-texto)' },
+    coral: { bg: 'rgba(248, 113, 113, 0.14)', color: 'var(--ct-peligro-texto)' },
+    gris: { bg: 'rgba(148, 163, 184, 0.14)', color: 'var(--ct-gris-texto)' },
   };
 
   // --------------------------------------------------------------------------
@@ -156,7 +161,7 @@
               <h2>Hay ${cantFuerte(vencidas, 'devolución vencida', 'devoluciones vencidas')}</h2>
               <p>Revisa las asignaciones para actualizar su estado.</p>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-light" data-ir-seccion="asignaciones">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-ir-seccion="asignaciones">
               Ver asignaciones<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
             </button>
           </article>`;
@@ -171,7 +176,7 @@
               <h2>${cantFuerte(porVencer, 'devolución vence en los próximos 7 días', 'devoluciones vencen en los próximos 7 días')}</h2>
               <p>Anticípate al vencimiento y confirma la entrega con el responsable.</p>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-light" data-ir-seccion="asignaciones">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-ir-seccion="asignaciones">
               Revisar asignaciones<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
             </button>
           </article>`;
@@ -185,7 +190,7 @@
             <h2>No hay devoluciones vencidas ni próximas a vencer</h2>
             <p>Puedes revisar el inventario o registrar una nueva asignación.</p>
           </div>
-          <button type="button" class="btn btn-sm btn-outline-light" data-ir-seccion="asignaciones">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-ir-seccion="asignaciones">
             Ir a asignaciones<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
           </button>
         </article>`;
@@ -196,10 +201,10 @@
         <span class="dash-focus-icon"><i class="bi bi-tools" aria-hidden="true"></i></span>
         <div class="dash-focus-copy">
           <span class="dash-focus-eyebrow">Espacio de trabajo</span>
-          <h2>Consulta el inventario y registra tus intervenciones</h2>
+          <h2>Consulta el inventario de tus facultades y registra tus intervenciones</h2>
           <p>Desde Mantenimiento puedes actualizar el estado técnico de cada equipo.</p>
         </div>
-        <button type="button" class="btn btn-sm btn-outline-light" data-ir-seccion="mantenimiento">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-ir-seccion="mantenimiento">
           Ir a mantenimiento<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
         </button>
       </article>`;
@@ -210,7 +215,7 @@
     const operativos = num(equipos.operativos);
     const partes = [
       { etiqueta: 'Operativos', valor: operativos, color: PALETA.menta },
-      { etiqueta: 'En reparación', valor: num(equipos.reparacion), color: PALETA.ambar },
+      { etiqueta: 'En mantenimiento', valor: num(equipos.reparacion), color: PALETA.ambar },
       { etiqueta: 'Dados de baja', valor: num(equipos.baja), color: PALETA.gris },
     ].filter((parte) => parte.valor > 0);
 
@@ -223,7 +228,7 @@
     });
     const fondo = segmentos.length
       ? `conic-gradient(${segmentos.join(',')})`
-      : 'rgba(148, 163, 184, 0.16)';
+      : 'var(--ct-pista)';
 
     const leyenda = partes.length
       ? partes
@@ -505,7 +510,167 @@
       </article>`;
   }
 
-  function detallesCard(equipos, areas, tecnicos) {
+  function resumenFacultades(facultades) {
+    const filas = Array.isArray(facultades) ? facultades : [];
+    const facultadesReales = filas.filter(
+      (fila) => fila.facultadId !== null && fila.facultadId !== undefined && fila.facultadId !== ''
+    );
+    const suma = (campo) => filas.reduce((total, fila) => total + (Number(fila[campo]) || 0), 0);
+    const total = suma('total');
+    const operativos = suma('operativos');
+    const mantenimiento = suma('enMantenimiento');
+    const dadosDeBaja = suma('dadosDeBaja');
+    const disponibles = suma('disponibles');
+    const activas = facultadesReales.filter((fila) => fila.activo !== false).length;
+    const equiposFacultades = facultadesReales.reduce(
+      (sumaTotal, fila) => sumaTotal + (Number(fila.total) || 0),
+      0
+    );
+    const promedio = facultadesReales.length ? Math.round(equiposFacultades / facultadesReales.length) : 0;
+    const porcentaje = (parte, totalComparar) =>
+      totalComparar > 0 ? Math.round(((Number(parte) || 0) / Number(totalComparar)) * 100) : 0;
+    const ancho = (parte, totalComparar) =>
+      totalComparar > 0 ? (((Number(parte) || 0) / Number(totalComparar)) * 100).toFixed(2) : '0.00';
+
+    const indicador = (etiqueta, valor, nota, clase) => `
+      <div class="faculty-overview-metric ${clase}">
+        <span>${esc(etiqueta)}</span>
+        <strong>${n(valor)}</strong>
+        <small>${esc(nota)}</small>
+      </div>`;
+
+    const tarjetas = filas.length
+      ? filas
+          .map((fila) => {
+            const totalFacultad = Number(fila.total) || 0;
+            const sinFacultad =
+              fila.facultadId === null || fila.facultadId === undefined || fila.facultadId === '';
+            const nombre = fila.facultadNombre || (sinFacultad ? 'Sin facultad' : 'Facultad sin nombre');
+            const inactiva = !sinFacultad && fila.activo === false;
+            const etiqueta = sinFacultad
+              ? '<span class="pill pill-ambar">Sin asignar</span>'
+              : inactiva
+                ? '<span class="pill pill-gris">Inactiva</span>'
+                : '';
+            const accion = sinFacultad
+              ? '<span class="faculty-unassigned"><i class="bi bi-info-circle me-1"></i>Requiere asignación</span>'
+              : `<button type="button" class="btn btn-sm btn-outline-primary faculty-action"
+                  data-ir-seccion="equipos" data-facultad="${esc(fila.facultadId)}"
+                  aria-label="Ver inventario de ${esc(nombre)}">
+                  Ver inventario <i class="bi bi-arrow-right ms-1"></i>
+                </button>`;
+
+            return `<article class="faculty-card ${sinFacultad ? 'faculty-card--unassigned' : ''} ${
+              inactiva ? 'faculty-card--inactive' : ''
+            } ${totalFacultad === 0 ? 'faculty-card--empty' : ''}" data-faculty-card>
+              <div class="faculty-card-head">
+                <div class="faculty-identity">
+                  <span class="faculty-code" aria-hidden="true">${esc(fila.facultadCodigo || '—')}</span>
+                  <div>
+                    <h3>${esc(nombre)} ${etiqueta}</h3>
+                    <p>${totalFacultad ? `${n(totalFacultad)} equipos registrados` : 'Sin equipos registrados'}</p>
+                  </div>
+                </div>
+                <div class="faculty-total">
+                  <strong>${n(totalFacultad)}</strong>
+                  <span>equipos</span>
+                </div>
+              </div>
+              <div class="faculty-status-label">
+                <span>Disponibilidad operativa</span>
+                <strong>${porcentaje(fila.operativos, totalFacultad)}%</strong>
+              </div>
+              <div class="stacked-bar faculty-bar" role="img"
+                aria-label="${esc(
+                  `${nombre}: ${n(fila.operativos)} operativos, ${n(
+                    fila.enMantenimiento
+                  )} en mantenimiento y ${n(fila.dadosDeBaja)} dados de baja`
+                )}">
+                <span style="width: ${ancho(fila.operativos, totalFacultad)}%; background: ${PALETA.menta}"></span>
+                <span style="width: ${ancho(fila.enMantenimiento, totalFacultad)}%; background: ${PALETA.ambar}"></span>
+                <span style="width: ${ancho(fila.dadosDeBaja, totalFacultad)}%; background: ${PALETA.coral}"></span>
+              </div>
+              <dl class="faculty-metrics">
+                <div class="faculty-metric faculty-metric--success">
+                  <dt><i style="background: ${PALETA.menta}"></i>Operativos</dt>
+                  <dd>${n(fila.operativos)}</dd>
+                </div>
+                <div class="faculty-metric faculty-metric--warning">
+                  <dt><i style="background: ${PALETA.ambar}"></i>Mantenimiento</dt>
+                  <dd>${n(fila.enMantenimiento)}</dd>
+                </div>
+                <div class="faculty-metric faculty-metric--danger">
+                  <dt><i style="background: ${PALETA.coral}"></i>Dados de baja</dt>
+                  <dd>${n(fila.dadosDeBaja)}</dd>
+                </div>
+              </dl>
+              <div class="faculty-card-foot">
+                <span class="faculty-available"><i class="bi bi-box-seam me-1"></i>${cant(
+                  fila.disponibles,
+                  'disponible',
+                  'disponibles'
+                )}</span>
+                ${accion}
+              </div>
+            </article>`;
+          })
+          .join('')
+      : '<div class="chart-empty">No hay facultades registradas.</div>';
+
+    return `<section class="chart-card faculty-overview mb-3" aria-labelledby="facultyOverviewTitle">
+      <header class="chart-head">
+        <div>
+          <h2 class="chart-title" id="facultyOverviewTitle">Resumen de facultades</h2>
+          <p class="chart-sub">Distribución y estado del inventario de todas las facultades</p>
+        </div>
+        <span class="faculty-scope"><i class="bi bi-buildings me-1"></i>Vista global</span>
+      </header>
+      <div class="faculty-overview-metrics">
+        ${indicador('Facultades', facultadesReales.length, `${n(activas)} activas`, 'faculty-overview-metric--iris')}
+        ${indicador('Equipos', total, `Promedio ${n(promedio)} por facultad`, 'faculty-overview-metric--blue')}
+        ${indicador(
+          'Operativos',
+          operativos,
+          `${porcentaje(operativos, total)}% del inventario`,
+          'faculty-overview-metric--success'
+        )}
+        ${indicador('Disponibles', disponibles, 'Sin asignación activa', 'faculty-overview-metric--neutral')}
+      </div>
+      <div class="faculty-global-status">
+        <div class="faculty-status-label">
+          <span>Estado general del inventario</span>
+          <strong>${n(total)} equipos</strong>
+        </div>
+        <div class="stacked-bar faculty-global-bar" role="img"
+          aria-label="${esc(
+            `Inventario general: ${n(operativos)} operativos, ${n(
+              mantenimiento
+            )} en mantenimiento y ${n(dadosDeBaja)} dados de baja`
+          )}">
+          <span style="width: ${ancho(operativos, total)}%; background: ${PALETA.menta}"></span>
+          <span style="width: ${ancho(mantenimiento, total)}%; background: ${PALETA.ambar}"></span>
+          <span style="width: ${ancho(dadosDeBaja, total)}%; background: ${PALETA.coral}"></span>
+        </div>
+        <div class="stacked-legend faculty-legend" aria-hidden="true">
+          <span><i style="background: ${PALETA.menta}"></i>Operativos <strong>${n(operativos)}</strong> · ${porcentaje(
+            operativos,
+            total
+          )}%</span>
+          <span><i style="background: ${PALETA.ambar}"></i>Mantenimiento <strong>${n(mantenimiento)}</strong> · ${porcentaje(
+            mantenimiento,
+            total
+          )}%</span>
+          <span><i style="background: ${PALETA.coral}"></i>Dados de baja <strong>${n(dadosDeBaja)}</strong> · ${porcentaje(
+            dadosDeBaja,
+            total
+          )}%</span>
+        </div>
+      </div>
+      <div class="faculty-grid">${tarjetas}</div>
+    </section>`;
+  }
+
+  function detallesCard(equipos, responsables, tecnicos) {
     const tipos = ordenarMayor(equipos.porTipo);
     return `
       <details class="details-card">
@@ -526,9 +691,9 @@
             </div>
             <div class="col-lg-4">
               ${rankCard(
-                'Áreas con más equipos',
-                'Responsables con asignación activa',
-                areas,
+                'Responsables con más equipos',
+                'Asignaciones activas por responsable',
+                responsables,
                 false
               )}
             </div>
@@ -548,14 +713,47 @@
   // --------------------------------------------------------------------------
   // Render
   // --------------------------------------------------------------------------
+  function actualizarFiltroFacultad() {
+    if (!filtroFacultad || !selectFacultad) return;
+    filtroFacultad.classList.toggle('d-none', !esTecnico);
+    selectFacultad.disabled = !esTecnico;
+  }
+
+  function poblarFacultadesTecnico(facultades) {
+    if (!selectFacultad) return;
+    const seleccionada = selectFacultad.value;
+    const opciones = ['<option value="">Todas mis facultades</option>'];
+    (Array.isArray(facultades) ? facultades : []).forEach((facultad) => {
+      if (!facultad || facultad.id === null || facultad.id === undefined || facultad.id === '') {
+        return;
+      }
+      opciones.push(
+        `<option value="${esc(facultad.id)}">${esc(
+          facultad.nombre || 'Facultad sin nombre'
+        )}${facultad.activo === false ? ' (inactiva)' : ''}</option>`
+      );
+    });
+    selectFacultad.innerHTML = opciones.join('');
+    if (Array.from(selectFacultad.options).some((option) => option.value === seleccionada)) {
+      selectFacultad.value = seleccionada;
+    }
+  }
+
+  function conectarFiltroFacultad() {
+    if (!esTecnico || !selectFacultad || filtroFacultadConectado) return;
+    selectFacultad.addEventListener('change', refrescar);
+    filtroFacultadConectado = true;
+  }
+
   function actualizarCabecera() {
+    actualizarFiltroFacultad();
     const nombre = sesion.nombre || sesion.username;
     document.getElementById('dashSaludo').textContent = `Hola, ${nombre}`;
     document.getElementById('dashSubtitulo').textContent = esAdmin
       ? 'Este es el estado actual de tu inventario y tus operaciones.'
       : esSolicitante
         ? 'Consulta tus equipos asignados y el estado de tus solicitudes.'
-        : 'Este es el estado actual del inventario y tu actividad.';
+        : 'Este es el estado actual del inventario de tus facultades y tu actividad.';
     document.getElementById('dashEstado').textContent = esAdmin
       ? 'Panel administrativo · datos en tiempo real'
       : esSolicitante
@@ -572,20 +770,29 @@
   }
 
   function conectarAcciones() {
+    conectarFiltroFacultad();
     document.querySelectorAll('[data-ir-seccion], [data-dash-nav]').forEach((boton) => {
       boton.addEventListener('click', () => {
         const destino = boton.dataset.irSeccion || boton.dataset.dashNav;
         if (!destino || !TI.panel || typeof TI.panel.mostrar !== 'function') return;
         const url = new URL(window.location.href);
         url.searchParams.set('seccion', destino);
-        ['codigo', 'equipo', 'solicitud'].forEach((param) => url.searchParams.delete(param));
+        ['codigo', 'equipo', 'solicitud', 'facultad', 'estado'].forEach((param) =>
+          url.searchParams.delete(param)
+        );
+        ['facultad', 'estado'].forEach((param) => {
+          const valor = boton.dataset[param];
+          if (valor !== undefined && valor !== '') {
+            url.searchParams.set(param, valor);
+          }
+        });
         window.history.pushState({ seccion: destino }, '', url.toString());
         TI.panel.mostrar(destino);
       });
     });
   }
 
-  function renderAdmin(stats) {
+  function renderAdmin(stats, facultades) {
     const equipos = stats.equipos || {};
     const mantenimientos = stats.mantenimientos || {};
     const asignaciones = stats.asignaciones || {};
@@ -601,10 +808,12 @@
       `<div class="row g-3">
         ${kpi('bi-hdd-stack', 'iris', equipos.total, 'Equipos registrados', 'En todo el inventario')}
         ${kpi('bi-check-circle', 'menta', equipos.operativos, 'Equipos operativos', `${n(equipos.porcentajeOperativo)}% del inventario`)}
-        ${kpi('bi-wrench', 'ambar', equipos.reparacion, 'En reparación', 'Requieren atención')}
+        ${kpi('bi-wrench', 'ambar', equipos.reparacion, 'En mantenimiento', 'Requieren atención')}
         ${kpi('bi-arrow-left-right', 'azul', asignaciones.activas, 'Asignaciones activas', `${n(asignaciones.disponibles)} equipos disponibles`)}
       </div>`
     );
+
+    html += resumenFacultades(facultades);
 
     html += `<div class="row g-3 mb-3">
       <div class="col-xl-6">${donutCard(equipos)}</div>
@@ -630,7 +839,7 @@
       )}</div>
     </div>`;
 
-    html += detallesCard(equipos, stats.areas || [], stats.tecnicos || []);
+    html += detallesCard(equipos, stats.responsables || [], stats.tecnicos || []);
 
     document.getElementById('dashboardCards').innerHTML = html;
   }
@@ -645,11 +854,11 @@
 
     html += seccion(
       'Indicadores principales',
-      'Inventario general y tu trabajo',
+      'Inventario de tus facultades y tu trabajo',
       `<div class="row g-3">
-        ${kpi('bi-hdd-stack', 'iris', equipos.total, 'Equipos registrados', 'En todo el inventario')}
+        ${kpi('bi-hdd-stack', 'iris', equipos.total, 'Equipos registrados', 'En tus facultades')}
         ${kpi('bi-check-circle', 'menta', equipos.operativos, 'Equipos operativos', `${n(equipos.porcentajeOperativo)}% del inventario`)}
-        ${kpi('bi-wrench', 'ambar', equipos.reparacion, 'En reparación', 'Requieren atención')}
+        ${kpi('bi-wrench', 'ambar', equipos.reparacion, 'En mantenimiento', 'Requieren atención')}
         ${kpi('bi-clipboard-data', 'azul', mantenimientos.total, 'Mis intervenciones', 'Registradas por ti')}
       </div>`
     );
@@ -680,6 +889,7 @@
 
   function renderSolicitante(stats) {
     const solicitudes = stats.solicitudes || {};
+    const inventario = stats.inventario || {};
     const recientes = stats.recientes || [];
 
     let html = '';
@@ -691,8 +901,9 @@
         <p>Encuentra aquí el estado de tus reportes y accede rápidamente a tus equipos asignados.</p>
       </div>
       <div class="dash-focus-actions">
-        <button type="button" class="btn btn-sm btn-primary" data-dash-nav="mis-equipos">Ver mis equipos</button>
-        <button type="button" class="btn btn-sm btn-outline-light" data-dash-nav="solicitudes">Mis solicitudes</button>
+        <button type="button" class="btn btn-sm btn-primary" data-ir-seccion="equipos">Ver inventario</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-dash-nav="mis-equipos">Ver mis equipos</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-dash-nav="solicitudes">Mis solicitudes</button>
       </div>
     </section>`;
 
@@ -704,6 +915,17 @@
         ${kpi('bi-hourglass-split', 'ambar', solicitudes.pendientes, 'Pendientes', 'En espera de atención')}
         ${kpi('bi-tools', 'azul', solicitudes.enProceso, 'En proceso', 'Atendidas por TI')}
         ${kpi('bi-check-circle', 'menta', solicitudes.resueltas, 'Resueltas', 'Solicitudes cerradas')}
+      </div>`
+    );
+
+    html += seccion(
+      'Inventario de tu facultad',
+      sesion.facultadNombre || 'Consulta el inventario de tu facultad',
+      `<div class="row g-3">
+        ${kpi('bi-hdd-stack', 'iris', inventario.total, 'Equipos registrados', 'En tu facultad')}
+        ${kpi('bi-check-circle', 'menta', inventario.operativos, 'Operativos', 'Listos para uso')}
+        ${kpi('bi-wrench', 'ambar', inventario.enMantenimiento, 'En mantenimiento', 'Requieren atención')}
+        ${kpi('bi-arrow-left-right', 'gris', inventario.dadosDeBaja, 'Dados de baja', 'Fuera de servicio')}
       </div>`
     );
 
@@ -736,11 +958,26 @@
   }
 
   async function cargar() {
-    const stats = await TI.data.stats();
     actualizarCabecera();
-    if (esAdmin) renderAdmin(stats);
-    else if (stats.alcance === 'solicitante' || TI.auth.isSolicitante()) renderSolicitante(stats);
-    else renderTecnico(stats);
+    if (esAdmin) {
+      const [stats, facultades] = await Promise.all([
+        TI.data.stats(),
+        TI.data.statsFacultades(),
+      ]);
+      renderAdmin(stats, facultades);
+    } else if (esTecnico) {
+      const facultades = await TI.data.listFacultades();
+      poblarFacultadesTecnico(facultades);
+      const seleccionada = selectFacultad ? selectFacultad.value : '';
+      const stats = seleccionada
+        ? await TI.data.stats({ facultad: seleccionada })
+        : await TI.data.stats();
+      renderTecnico(stats);
+    } else {
+      const stats = await TI.data.stats();
+      if (stats.alcance === 'solicitante' || esSolicitante) renderSolicitante(stats);
+      else renderTecnico(stats);
+    }
     conectarAcciones();
   }
 

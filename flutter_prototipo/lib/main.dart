@@ -1,23 +1,24 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'screens/login_screen.dart';
-import 'theme.dart';
+import 'package:ticontrol_flutter/core/router/app_router.dart';
+import 'package:ticontrol_flutter/core/theme/theme.dart';
 
-/// Sistema de Control TI — prototipo Flutter (tema oscuro turquesa).
+/// Sistema de Control TI — cliente Flutter (Android, Windows y Web).
 void main() {
-  runApp(const TicontrolApp());
+  runApp(const ProviderScope(child: TicontrolApp()));
 }
 
-class TicontrolApp extends StatelessWidget {
+class TicontrolApp extends ConsumerWidget {
   const TicontrolApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
       title: 'Control TI',
       debugShowCheckedModeBanner: false,
       theme: buildTemaOscuro(),
-      home: const LoginScreen(),
+      routerConfig: ref.watch(routerProvider),
     );
   }
 }

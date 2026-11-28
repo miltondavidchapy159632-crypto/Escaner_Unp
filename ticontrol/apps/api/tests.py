@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.core.cache import cache
 from django.core.management import call_command
@@ -10,7 +10,7 @@ from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.asignaciones.models import Asignacion
-from apps.inventario.models import Area, Empleado, Equipo
+from apps.inventario.models import Equipo, Facultad
 from apps.mantenimiento.models import Mantenimiento, SolicitudMantenimiento
 from apps.usuarios.models import IntentoLogin, Usuario
 
@@ -514,28 +514,28 @@ class ListadosApiTests(ApiBaseTests):
         response = self.client.get(reverse("api:equipos"))
         self.assertEqual(response.status_code, 200)
         self.assertIsInstance(response.data, list)
-        self.assertEqual(len(response.data), 8)
+        self.assertEqual(len(response.data), 140)
 
     def test_paginacion_opt_in(self):
         response = self.client.get(
             reverse("api:equipos"),
-            {"pageSize": 3},
+            {"pageSize": 50},
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             set(response.data),
             {"count", "next", "previous", "results"},
         )
-        self.assertEqual(response.data["count"], 8)
-        self.assertEqual(len(response.data["results"]), 3)
+        self.assertEqual(response.data["count"], 140)
+        self.assertEqual(len(response.data["results"]), 50)
         self.assertIsNotNone(response.data["next"])
 
         ultima = self.client.get(
             reverse("api:equipos"),
-            {"page": 3, "pageSize": 3},
+            {"page": 3, "pageSize": 50},
         )
         self.assertEqual(ultima.status_code, 200)
-        self.assertEqual(len(ultima.data["results"]), 2)
+        self.assertEqual(len(ultima.data["results"]), 40)
         self.assertIsNone(ultima.data["next"])
 
     def test_filtros_equipos_y_validacion(self):
@@ -636,7 +636,7 @@ class ListadosApiTests(ApiBaseTests):
                 or item["registradoPor"] == "tecnico"
             )
 
-    def test_mis_equipos_paginado_sin_empleado(self):
+    def test_mis_equipos_paginado_sin_asignaciones(self):
         response = self.client.get(
             reverse("api:mis-equipos"),
             {"page": 1},
@@ -651,7 +651,7 @@ class EquiposApiTests(ApiBaseTests):
         self.login()
         response = self.client.get(reverse("api:equipos"))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data), 8)
+        self.assertEqual(len(response.data), 140)
         equipo = next(item for item in response.data if item["codigo"] == "TI-LAP-001")
         self.assertEqual(equipo["tipo"], "Laptop")
         self.assertEqual(equipo["estado"], "Operativo")
@@ -705,6 +705,9 @@ class EquiposApiTests(ApiBaseTests):
                 "modelo": "OptiPlex",
                 "serie": "SN-COMP-001",
                 "fechaAdquisicion": "2025-01-01",
+                "facultadId": Facultad.objects.get(
+                    nombre="Ingeniería Industrial"
+                ).pk,
                 "estado": "Operativo",
             },
             format="json",
@@ -732,7 +735,10 @@ class EquiposApiTests(ApiBaseTests):
             reverse("api:escaner", kwargs={"codigo": "NO-EXISTE"})
         )
         self.assertEqual(response.status_code, 404)
-        self.assertIn("No existe", response.data["detail"])
+        self.assertEqual(
+            response.data["detail"],
+            "El equipo no existe o no está disponible para tu cuenta.",
+        )
 
     def test_escanner_devuelve_ficha_completa(self):
         self.login()
@@ -744,16 +750,73 @@ class EquiposApiTests(ApiBaseTests):
         self.assertIsNotNone(response.data["asignacionActiva"])
         self.assertGreaterEqual(len(response.data["historial"]), 1)
 
+    def test_escanner_filtra_historial_segun_rol(self):
+        equipo = Equipo.objects.get(codigo_identificacion="TI-LAP-001")
+        tecnico = Usuario.objects.get(username="tecnico")
+        otro_tecnico = Usuario.objects.get(username="psanchez")
+        admin = Usuario.objects.get(username="admin")
+        propio = equipo.mantenimientos.get(tecnico=tecnico)
+        ajeno = Mantenimiento.objects.create(
+            equipo=equipo,
+            tecnico=otro_tecnico,
+            registrado_por=admin,
+            fecha=timezone.localdate(),
+            tipo=Mantenimiento.Tipo.REVISION,
+            descripcion="Intervención registrada por administración.",
+            resultado=Equipo.Estado.OPERATIVO,
+            estado_anterior=Equipo.Estado.OPERATIVO,
+            estado_nuevo=Equipo.Estado.OPERATIVO,
+        )
+        registrado = Mantenimiento.objects.create(
+            equipo=equipo,
+            tecnico=otro_tecnico,
+            registrado_por=tecnico,
+            fecha=timezone.localdate(),
+            tipo=Mantenimiento.Tipo.LIMPIEZA,
+            descripcion="Intervención registrada por el técnico.",
+            resultado=Equipo.Estado.OPERATIVO,
+            estado_anterior=Equipo.Estado.OPERATIVO,
+            estado_nuevo=Equipo.Estado.OPERATIVO,
+        )
+        endpoint = reverse("api:escaner", kwargs={"codigo": equipo.codigo_identificacion})
+
+        self.login()
+        response = self.client.get(endpoint)
+        self.assertEqual(
+            {item["id"] for item in response.data["historial"]},
+            {propio.pk, ajeno.pk, registrado.pk},
+        )
+
+        self.login("tecnico", "tec123")
+        response = self.client.get(endpoint)
+        self.assertEqual(
+            {item["id"] for item in response.data["historial"]},
+            {propio.pk, registrado.pk},
+        )
+
+        self.login("psanchez", "tec123")
+        response = self.client.get(endpoint)
+        self.assertEqual(
+            {item["id"] for item in response.data["historial"]},
+            {ajeno.pk, registrado.pk},
+        )
+
+        self.login("jperez", "sol123")
+        response = self.client.get(endpoint)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["historial"], [])
+
 
 class AsignacionesApiTests(ApiBaseTests):
     def test_crear_y_devolver_asignacion(self):
         self.login()
         hoy = timezone.localdate()
+        responsable = Usuario.objects.get(username="alopez")
         response = self.client.post(
             reverse("api:asignaciones"),
             {
                 "equipoCodigo": "TI-MON-004",
-                "empleadoId": 1,
+                "responsableId": responsable.pk,
                 "fechaEntrega": str(hoy - timedelta(days=5)),
                 "fechaPrevista": str(hoy + timedelta(days=30)),
                 "obsEntrega": "Entrega de prueba",
@@ -763,17 +826,34 @@ class AsignacionesApiTests(ApiBaseTests):
         self.assertEqual(response.status_code, 201, response.content)
         asignacion_id = response.data["id"]
         self.assertTrue(response.data["activa"])
+        self.assertEqual(response.data["responsableId"], responsable.pk)
+        self.assertEqual(response.data["responsableNombre"], "Ana López")
+        self.assertEqual(response.data["responsableUsername"], "alopez")
+        self.assertEqual(
+            Asignacion.objects.get(pk=asignacion_id).responsable_nombre,
+            "Ana López",
+        )
 
         response = self.client.post(
             reverse("api:asignaciones"),
             {
                 "equipoCodigo": "TI-MON-004",
-                "empleadoId": 2,
+                "responsableId": responsable.pk,
                 "fechaEntrega": str(hoy),
             },
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+        self.assertIn("equipoCodigo", response.data)
+
+        responsable.first_name = "Ana María"
+        responsable.last_name = "López Ruiz"
+        responsable.save(update_fields=["first_name", "last_name"])
+        detalle = self.client.get(
+            reverse("api:asignacion-detalle", kwargs={"pk": asignacion_id})
+        )
+        self.assertEqual(detalle.status_code, 200, detalle.content)
+        self.assertEqual(detalle.data["responsableNombre"], "Ana López")
 
         response = self.client.post(
             reverse("api:asignacion-devolver", kwargs={"pk": asignacion_id}),
@@ -793,13 +873,54 @@ class AsignacionesApiTests(ApiBaseTests):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_alta_rechaza_responsable_inactivo(self):
+        self.login()
+        facultad = Facultad.objects.get(nombre="Ingeniería Industrial")
+        inactivo = Usuario.objects.create_user(
+            username="sol_inactivo",
+            password="clave123",
+            rol=Usuario.Rol.SOLICITANTE,
+            first_name="Solicitante",
+            last_name="Inactivo",
+            email="sol.inactivo@ticontrol.local",
+            facultad=facultad,
+            is_active=False,
+        )
+        total = Asignacion.objects.count()
+        response = self.client.post(
+            reverse("api:asignaciones"),
+            {
+                "equipoCodigo": "TI-MON-004",
+                "responsableId": inactivo.pk,
+                "fechaEntrega": str(timezone.localdate()),
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("responsableId", response.data)
+        self.assertEqual(Asignacion.objects.count(), total)
+
+    def test_alta_rechaza_responsable_con_rol_incorrecto(self):
+        self.login()
+        response = self.client.post(
+            reverse("api:asignaciones"),
+            {
+                "equipoCodigo": "TI-MON-004",
+                "responsableId": Usuario.objects.get(username="rdiaz").pk,
+                "fechaEntrega": str(timezone.localdate()),
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("responsableId", response.data)
+
     def test_tecnico_no_puede_asignar(self):
         self.login("tecnico", "tec123")
         response = self.client.post(
             reverse("api:asignaciones"),
             {
                 "equipoCodigo": "TI-MON-004",
-                "empleadoId": 1,
+                "responsableId": Usuario.objects.get(username="jperez").pk,
                 "fechaEntrega": str(timezone.localdate()),
             },
             format="json",
@@ -817,11 +938,47 @@ class AsignacionesApiTests(ApiBaseTests):
         response = self.client.get(reverse("api:equipos-disponibles"))
         self.assertEqual(response.status_code, 403)
 
-    def test_tecnico_no_accede_a_catalogos(self):
+    def test_catalogos_eliminados_no_estan_disponibles(self):
         self.login("tecnico", "tec123")
-        for nombre in ["api:areas", "api:empleados", "api:tecnicos"]:
-            response = self.client.get(reverse(nombre))
-            self.assertEqual(response.status_code, 403, nombre)
+        response = self.client.get(reverse("api:tecnicos"))
+        self.assertEqual(response.status_code, 403)
+        for endpoint in ["/api/areas/", "/api/empleados/"]:
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(self.client.get(endpoint).status_code, 404)
+
+    def test_mis_equipos_filtra_por_responsable_y_excluye_historico(self):
+        solicitante = Usuario.objects.get(username="jperez")
+        historica = Asignacion.objects.create(
+            equipo=Equipo.objects.get(codigo_identificacion="TI-PC-003"),
+            responsable=None,
+            responsable_nombre="Docente Histórico",
+            fecha_entrega=date(2024, 1, 10),
+            registrado_por=Usuario.objects.get(username="admin"),
+        )
+
+        self.login("jperez", "sol123")
+        propios = self.client.get(reverse("api:mis-equipos"))
+        self.assertEqual(propios.status_code, 200, propios.content)
+        self.assertEqual(
+            [item["equipoCodigo"] for item in propios.data],
+            ["TI-LAP-001"],
+        )
+        self.assertEqual(
+            {item["responsableId"] for item in propios.data},
+            {solicitante.pk},
+        )
+
+        self.login()
+        listado = self.client.get(reverse("api:asignaciones"))
+        self.assertEqual(listado.status_code, 200, listado.content)
+        snapshot = next(item for item in listado.data if item["id"] == historica.pk)
+        self.assertIsNone(snapshot["responsableId"])
+        self.assertIsNone(snapshot["responsableUsername"])
+        self.assertEqual(snapshot["responsableNombre"], "Docente Histórico")
+        self.assertEqual(
+            snapshot["responsableDetalle"],
+            "Docente Histórico · Sin cuenta",
+        )
 
 
 class MantenimientoApiTests(ApiBaseTests):
@@ -850,7 +1007,7 @@ class MantenimientoApiTests(ApiBaseTests):
             reverse("api:mantenimientos"),
             {
                 "equipoCodigo": "TI-PC-008",
-                "tecnico": "psanchez",
+                "tecnico": "rdiaz",
                 "fecha": str(timezone.localdate()),
                 "tipo": "Limpieza",
                 "descripcion": "Limpieza interna",
@@ -859,7 +1016,7 @@ class MantenimientoApiTests(ApiBaseTests):
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.content)
-        self.assertEqual(response.data["tecnico"], "psanchez")
+        self.assertEqual(response.data["tecnico"], "rdiaz")
         self.assertEqual(response.data["estadoAnterior"], "En reparación")
         self.assertEqual(response.data["estadoNuevo"], "Operativo")
         self.assertEqual(
@@ -871,6 +1028,9 @@ class MantenimientoApiTests(ApiBaseTests):
 
     def test_no_permite_intervenir_equipo_dado_de_baja(self):
         self.login()
+        Equipo.objects.filter(codigo_identificacion="TI-IMP-005").update(
+            estado=Equipo.Estado.DADO_DE_BAJA
+        )
         response = self.client.post(
             reverse("api:mantenimientos"),
             {
@@ -901,7 +1061,7 @@ class MantenimientoApiTests(ApiBaseTests):
             reverse("api:mantenimientos"),
             {
                 "equipoCodigo": "TI-PC-008",
-                "tecnico": "psanchez",
+                "tecnico": "tecnico",
                 "fecha": str(timezone.localdate()),
                 "tipo": "Revisión",
                 "descripcion": "Asignado por administrador",
@@ -912,7 +1072,7 @@ class MantenimientoApiTests(ApiBaseTests):
         self.assertEqual(creado.status_code, 201, creado.content)
         mant_id = creado.data["id"]
 
-        self.login("psanchez", "tec123")
+        self.login("tecnico", "tec123")
         lista = self.client.get(reverse("api:mantenimientos"))
         self.assertEqual(lista.status_code, 200)
         self.assertIn(mant_id, [item["id"] for item in lista.data])
@@ -1006,6 +1166,9 @@ class UsuariosApiTests(ApiBaseTests):
                 "first_name": "Nuevo",
                 "last_name": "Técnico",
                 "email": "nuevo.tecnico@ticontrol.local",
+                "facultadesIds": [
+                    Facultad.objects.get(nombre="Ingeniería Industrial").pk
+                ],
             },
             format="json",
         )
@@ -1138,107 +1301,18 @@ class UsuariosApiTests(ApiBaseTests):
         self.assertEqual(response.status_code, 400)
 
 
-class CatalogosApiTests(ApiBaseTests):
-    def test_admin_crea_area_y_empleado(self):
-        self.login()
-        response = self.client.post(
-            reverse("api:areas"),
-            {"nombre": "Logística"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201, response.content)
-        area_id = response.data["id"]
-
-        response = self.client.post(
-            reverse("api:empleados"),
-            {
-                "nombres": "Pedro",
-                "apellidos": "Núñez",
-                "documento": "20000001",
-                "cargo": "Almacenero",
-                "areaId": area_id,
-                "email": "pedro.nunez@ticontrol.local",
-            },
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201, response.content)
-        self.assertEqual(response.data["areaNombre"], "Logística")
-
-    def test_area_duplicada_devuelve_400(self):
-        self.login()
-        response = self.client.post(
-            reverse("api:areas"),
-            {"nombre": "Matemáticas"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("nombre", response.data)
-
-    def test_documento_duplicado_devuelve_400(self):
-        self.login()
-        response = self.client.post(
-            reverse("api:empleados"),
-            {
-                "nombres": "Juan",
-                "apellidos": "Pérez",
-                "documento": "10000001",
-                "cargo": "Docente",
-                "areaId": Area.objects.get(nombre="Matemáticas").pk,
-            },
-            format="json",
-        )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("documento", response.data)
-
-    def test_admin_puede_editar_area_y_empleado_y_tecnico_recibe_403(self):
-        area = Area.objects.first()
-        empleado = Empleado.objects.first()
-
-        self.login("tecnico", "tec123")
-        self.assertEqual(
-            self.client.patch(
-                reverse("api:area-detalle", kwargs={"pk": area.pk}),
-                {"activo": False},
-                format="json",
-            ).status_code,
-            403,
-        )
-        self.assertEqual(
-            self.client.patch(
-                reverse("api:empleado-detalle", kwargs={"pk": empleado.pk}),
-                {"cargo": "Otro"},
-                format="json",
-            ).status_code,
-            403,
-        )
-
-        self.login()
-        resp_area = self.client.patch(
-            reverse("api:area-detalle", kwargs={"pk": area.pk}),
-            {"nombre": f"{area.nombre} Editada"},
-            format="json",
-        )
-        self.assertEqual(resp_area.status_code, 200, resp_area.content)
-        self.assertEqual(resp_area.data["nombre"], f"{area.nombre} Editada")
-
-        resp_emp = self.client.patch(
-            reverse("api:empleado-detalle", kwargs={"pk": empleado.pk}),
-            {"cargo": "Coordinador TI"},
-            format="json",
-        )
-        self.assertEqual(resp_emp.status_code, 200, resp_emp.content)
-        self.assertEqual(resp_emp.data["cargo"], "Coordinador TI")
-
-
 class EstadisticasApiTests(ApiBaseTests):
     def test_estadisticas_iniciales(self):
         self.login()
         response = self.client.get(reverse("api:estadisticas"))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["equipos"]["total"], 8)
+        self.assertEqual(response.data["equipos"]["total"], 140)
         self.assertEqual(response.data["asignaciones"]["activas"], 3)
         self.assertEqual(response.data["asignaciones"]["devueltas"], 2)
-        self.assertEqual(response.data["asignaciones"]["disponibles"], 2)
+        operativos = Equipo.objects.filter(estado=Equipo.Estado.OPERATIVO).count()
+        self.assertEqual(
+            response.data["asignaciones"]["disponibles"], operativos - 3
+        )
         self.assertEqual(response.data["mantenimientos"]["total"], 6)
 
     def test_administrador_recibe_resumen_completo(self):
@@ -1248,7 +1322,11 @@ class EstadisticasApiTests(ApiBaseTests):
         data = response.data
 
         self.assertEqual(data["alcance"], "administrador")
-        self.assertEqual(data["equipos"]["porcentajeOperativo"], 62)
+        operativos = Equipo.objects.filter(estado=Equipo.Estado.OPERATIVO).count()
+        self.assertEqual(
+            data["equipos"]["porcentajeOperativo"],
+            round(operativos / Equipo.objects.count() * 100),
+        )
         self.assertEqual(
             sum(fila["total"] for fila in data["equipos"]["porTipo"]),
             data["equipos"]["total"],
@@ -1261,10 +1339,10 @@ class EstadisticasApiTests(ApiBaseTests):
         self.assertIn("tasaDevolucion", data["asignaciones"])
         self.assertEqual(data["usuarios"]["tecnicos"], 3)
         self.assertEqual(data["usuarios"]["administradores"], 1)
-        self.assertTrue(data["areas"])
+        self.assertTrue(data["responsables"])
         self.assertTrue(data["tecnicos"])
         self.assertTrue(data["actividad"])
-        self.assertIn("areas", data)
+        self.assertIn("responsables", data)
         self.assertIn("usuarios", data)
 
     def test_administrador_detecta_asignaciones_vencidas(self):
@@ -1284,7 +1362,7 @@ class EstadisticasApiTests(ApiBaseTests):
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("asignaciones", response.data)
         self.assertNotIn("usuarios", response.data)
-        self.assertNotIn("areas", response.data)
+        self.assertNotIn("responsables", response.data)
         self.assertEqual(response.data["alcance"], "tecnico")
         propios = Mantenimiento.objects.filter(
             Q(tecnico__username="tecnico")
@@ -1376,7 +1454,6 @@ class PerfilApiTests(ApiBaseTests):
         self.assertEqual(acciones["etiqueta"], "Acciones de equipos")
 
     def test_dos_solicitantes_no_ven_datos_del_otro(self):
-        empleado = Empleado.objects.get(documento="10000003")
         otro = Usuario.objects.create_user(
             username="otro_solicitante",
             password="sol123",
@@ -1384,10 +1461,17 @@ class PerfilApiTests(ApiBaseTests):
             first_name="Carlos",
             last_name="Ruiz",
             email="carlos.ruiz@ticontrol.local",
-            empleado=empleado,
+            facultad=Facultad.objects.get(nombre="Ciencias"),
+        )
+        equipo = Equipo.objects.get(codigo_identificacion="TI-PC-003")
+        Asignacion.objects.create(
+            equipo=equipo,
+            responsable=otro,
+            fecha_entrega=timezone.localdate(),
+            registrado_por=Usuario.objects.get(username="admin"),
         )
         solicitud_ajena = SolicitudMantenimiento.objects.create(
-            equipo=Equipo.objects.get(codigo_identificacion="TI-PRO-006"),
+            equipo=equipo,
             solicitante=otro,
             descripcion="El proyector no enciende.",
             prioridad=SolicitudMantenimiento.Prioridad.ALTA,
@@ -1399,7 +1483,7 @@ class PerfilApiTests(ApiBaseTests):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(
             [equipo["equipoCodigo"] for equipo in response.data["equipos"]],
-            ["TI-PRO-006"],
+            ["TI-PC-003"],
         )
         self.assertEqual(
             [solicitud["id"] for solicitud in response.data["solicitudes"]],
@@ -1428,12 +1512,12 @@ class PerfilApiTests(ApiBaseTests):
         self.login("jperez", "sol123")
         response = self.client.get(
             reverse("api:perfil"),
-            {"username": "admin", "empleadoId": "1", "user": "admin"},
+            {"username": "admin", "user": "admin"},
         )
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.data["usuario"]["username"], "jperez")
         self.assertEqual(response.data["usuario"]["email"], "juan.perez@ticontrol.local")
-        self.assertEqual(response.data["empleado"]["documento"], "10000001")
+        self.assertNotIn("empleado", response.data["usuario"])
 
     def test_usuario_edita_sus_datos_personales(self):
         self.login("jperez", "sol123")
@@ -1468,7 +1552,7 @@ class PerfilApiTests(ApiBaseTests):
                 "rol": Usuario.Rol.TECNICO,
                 "is_active": False,
                 "is_superuser": False,
-                "empleadoId": 1,
+                "facultadId": 1,
             },
             format="json",
         )
@@ -1478,7 +1562,7 @@ class PerfilApiTests(ApiBaseTests):
             "rol",
             "is_active",
             "is_superuser",
-            "empleadoId",
+            "facultadId",
         ]:
             self.assertIn(campo, response.data)
 
@@ -1546,58 +1630,96 @@ class PerfilApiTests(ApiBaseTests):
 
 
 class SolicitanteYSolicitudesApiTests(ApiBaseTests):
-    def test_admin_crea_solicitante_requiere_empleado(self):
+    def _crear_solicitante_por_facultad(
+        self,
+        username="sol_facultad",
+        facultad_nombre="Ciencias",
+    ):
+        return Usuario.objects.create_user(
+            username=username,
+            password="clave123",
+            rol=Usuario.Rol.SOLICITANTE,
+            first_name="Solicitante",
+            last_name="Facultad",
+            email=f"{username}@ticontrol.local",
+            facultad=Facultad.objects.get(nombre=facultad_nombre),
+        )
+
+    def test_admin_crea_solicitante_con_facultad_directa(self):
         self.login()
-        sin_empleado = self.client.post(
+        facultad = Facultad.objects.get(nombre="Ciencias")
+        sin_facultad = self.client.post(
             reverse("api:usuarios"),
             {
-                "username": "sol_sin_emp",
+                "username": "sol_facultad",
                 "password": "clave123",
                 "rol": "Solicitante",
                 "first_name": "Sin",
-                "last_name": "Empleado",
-                "email": "sin.empleado@ticontrol.local",
+                "last_name": "Facultad",
+                "email": "sol.facultad@ticontrol.local",
             },
             format="json",
         )
-        self.assertEqual(sin_empleado.status_code, 400)
-        self.assertIn("empleadoId", sin_empleado.data)
+        self.assertEqual(sin_facultad.status_code, 400)
+        self.assertIn("facultadId", sin_facultad.data)
 
-        empleado_libre = Empleado.objects.get(documento="10000002")
-        con_empleado = self.client.post(
+        creado = self.client.post(
             reverse("api:usuarios"),
             {
-                "username": "mtorres",
+                "username": "sol_facultad",
                 "password": "clave123",
                 "rol": "Solicitante",
-                "first_name": "María",
-                "last_name": "Torres",
-                "email": "maria.torres@ticontrol.local",
-                "empleadoId": empleado_libre.pk,
+                "first_name": "Sin",
+                "last_name": "Facultad",
+                "email": "sol.facultad@ticontrol.local",
+                "facultadId": facultad.pk,
             },
             format="json",
         )
-        self.assertEqual(con_empleado.status_code, 201, con_empleado.content)
-        self.assertEqual(con_empleado.data["empleadoId"], empleado_libre.pk)
+        self.assertEqual(creado.status_code, 201, creado.content)
+        self.assertNotIn("empleadoId", creado.data)
+        self.assertEqual(creado.data["facultadId"], facultad.pk)
+        self.assertEqual(creado.data["facultadNombre"], facultad.nombre)
+
+        self.login("sol_facultad", "clave123")
+        sesion = self.client.get(reverse("api:auth-me"))
+        self.assertEqual(sesion.data["user"]["facultadId"], facultad.pk)
+        perfil = self.client.get(reverse("api:perfil"))
+        self.assertEqual(perfil.data["usuario"]["facultadNombre"], facultad.nombre)
+        inventario = self.client.get(reverse("api:equipos"))
+        self.assertTrue(inventario.data)
+        self.assertEqual(
+            {equipo["facultadId"] for equipo in inventario.data}, {facultad.pk}
+        )
+        self.assertEqual(self.client.get(reverse("api:mis-equipos")).data, [])
 
     def test_solicitante_permisos_minimo_privilegio(self):
         self.login("jperez", "sol123")
         for nombre in [
-            "api:equipos",
             "api:asignaciones",
             "api:mantenimientos",
             "api:usuarios",
-            "api:areas",
-            "api:empleados",
             "api:tecnicos",
         ]:
             resp = self.client.get(reverse(nombre))
             self.assertEqual(resp.status_code, 403, f"Falló 403 en {nombre}")
 
-        ajeno = self.client.get(
-            reverse("api:escaner", kwargs={"codigo": "TI-PC-003"})
+        inventario = self.client.get(reverse("api:equipos"))
+        self.assertEqual(inventario.status_code, 200)
+        self.assertTrue(inventario.data)
+        self.assertEqual(
+            {equipo["facultadId"] for equipo in inventario.data},
+            {Facultad.objects.get(nombre="Ciencias").pk},
         )
-        self.assertEqual(ajeno.status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse("api:equipos"), {}, format="json").status_code,
+            403,
+        )
+
+        ajeno = self.client.get(
+            reverse("api:escaner", kwargs={"codigo": "TI-MON-004"})
+        )
+        self.assertEqual(ajeno.status_code, 404)
 
         propio = self.client.get(
             reverse("api:escaner", kwargs={"codigo": "TI-LAP-001"})
@@ -1611,12 +1733,12 @@ class SolicitanteYSolicitudesApiTests(ApiBaseTests):
             ["TI-LAP-001"],
         )
 
-    def test_solicitante_crea_y_cancela_solicitud_solo_sobre_su_equipo(self):
+    def test_solicitante_crea_y_cancela_solicitud_sobre_equipo_de_su_facultad(self):
         self.login("jperez", "sol123")
         ajeno = self.client.post(
             reverse("api:solicitudes"),
             {
-                "equipoCodigo": "TI-PC-003",
+                "equipoCodigo": "TI-MON-004",
                 "descripcion": "No es mi equipo",
                 "prioridad": "Alta",
             },
@@ -1627,7 +1749,7 @@ class SolicitanteYSolicitudesApiTests(ApiBaseTests):
         creada = self.client.post(
             reverse("api:solicitudes"),
             {
-                "equipoCodigo": "TI-LAP-001",
+                "equipoCodigo": "TI-PC-003",
                 "descripcion": "Falla en puerto USB",
                 "prioridad": "Alta",
             },
@@ -1644,6 +1766,165 @@ class SolicitanteYSolicitudesApiTests(ApiBaseTests):
         )
         self.assertEqual(cancelada.status_code, 200, cancelada.content)
         self.assertEqual(cancelada.data["estadoCodigo"], "CANCELADA")
+
+    def test_solicitante_por_facultad_crea_solicitud_sin_asignacion_personal(self):
+        solicitante = self._crear_solicitante_por_facultad()
+        self.login(solicitante.username, "clave123")
+        creada = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-PC-003",
+                "descripcion": "Falla en equipo sin asignación personal",
+                "prioridad": "Alta",
+                "estado": "En proceso",
+                "tecnicoAsignado": "psanchez",
+            },
+            format="json",
+        )
+        self.assertEqual(creada.status_code, 201, creada.content)
+        self.assertEqual(creada.data["estadoCodigo"], "PENDIENTE")
+        self.assertIsNone(creada.data["tecnicoAsignado"])
+        solicitud = SolicitudMantenimiento.objects.get(pk=creada.data["id"])
+        self.assertEqual(solicitud.solicitante, solicitante)
+        self.assertEqual(self.client.get(reverse("api:mis-equipos")).data, [])
+
+    def test_solicitante_no_reporta_equipo_de_otra_facultad(self):
+        solicitante = self._crear_solicitante_por_facultad()
+        self.login(solicitante.username, "clave123")
+        total = SolicitudMantenimiento.objects.count()
+        response = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-MON-004",
+                "descripcion": "Equipo de otra facultad",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(SolicitudMantenimiento.objects.count(), total)
+
+    def test_solicitante_sin_facultad_no_puede_reportar(self):
+        solicitante = Usuario.objects.create_user(
+            username="sol_legacy",
+            password="clave123",
+            rol=Usuario.Rol.SOLICITANTE,
+            first_name="Solicitante",
+            last_name="Legado",
+            email="sol.legacy@ticontrol.local",
+        )
+        self.login(solicitante.username, "clave123")
+        response = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-LAP-001",
+                "descripcion": "Cuenta sin facultad",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("equipoCodigo", response.data)
+        self.assertIn("facultad", str(response.data).lower())
+
+    def test_solicitante_no_reporta_equipo_dado_de_baja(self):
+        solicitante = self._crear_solicitante_por_facultad(
+            facultad_nombre="Ingeniería Industrial"
+        )
+        Equipo.objects.filter(codigo_identificacion="TI-IMP-005").update(
+            estado=Equipo.Estado.DADO_DE_BAJA
+        )
+        self.login(solicitante.username, "clave123")
+        response = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-IMP-005",
+                "descripcion": "Equipo dado de baja",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("dado de baja", str(response.data).lower())
+
+    def test_solicitante_puede_reportar_equipo_en_reparacion(self):
+        solicitante = self._crear_solicitante_por_facultad(
+            facultad_nombre="Ingeniería Industrial"
+        )
+        self.login(solicitante.username, "clave123")
+        response = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-LAP-002",
+                "descripcion": "Seguimiento a equipo en reparación",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_solicitud_pendiente_llega_solo_al_tecnico_de_la_facultad(self):
+        solicitante = self._crear_solicitante_por_facultad()
+        self.login(solicitante.username, "clave123")
+        creada = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-PC-003",
+                "descripcion": "Solicitud para Ciencias",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(creada.status_code, 201, creada.content)
+        endpoint = reverse(
+            "api:solicitud-detalle", kwargs={"pk": creada.data["id"]}
+        )
+
+        self.login("rdiaz", "tec123")
+        visibles = self.client.get(reverse("api:solicitudes")).data
+        self.assertNotIn(creada.data["id"], [item["id"] for item in visibles])
+        rechazo = self.client.patch(endpoint, {"estado": "En proceso"})
+        self.assertEqual(rechazo.status_code, 404)
+
+        self.login("psanchez", "tec123")
+        visibles = self.client.get(reverse("api:solicitudes")).data
+        self.assertIn(creada.data["id"], [item["id"] for item in visibles])
+        tomada = self.client.patch(endpoint, {"estado": "En proceso"}, format="json")
+        self.assertEqual(tomada.status_code, 200, tomada.content)
+        self.assertEqual(tomada.data["tecnicoAsignado"], "psanchez")
+        self.assertEqual(tomada.data["estadoCodigo"], "EN_PROCESO")
+
+    def test_admin_asigna_solicitud_solo_a_tecnico_de_la_facultad(self):
+        solicitante = self._crear_solicitante_por_facultad()
+        self.login(solicitante.username, "clave123")
+        creada = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-PC-003",
+                "descripcion": "Asignación administrativa",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(creada.status_code, 201, creada.content)
+        endpoint = reverse(
+            "api:solicitud-detalle", kwargs={"pk": creada.data["id"]}
+        )
+
+        self.login()
+        rechazada = self.client.patch(
+            endpoint,
+            {"tecnicoAsignado": "rdiaz", "estado": "En proceso"},
+            format="json",
+        )
+        self.assertEqual(rechazada.status_code, 400)
+        self.assertIn("tecnicoAsignado", rechazada.data)
+        asignada = self.client.patch(
+            endpoint,
+            {"tecnicoAsignado": "psanchez", "estado": "En proceso"},
+            format="json",
+        )
+        self.assertEqual(asignada.status_code, 200, asignada.content)
 
     def test_flujo_completo_solicitud_admin_y_tecnico(self):
         self.login("jperez", "sol123")
@@ -1993,6 +2274,647 @@ class SolicitanteYSolicitudesApiTests(ApiBaseTests):
         self.assertEqual(resp.data["alcance"], "solicitante")
         self.assertEqual(resp.data["equiposAsignados"], 1)
         self.assertGreaterEqual(resp.data["solicitudes"]["total"], 1)
+
+
+    def test_listado_usuarios_filtra_y_busca_por_facultad_directa(self):
+        facultad = Facultad.objects.get(nombre="Ingeniería Industrial")
+        self.login()
+        creado = self.client.post(
+            reverse("api:usuarios"),
+            {
+                "username": "sol_ingenieria",
+                "password": "clave123",
+                "rol": "Solicitante",
+                "email": "sol.ingenieria@ticontrol.local",
+                "facultadId": facultad.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(creado.status_code, 201, creado.content)
+
+        filtro = self.client.get(reverse("api:usuarios"), {"facultad": facultad.pk})
+        usernames = {usuario["username"] for usuario in filtro.data}
+        self.assertIn("sol_ingenieria", usernames)
+        self.assertIn("rdiaz", usernames)
+        self.assertNotIn("jperez", usernames)
+
+        busqueda = self.client.get(
+            reverse("api:usuarios"), {"search": "Ingeniería Industrial"}
+        )
+        self.assertIn(
+            "sol_ingenieria", {usuario["username"] for usuario in busqueda.data}
+        )
+
+    def test_facultad_directa_y_coberturas_no_se_mezclan(self):
+        facultad = Facultad.objects.get(nombre="Ciencias")
+        self.login()
+        solicitante = self.client.post(
+            reverse("api:usuarios"),
+            {
+                "username": "sol_cobertura",
+                "password": "clave123",
+                "rol": "Solicitante",
+                "email": "sol.cobertura@ticontrol.local",
+                "facultadesIds": [facultad.pk],
+            },
+            format="json",
+        )
+        self.assertEqual(solicitante.status_code, 400)
+        self.assertIn("facultadId", solicitante.data)
+
+        tecnico = self.client.post(
+            reverse("api:usuarios"),
+            {
+                "username": "tec_facultad_directa",
+                "password": "clave123",
+                "rol": "Tecnico",
+                "email": "tec.directa@ticontrol.local",
+                "facultadId": facultad.pk,
+                "facultadesIds": [facultad.pk],
+            },
+            format="json",
+        )
+        self.assertEqual(tecnico.status_code, 400)
+        self.assertIn("facultadId", tecnico.data)
+
+    def test_perfil_no_permite_cambiar_la_facultad(self):
+        self.login("jperez", "sol123")
+        otra = Facultad.objects.get(nombre="Ingeniería Industrial")
+        response = self.client.patch(
+            reverse("api:perfil"), {"facultadId": otra.pk}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("facultadId", response.data)
+        self.assertEqual(
+            Usuario.objects.get(username="jperez").facultad_id,
+            Facultad.objects.get(nombre="Ciencias").pk,
+        )
+
+
+class FacultadesApiTests(ApiBaseTests):
+    def facultad(self, nombre):
+        return Facultad.objects.get(nombre=nombre)
+
+    def datos_equipo(self, codigo, facultad_id):
+        return {
+            "codigo": codigo,
+            "tipo": "Laptop",
+            "marca": "Lenovo",
+            "modelo": "Prueba",
+            "serie": f"SN-{codigo}",
+            "fechaAdquisicion": "2025-01-01",
+            "facultadId": facultad_id,
+            "estado": "Operativo",
+        }
+
+    def test_administrador_gestiona_facultades_y_restringe_escritura(self):
+        self.login()
+        creada = self.client.post(
+            reverse("api:facultades"),
+            {"nombre": "  Facultad de Prueba  "},
+            format="json",
+        )
+        self.assertEqual(creada.status_code, 201, creada.content)
+        self.assertEqual(creada.data["nombre"], "Facultad de Prueba")
+        self.assertEqual(creada.data["codigo"], "FP")
+        facultad_id = creada.data["id"]
+
+        duplicada = self.client.post(
+            reverse("api:facultades"),
+            {"nombre": "facultad de prueba"},
+            format="json",
+        )
+        self.assertEqual(duplicada.status_code, 400)
+        self.assertIn("nombre", duplicada.data)
+
+        editada = self.client.patch(
+            reverse("api:facultad-detalle", kwargs={"pk": facultad_id}),
+            {"activo": False},
+            format="json",
+        )
+        self.assertEqual(editada.status_code, 200)
+        self.assertFalse(editada.data["activo"])
+
+        self.login("tecnico", "tec123")
+        self.assertEqual(
+            self.client.post(reverse("api:facultades"), {"nombre": "Intruso"}).status_code,
+            403,
+        )
+        self.login("jperez", "sol123")
+        self.assertEqual(
+            self.client.patch(
+                reverse("api:facultad-detalle", kwargs={"pk": facultad_id}),
+                {"nombre": "Intruso"},
+                format="json",
+            ).status_code,
+            403,
+        )
+
+    def test_codigo_se_genera_se_muestra_y_no_puede_editarse(self):
+        self.login()
+        creada = self.client.post(
+            reverse("api:facultades"),
+            {
+                "nombre": "Facultad de Ciencias Exactas",
+                "codigo": "CODIGO-MANUAL",
+            },
+            format="json",
+        )
+        self.assertEqual(creada.status_code, 201, creada.content)
+        self.assertEqual(creada.data["codigo"], "FCE")
+
+        editada = self.client.patch(
+            reverse("api:facultad-detalle", kwargs={"pk": creada.data["id"]}),
+            {"nombre": "Facultad de Ciencias Naturales", "codigo": "OTRO"},
+            format="json",
+        )
+        self.assertEqual(editada.status_code, 200, editada.content)
+        self.assertEqual(editada.data["codigo"], "FCE")
+
+        listada = self.client.get(reverse("api:facultades"))
+        facultad = next(item for item in listada.data if item["id"] == creada.data["id"])
+        self.assertEqual(facultad["codigo"], "FCE")
+
+    def test_nombre_duplicado_ignora_acentos_desde_la_api(self):
+        self.login()
+        response = self.client.post(
+            reverse("api:facultades"),
+            {"nombre": "  INGENIERIA   INDUSTRIAL  "},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("nombre", response.data)
+
+    def test_equipo_nuevo_exige_facultad_activa(self):
+        self.login()
+        facultad = self.facultad("Ingeniería Industrial")
+        sin_facultad = self.datos_equipo("TI-SIN-FAC-001", None)
+        response = self.client.post(
+            reverse("api:equipos"), sin_facultad, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("facultadId", response.data)
+
+        creado = self.client.post(
+            reverse("api:equipos"),
+            self.datos_equipo("TI-CON-FAC-001", facultad.pk),
+            format="json",
+        )
+        self.assertEqual(creado.status_code, 201, creado.content)
+        self.assertEqual(creado.data["facultadId"], facultad.pk)
+        self.assertEqual(creado.data["facultadNombre"], facultad.nombre)
+
+        facultad.activo = False
+        facultad.save(update_fields=["activo", "actualizado_en"])
+        inactiva = self.client.post(
+            reverse("api:equipos"),
+            self.datos_equipo("TI-FAC-INACTIVA-001", facultad.pk),
+            format="json",
+        )
+        self.assertEqual(inactiva.status_code, 400)
+        self.assertIn("facultadId", inactiva.data)
+
+    def test_tecnico_limitado_no_amplia_alcance_con_filtros_o_urls(self):
+        self.login("rdiaz", "tec123")
+        ingenieria = self.facultad("Ingeniería Industrial")
+        ciencias = self.facultad("Ciencias")
+        esperados = set(
+            Equipo.objects.filter(facultad=ingenieria).values_list(
+                "codigo_identificacion", flat=True
+            )
+        )
+
+        listado = self.client.get(reverse("api:equipos"))
+        self.assertEqual(listado.status_code, 200)
+        self.assertEqual({equipo["codigo"] for equipo in listado.data}, esperados)
+
+        otra_facultad = self.client.get(
+            reverse("api:equipos"), {"facultad": ciencias.pk}
+        )
+        self.assertEqual(otra_facultad.status_code, 200)
+        self.assertEqual(otra_facultad.data, [])
+
+        for endpoint in [
+            reverse("api:equipo-detalle", kwargs={"codigo": "TI-LAP-001"}),
+            reverse("api:escaner", kwargs={"codigo": "TI-LAP-001"}),
+        ]:
+            self.assertEqual(self.client.get(endpoint).status_code, 404)
+
+    def test_tecnico_con_todas_las_facultades_ve_el_inventario(self):
+        self.login("tecnico", "tec123")
+        response = self.client.get(reverse("api:equipos"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 140)
+        self.assertEqual(
+            len({equipo["facultadNombre"] for equipo in response.data}),
+            14,
+        )
+
+        perfil = self.client.get(reverse("api:perfil"))
+        self.assertEqual(len(perfil.data["usuario"]["facultades"]), 14)
+
+    def test_tecnico_sin_cobertura_recibe_inventario_vacio(self):
+        Usuario.objects.get(username="rdiaz").facultades.clear()
+        self.login("rdiaz", "tec123")
+        response = self.client.get(reverse("api:equipos"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+        estadisticas = self.client.get(reverse("api:estadisticas"))
+        self.assertEqual(estadisticas.data["equipos"]["total"], 0)
+
+    def test_solicitante_lee_su_facultad_pero_mis_equipos_sigue_siendo_personal(self):
+        self.login("jperez", "sol123")
+        facultad = self.facultad("Ciencias")
+        inventario = self.client.get(reverse("api:equipos"))
+        self.assertEqual(
+            {equipo["codigo"] for equipo in inventario.data},
+            set(
+                Equipo.objects.filter(facultad=facultad).values_list(
+                    "codigo_identificacion", flat=True
+                )
+            ),
+        )
+        detalle = self.client.get(
+            reverse("api:equipo-detalle", kwargs={"codigo": "TI-PC-003"})
+        )
+        self.assertEqual(detalle.status_code, 200)
+
+        propios = self.client.get(reverse("api:mis-equipos"))
+        self.assertEqual(
+            [equipo["equipoCodigo"] for equipo in propios.data],
+            ["TI-LAP-001"],
+        )
+        perfil = self.client.get(reverse("api:perfil"))
+        self.assertEqual(perfil.data["usuario"]["facultadNombre"], facultad.nombre)
+
+    def test_equipo_sin_facultad_solo_es_visible_para_administrador(self):
+        Equipo.objects.create(
+            codigo_identificacion="TI-LEGACY-001",
+            tipo=Equipo.Tipo.LAPTOP,
+            marca="Acer",
+            modelo="Legacy",
+            fecha_adquisicion=date(2020, 1, 1),
+        )
+        self.login("tecnico", "tec123")
+        self.assertEqual(self.client.get(reverse("api:equipos")).status_code, 200)
+        self.assertNotIn(
+            "TI-LEGACY-001",
+            [equipo["codigo"] for equipo in self.client.get(reverse("api:equipos")).data],
+        )
+
+        self.login()
+        self.assertIn(
+            "TI-LEGACY-001",
+            [equipo["codigo"] for equipo in self.client.get(reverse("api:equipos")).data],
+        )
+        resumen = self.client.get(reverse("api:estadisticas-facultades"))
+        sin_facultad = next(
+            fila for fila in resumen.data if fila["facultadId"] is None
+        )
+        self.assertEqual(sin_facultad["total"], 1)
+        self.assertIsNone(sin_facultad["facultadCodigo"])
+
+    def test_solicitante_sin_facultad_no_ve_equipos_legacy(self):
+        Equipo.objects.create(
+            codigo_identificacion="TI-LEGACY-002",
+            tipo=Equipo.Tipo.LAPTOP,
+            marca="Acer",
+            modelo="Legacy",
+            fecha_adquisicion=date(2020, 1, 1),
+        )
+        solicitante = Usuario.objects.get(username="jperez")
+        solicitante.facultad = None
+        solicitante.save(update_fields=["facultad", "actualizado_en"])
+
+        self.login("jperez", "sol123")
+        self.assertEqual(self.client.get(reverse("api:equipos")).data, [])
+        for endpoint in [
+            reverse("api:equipo-detalle", kwargs={"codigo": "TI-LEGACY-002"}),
+            reverse("api:escaner", kwargs={"codigo": "TI-LEGACY-002"}),
+        ]:
+            self.assertEqual(self.client.get(endpoint).status_code, 404)
+        self.assertEqual(self.client.get(reverse("api:facultades")).data, [])
+        estadisticas = self.client.get(reverse("api:estadisticas"))
+        self.assertEqual(estadisticas.data["inventario"]["total"], 0)
+
+    def test_equipos_disponibles_exponen_facultad_activa_para_asignaciones(self):
+        ingenieria = self.facultad("Ingeniería Industrial")
+        ingenieria.activo = False
+        ingenieria.save(update_fields=["activo", "actualizado_en"])
+        self.login()
+
+        equipos = self.client.get(reverse("api:equipos-disponibles"))
+        self.assertEqual(equipos.status_code, 200)
+        estados_equipos = {
+            item["facultadId"]: item["facultadActiva"] for item in equipos.data
+        }
+        self.assertIs(estados_equipos[ingenieria.pk], False)
+
+    def test_asignacion_exige_la_misma_facultad(self):
+        self.login()
+        solicitante = Usuario.objects.get(username="jperez")
+        response = self.client.post(
+            reverse("api:asignaciones"),
+            {
+                "equipoCodigo": "TI-MON-004",
+                "responsableId": solicitante.pk,
+                "fechaEntrega": str(timezone.localdate()),
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("responsableId", response.data)
+        self.assertIn("misma facultad", str(response.data).lower())
+
+    def test_mantenimiento_respeta_cobertura_del_tecnico(self):
+        self.login("psanchez", "tec123")
+        response = self.client.post(
+            reverse("api:mantenimientos"),
+            {
+                "equipoCodigo": "TI-LAP-002",
+                "tecnico": "psanchez",
+                "fecha": str(timezone.localdate()),
+                "tipo": "Revisión",
+                "descripcion": "Fuera de cobertura",
+                "resultado": "Operativo",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+        self.login()
+        response = self.client.post(
+            reverse("api:mantenimientos"),
+            {
+                "equipoCodigo": "TI-LAP-002",
+                "tecnico": "psanchez",
+                "fecha": str(timezone.localdate()),
+                "tipo": "Revisión",
+                "descripcion": "Técnico sin cobertura",
+                "resultado": "Operativo",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("tecnico", response.data)
+
+    def test_mantenimiento_no_vincula_solicitud_fuera_de_alcance(self):
+        self.login()
+        solicitud = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-MON-004",
+                "descripcion": "Solicitud de otra facultad.",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(solicitud.status_code, 201, solicitud.content)
+
+        self.login("psanchez", "tec123")
+        response = self.client.post(
+            reverse("api:mantenimientos"),
+            {
+                "equipoCodigo": "TI-LAP-001",
+                "tecnico": "psanchez",
+                "fecha": str(timezone.localdate()),
+                "tipo": "Revisión",
+                "descripcion": "No debe revelar la solicitud oculta.",
+                "resultado": "Operativo",
+                "solicitudId": solicitud.data["id"],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            str(response.data["solicitudId"][0]),
+            "La solicitud no existe o no está disponible.",
+        )
+        self.assertNotIn("TI-MON-004", response.content.decode())
+
+    def test_solicitudes_pendientes_y_autoasignacion_respetan_facultad(self):
+        self.login()
+        creada = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-MON-004",
+                "descripcion": "Monitor sin señal",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(creada.status_code, 201, creada.content)
+        solicitud_id = creada.data["id"]
+        endpoint = reverse("api:solicitud-detalle", kwargs={"pk": solicitud_id})
+
+        self.login("psanchez", "tec123")
+        self.assertNotIn(
+            solicitud_id,
+            [solicitud["id"] for solicitud in self.client.get(reverse("api:solicitudes")).data],
+        )
+        self.assertEqual(self.client.get(endpoint).status_code, 404)
+
+        self.login()
+        invalida = self.client.patch(
+            endpoint,
+            {"tecnicoAsignado": "psanchez", "estado": "En proceso"},
+            format="json",
+        )
+        self.assertEqual(invalida.status_code, 400)
+        self.assertIn("tecnicoAsignado", invalida.data)
+
+        self.login("rdiaz", "tec123")
+        tomada = self.client.patch(
+            endpoint, {"estado": "En proceso"}, format="json"
+        )
+        self.assertEqual(tomada.status_code, 200, tomada.content)
+        self.assertEqual(tomada.data["tecnicoAsignado"], "rdiaz")
+
+    def test_solicitud_asignada_permanece_visible_sin_cobertura(self):
+        self.login()
+        creada = self.client.post(
+            reverse("api:solicitudes"),
+            {
+                "equipoCodigo": "TI-LAP-001",
+                "descripcion": "Seguimiento de una tarea ya asignada.",
+                "prioridad": "Media",
+            },
+            format="json",
+        )
+        self.assertEqual(creada.status_code, 201, creada.content)
+        solicitud_id = creada.data["id"]
+        endpoint = reverse("api:solicitud-detalle", kwargs={"pk": solicitud_id})
+        asignada = self.client.patch(
+            endpoint,
+            {"tecnicoAsignado": "psanchez", "estado": "En proceso"},
+            format="json",
+        )
+        self.assertEqual(asignada.status_code, 200, asignada.content)
+        Usuario.objects.get(username="psanchez").facultades.clear()
+
+        self.login("psanchez", "tec123")
+        listado = self.client.get(reverse("api:solicitudes"))
+        self.assertIn(solicitud_id, [item["id"] for item in listado.data])
+        self.assertEqual(self.client.get(endpoint).status_code, 200)
+
+    def test_usuario_tecnico_exige_cobertura_y_cambio_de_rol_la_limpia(self):
+        self.login()
+        facultad = self.facultad("Ingeniería Industrial")
+        creado = self.client.post(
+            reverse("api:usuarios"),
+            {
+                "username": "nuevo_tecnico",
+                "password": "clave123",
+                "rol": "Técnico",
+                "email": "nuevo.tecnico@ticontrol.local",
+                "facultadesIds": [facultad.pk],
+            },
+            format="json",
+        )
+        self.assertEqual(creado.status_code, 201, creado.content)
+        self.assertEqual(creado.data["facultadesIds"], [facultad.pk])
+        endpoint = reverse(
+            "api:usuario-detalle", kwargs={"username": "nuevo_tecnico"}
+        )
+
+        vacio = self.client.patch(
+            endpoint, {"facultadesIds": []}, format="json"
+        )
+        self.assertEqual(vacio.status_code, 400)
+        self.assertIn("facultadesIds", vacio.data)
+
+        cambiado = self.client.patch(
+            endpoint, {"rol": "Administrador"}, format="json"
+        )
+        self.assertEqual(cambiado.status_code, 200, cambiado.content)
+        self.assertEqual(cambiado.data["facultades"], [])
+        self.assertFalse(Usuario.objects.get(username="nuevo_tecnico").facultades.exists())
+
+    def test_actualizacion_conserva_cobertura_inactiva_pero_no_anade_otra(self):
+        ingenieria = self.facultad("Ingeniería Industrial")
+        ciencias = self.facultad("Ciencias")
+        rdiaz = Usuario.objects.get(username="rdiaz")
+        rdiaz.facultades.add(ciencias)
+        ingenieria.activo = False
+        ingenieria.save(update_fields=["activo", "actualizado_en"])
+
+        self.login()
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "rdiaz"}),
+            {"facultadesIds": [ingenieria.pk, ciencias.pk]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            set(response.data["facultadesIds"]),
+            {ingenieria.pk, ciencias.pk},
+        )
+
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "psanchez"}),
+            {"facultadesIds": [ciencias.pk, ingenieria.pk]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("facultadesIds", response.data)
+
+    def test_solicitante_exige_facultad_directa_y_activa(self):
+        self.login()
+        datos = {
+            "username": "legacy_solicitante",
+            "password": "clave123",
+            "rol": "Solicitante",
+            "email": "legacy.solicitante@ticontrol.local",
+        }
+        sin_facultad = self.client.post(
+            reverse("api:usuarios"), datos, format="json"
+        )
+        self.assertEqual(sin_facultad.status_code, 400)
+        self.assertIn("facultadId", sin_facultad.data)
+
+        inactiva = Facultad.objects.create(
+            nombre="Facultad Inactiva para Solicitantes", activo=False
+        )
+        con_inactiva = self.client.post(
+            reverse("api:usuarios"),
+            {**datos, "facultadId": inactiva.pk},
+            format="json",
+        )
+        self.assertEqual(con_inactiva.status_code, 400)
+        self.assertIn("facultadId", con_inactiva.data)
+
+    def test_actualizacion_conserva_facultad_inactiva_del_solicitante(self):
+        inactiva = Facultad.objects.create(
+            nombre="Facultad Histórica del Solicitante", activo=False
+        )
+        solicitante = Usuario.objects.get(username="jperez")
+        solicitante.facultad = inactiva
+        solicitante.save(update_fields=["facultad", "actualizado_en"])
+        self.login()
+
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "jperez"}),
+            {"first_name": "Juan Actualizado"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.data["facultadId"], inactiva.pk)
+        self.assertEqual(response.data["facultadNombre"], inactiva.nombre)
+
+    def test_cambio_de_rol_limpia_la_facultad_directa(self):
+        facultad = Facultad.objects.get(nombre="Ciencias")
+        self.login()
+        creado = self.client.post(
+            reverse("api:usuarios"),
+            {
+                "username": "sol_temporal",
+                "password": "clave123",
+                "rol": "Solicitante",
+                "email": "sol.temporal@ticontrol.local",
+                "facultadId": facultad.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(creado.status_code, 201, creado.content)
+
+        response = self.client.patch(
+            reverse("api:usuario-detalle", kwargs={"username": "sol_temporal"}),
+            {"rol": "Administrador"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIsNone(response.data["facultadId"])
+        self.assertIsNone(Usuario.objects.get(username="sol_temporal").facultad_id)
+
+    def test_resumen_administrativo_y_filtro_no_amplian_alcance(self):
+        self.login()
+        resumen = self.client.get(reverse("api:estadisticas-facultades"))
+        self.assertEqual(resumen.status_code, 200)
+        filas = {fila["facultadNombre"]: fila for fila in resumen.data}
+        self.assertEqual(len(filas), 14)
+        for fila in filas.values():
+            self.assertEqual(fila["total"], 10)
+            self.assertEqual(fila["dadosDeBaja"], 0)
+        self.assertEqual(filas["Ingeniería Industrial"]["facultadCodigo"], "FII")
+        self.assertEqual(filas["Ingeniería Industrial"]["operativos"], 7)
+        self.assertEqual(filas["Ingeniería Industrial"]["enMantenimiento"], 3)
+        self.assertEqual(filas["Ciencias"]["facultadCodigo"], "FC")
+        self.assertEqual(filas["Ciencias"]["operativos"], 8)
+        self.assertEqual(filas["Ciencias"]["enMantenimiento"], 2)
+
+        ciencias = self.facultad("Ciencias")
+        filtrado = self.client.get(
+            reverse("api:estadisticas"), {"facultad": ciencias.pk}
+        )
+        self.assertEqual(filtrado.data["equipos"]["total"], 10)
+
+        self.login("rdiaz", "tec123")
+        filtrado = self.client.get(
+            reverse("api:estadisticas"), {"facultad": ciencias.pk}
+        )
+        self.assertEqual(filtrado.status_code, 200)
+        self.assertEqual(filtrado.data["equipos"]["total"], 0)
 
 
 class AuditoriaApiTests(ApiBaseTests):

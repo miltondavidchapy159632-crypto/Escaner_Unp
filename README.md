@@ -1,21 +1,25 @@
 # Sistema de Control de Equipos Informáticos (TI)
 
 Sistema web para la gestión del parque informático de una universidad. La
-interfaz es una **pantalla única** (`panel.html`) cuyas secciones y acciones se
-derivan del rol del usuario; está integrada con una API Django REST Framework y
-una base de datos PostgreSQL. No existe un frontend separado ni persistencia de
-datos en el navegador.
+interfaz web es una **pantalla única** (`panel.html`) cuyas secciones y acciones
+se derivan del rol del usuario; está integrada con una API Django REST Framework
+y una base de datos PostgreSQL. La web no guarda datos de negocio en el
+navegador. Además, `flutter_prototipo/` contiene el cliente Flutter para
+Android, Windows y Web, conectado a la misma API mediante JWT y almacenamiento
+seguro de tokens.
 
-> **Estado:** Fases 0–4 implementadas y verificadas localmente (26/10/2026).
-> Con la Fase 5 (roles y pantalla única) el administrador y el técnico tienen
-> funcionalidades claramente separadas: el admin gestiona equipos, asignaciones,
-> usuarios y catálogos; el técnico solo consulta equipos, escanea y registra sus
-> propios mantenimientos. La demo funciona con Docker, los datos son compartidos
-> entre navegadores, las etiquetas Code128 se imprimen desde la interfaz y el
-> flujo crítico se ejecuta con Playwright. La configuración de Render/Gunicorn/
-> WhiteNoise, el respaldo restaurado y las capturas del manual están listos; la
-> publicación HTTPS pública queda pendiente de conectar el repositorio a una
-> cuenta de Render. Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) y
+> **Estado:** versión 2.0 implementada y documentada (28/11/2026).
+> El administrador gestiona facultades, equipos, asignaciones, usuarios y
+> solicitudes; el técnico consulta y registra mantenimientos dentro de sus
+> coberturas; el solicitante consulta su facultad, sus equipos asignados y sus
+> solicitudes. Las asignaciones apuntan directamente a un usuario solicitante
+> activo de la misma facultad y conservan un nombre histórico. La demo funciona
+> con Docker, los datos son compartidos entre navegadores, las etiquetas Code128
+> se imprimen desde la interfaz y el flujo crítico se ejecuta con Playwright. La
+> configuración de Render/Gunicorn/WhiteNoise está preparada; la evidencia de
+> respaldo y capturas existente es histórica y debe repetirse. La publicación
+> HTTPS pública queda pendiente de conectar el repositorio a una cuenta de
+> Render. Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) (contexto histórico) y
 > [`DOCUMENTOS/CHECKLIST-PRODUCCION.md`](DOCUMENTOS/CHECKLIST-PRODUCCION.md).
 
 ---
@@ -33,7 +37,8 @@ Django 5.2 + Django REST Framework
         |
         v
 PostgreSQL 16
-  Fuente de verdad de usuarios, equipos, asignaciones y mantenimiento
+  Fuente de verdad de facultades, usuarios, equipos, asignaciones,
+  mantenimientos y solicitudes
 ```
 
 - Las páginas HTML son plantillas servidas por Django y protegidas con
@@ -59,6 +64,10 @@ PostgreSQL 16
   split-screen clara: collage visual a la izquierda (oculto en móvil) y acceso
   con selector de perfil recordado a la derecha, implementado solo con CSS local
   y fuentes del sistema.
+- El cliente Flutter comparte la paleta y el flujo principal, con plataformas
+  `android/`, `windows/` y `web/` generadas con Flutter 3.50.1 y bundle ID
+  `pe.edu.unp.ticontrol`. Usa JWT, refresh rotativo y repositorios API; los datos
+  simulados quedan como apoyo para pruebas.
 
 ## 2. Funcionalidad
 
@@ -67,46 +76,55 @@ PostgreSQL 16
   nombre y rol; nunca contraseñas), acceso rápido con la credencial del
   navegador, cierre de sesión y redirección segura a la pantalla solicitada.
 - **Panel único:** una sola pantalla con secciones (Panel, Equipos,
-  Asignaciones, Mantenimiento, Escáner y Usuarios). El menú y las acciones se
-  muestran u ocultan según el rol; forzar una sección ajena desde la URL es
-  bloqueado también en el servidor.
-- **Equipos:** inventario con métricas, búsqueda, filtro por estado, alta,
-  edición y ficha técnica con responsable e historial. La ficha y la tabla
-  permiten imprimir una etiqueta Code128 con el código del equipo.
+  Facultades, Asignaciones, Mantenimiento, Mis equipos, Solicitudes, Escáner,
+  Usuarios y Auditoría). El menú y las acciones se muestran u ocultan según el
+  rol; forzar una sección ajena desde la URL es bloqueado también en el servidor.
+- **Equipos:** inventario con métricas, búsqueda, filtro por estado y facultad,
+  alta, edición y ficha técnica con responsable e historial. La facultad es
+  obligatoria y la ubicación física se guarda en `Equipo.ubicacion`. La ficha y la
+  tabla permiten imprimir una etiqueta Code128 con el código del equipo.
 - **Etiquetas:** JsBarcode genera el código de barras localmente y la vista de
   impresión aísla la etiqueta del resto de la interfaz. El código impreso se
   puede leer con el escáner del sistema.
-- **Asignaciones (solo admin):** vínculo equipo-empleado con fecha de
-  devolución prevista, validación de disponibilidad, devolución e historial.
-  El técnico no accede a esta sección ni a sus endpoints.
+- **Asignaciones (solo admin):** vínculo entre un equipo operativo y un usuario
+  activo con rol `SOLICITANTE` de la misma facultad. Incluye fecha de entrega,
+  devolución prevista, devolución e historial. `responsable_nombre` conserva el
+  nombre histórico de asignaciones antiguas sin cuenta. El técnico no accede a
+  esta sección ni a sus endpoints.
 - **Mantenimiento:** revisiones y reparaciones que actualizan el estado del
   equipo en una transacción. El técnico autenticado solo puede registrarse a
-  sí mismo y solo ve sus propias intervenciones; el administrador ve el
-  historial completo y elige el técnico responsable.
+  sí mismo y ve las intervenciones propias o registradas por él; el administrador
+  ve el historial completo y elige el técnico responsable.
 - **Escáner:** cámara con `BarcodeDetector` y respaldo automático a ZXing cuando
   el navegador no implementa la API nativa. Conserva el lector USB, el ingreso
-  manual, la ficha completa y la impresión de etiquetas. Disponible para ambos
-  roles; la cámara se apaga al cambiar de sección.
+  manual, la ficha completa y la impresión de etiquetas. El alcance depende del
+  rol; la cámara se apaga al cambiar de sección.
 - **Usuarios (solo admin):** alta y edición de cuentas, rol (Administrador /
-  Técnico), estado activo/inactivo y cambio de contraseña. El backend protege
-  la cuenta propia y garantiza que siempre quede al menos un administrador
-  activo.
-- **Catálogos (solo admin):** alta de áreas y empleados desde la API (los
-  equipos y las asignaciones los consumen).
+  Técnico / Solicitante), facultad directa para solicitantes, coberturas para
+  técnicos, estado activo/inactivo y cambio de contraseña. El backend protege la
+  cuenta propia y garantiza que siempre quede al menos un administrador activo.
+- **Facultades (solo admin para escritura):** catálogo con código automático,
+  activación/desactivación y alcance de técnicos y solicitantes. No hay
+  catálogos de áreas ni empleados.
+- **Mis equipos y solicitudes:** “Mis equipos” filtra asignaciones activas por
+  `responsable = request.user`. El solicitante puede reportar fallas de equipos
+  operativos o en reparación de su facultad, aunque no estén asignados a él.
 
 ### Matriz de roles
 
-| Funcionalidad | Administrador | Técnico |
-|---|---|---|
-| Panel de control | Completo | Solo sus indicadores |
-| Equipos (consultar) y escáner | ✅ | ✅ |
-| Equipos (crear/editar) | ✅ | ❌ |
-| Asignaciones y devoluciones | ✅ | ❌ (ni las ve) |
-| Mantenimientos | Ve y registra todos | Ve y registra solo los suyos |
-| Usuarios, áreas y empleados | ✅ | ❌ |
+| Funcionalidad | Administrador | Técnico | Solicitante |
+|---|---|---|---|
+| Panel de control | Completo | Solo sus indicadores | Su facultad y actividad |
+| Equipos y escáner | Todos | Sus facultades | Su facultad, lectura |
+| Equipos (crear/editar) | Sí | No | No |
+| Asignaciones y devoluciones | Sí | No | No |
+| Mis equipos | Sí (si es responsable) | Sí (si es responsable) | Asignaciones activas propias |
+| Mantenimientos | Ve y registra todos | Ve propios o registrados por él; registra para sí | No |
+| Solicitudes | Todas | Asignadas o pendientes de sus facultades | Propias; crea en su facultad |
+| Usuarios y facultades | Sí (escritura) | No | No (facultades solo lectura) |
 
 La autorización real se aplica en el servidor: el frontend oculta controles,
-pero la API devuelve `403` si un técnico intenta una operación administrativa.
+pero la API devuelve `403` si el rol no autoriza la operación.
 
 - **Documentación:** OpenAPI interactivo en `/api/docs/`, esquema en
   `/api/schema/` y Redoc en `/api/redoc/`.
@@ -155,6 +173,8 @@ y `escaner.html`) redirigen a la sección correspondiente del panel.
 | `luis.garcia@ticontrol.local` | `tec123` | Técnico | No |
 | `pedro.sanchez@ticontrol.local` | `tec123` | Técnico | No |
 | `rosa.diaz@ticontrol.local` | `tec123` | Técnico | No |
+| `juan.perez@ticontrol.local` | `sol123` | Solicitante | No |
+| `maria.torres@ticontrol.local` | `sol123` | Solicitante | No |
 
 Las credenciales son sintéticas y solo para la demostración académica.
 
@@ -174,31 +194,41 @@ que consume la web. Los endpoints principales son:
 | `POST` | `/api/auth/token/refresh/` | Renovar y rotar el refresh token |
 | `POST` | `/api/auth/token/blacklist/` | Invalidar un refresh token |
 | `GET/PATCH` | `/api/perfil/` | Consultar o editar los datos propios de la cuenta |
-| `GET` | `/api/equipos/` | Listar inventario (ambos roles) |
+| `GET` | `/api/equipos/` | Listar inventario según rol y facultad |
 | `POST` | `/api/equipos/` | Crear equipo (solo admin) |
 | `GET/PATCH` | `/api/equipos/<codigo>/` | Consultar o editar equipo (edición solo admin) |
 | `GET` | `/api/equipos/disponibles/` | Equipos operativos sin asignación activa (solo admin) |
-| `GET/POST` | `/api/asignaciones/` | Historial o nueva asignación (solo admin) |
+| `GET/POST` | `/api/asignaciones/` | Historial o nueva asignación a solicitante activo (solo admin) |
+| `GET` | `/api/asignaciones/<id>/` | Detalle de asignación (solo admin) |
 | `POST` | `/api/asignaciones/<id>/devolver/` | Registrar devolución (solo admin) |
-| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención (el técnico solo ve las suyas) |
-| `GET` | `/api/escaner/<codigo>/` | Ficha del equipo o `404` (ambos roles) |
-| `GET` | `/api/estadisticas/` | Métricas del panel (reducidas para el técnico) |
+| `GET` | `/api/mis-equipos/` | Asignaciones activas con `responsable=request.user` |
+| `GET/POST` | `/api/mantenimientos/` | Historial o nueva intervención (el técnico ve propios o registrados por él) |
+| `GET` | `/api/escaner/<codigo>/` | Ficha del equipo o `404` (según alcance) |
+| `GET` | `/api/estadisticas/` | Métricas del panel según rol |
 | `GET/POST` | `/api/usuarios/` | Listar o crear usuarios (solo admin) |
 | `GET/PATCH` | `/api/usuarios/<username>/` | Consultar o editar rol, estado y contraseña (solo admin) |
-| `GET/POST` | `/api/areas/` | Catálogo de áreas (solo admin) |
-| `GET/POST` | `/api/empleados/` | Catálogo de empleados (solo admin) |
-| `GET` | `/api/tecnicos/` | Catálogo de técnicos (solo admin) |
+| `GET/POST` | `/api/facultades/` | Catálogo de facultades (escritura solo admin) |
+| `GET/PATCH/PUT` | `/api/facultades/<id>/` | Detalle o edición de facultad (solo admin) |
+| `GET` | `/api/tecnicos/` | Catálogo de técnicos activos (solo admin) |
+| `GET/POST` | `/api/solicitudes/` | Solicitudes según alcance; alta de admin o solicitante |
+| `GET/PATCH` | `/api/solicitudes/<id>/` | Detalle y transiciones permitidas |
+
+No existen endpoints `/api/areas/` ni `/api/empleados/`.
 
 Las reglas de negocio se validan en serializers y vistas: código y serie
-únicos, una sola asignación activa por equipo, fechas coherentes, baja
-prohibida con asignación activa, actualización atómica del estado por
-mantenimiento, un técnico no puede ver intervenciones ajenas y el sistema
-no puede quedarse sin administradores activos.
+únicos, una sola asignación activa por equipo, responsable solicitante activo con
+la misma facultad que el equipo, fechas coherentes, baja prohibida con asignación
+activa, actualización atómica del estado por mantenimiento, un técnico no puede
+ver intervenciones ajenas y el sistema no puede quedarse sin administradores
+activos. El login usa usuario o correo y no recibe `empleadoId`.
 
 ## 5. Datos de demostración
 
-`seed_demo` carga 4 usuarios, 5 áreas, 5 empleados, 8 equipos, 5 asignaciones
-y 6 mantenimientos. Es idempotente.
+`seed_demo` carga 9 usuarios, 14 facultades, 140 equipos, 5 asignaciones,
+6 mantenimientos y 1 solicitud de demostración. Cada facultad recibe 10 equipos,
+todos `OPERATIVO` o `EN_REPARACION`; los equipos adicionales se marcan como
+sintéticos. Es idempotente. Los solicitantes tienen facultad directa; las
+asignaciones usan sus cuentas como responsables.
 
 ```powershell
 cd ticontrol
@@ -213,6 +243,12 @@ docker compose run --rm web python manage.py seed_demo --reset
 Los datos viven en PostgreSQL. Dos navegadores que inicien sesión contra el
 mismo servidor ven los mismos registros; los cambios de uno aparecen al
 recargar la pantalla del otro.
+
+> **Artefactos SQL:** `ticontrol/database/schema.sql` y `seed.sql` todavía son
+> volcados históricos previos al refactor y no deben restaurarse como esquema
+> vigente. No fue posible regenerarlos en un PostgreSQL aislado en este entorno;
+> consulta la advertencia y el procedimiento en
+> [`ticontrol/database/README.md`](ticontrol/database/README.md).
 
 ## 6. Pruebas y verificación
 
@@ -229,22 +265,20 @@ docker compose exec web python manage.py spectacular --file /tmp/schema.yml --va
 docker compose exec web python manage.py makemigrations --check --dry-run
 ```
 
-La suite de Django tiene **114 pruebas en verde**. Incluye login/logout, CSRF,
-JWT con refresh rotativo y blacklist, bloqueo por intentos fallidos, protección
-de páginas, consistencia entre dos clientes, `403` del técnico en asignaciones
-y catálogos, filtro de mantenimientos por técnico, paginación y filtros
-opt-in, código duplicado `400`, escáner `404`, asignación/devolución,
-mantenimiento, estadísticas por rol, perfil y contraseña, gestión de usuarios
-(alta, edición, protecciones de la cuenta propia y del último administrador),
-catálogos, documentación y bloqueo de credenciales demo en producción.
+La suite de Django cubre login/logout, CSRF, JWT con refresh rotativo y
+blacklist, bloqueo por intentos fallidos, protección de páginas, consistencia
+entre dos clientes, permisos por rol y facultad, filtro de mantenimientos por
+técnico, paginación y filtros opt-in, código duplicado `400`, escáner `404`,
+asignación/devolución con responsable solicitante, mantenimiento, estadísticas
+por rol, perfil y contraseña, gestión de usuarios, documentación y bloqueo de
+credenciales demo en producción. Ejecutar la suite para registrar el conteo
+vigente; no se declara aquí un total posterior al refactor sin esa ejecución.
 
-Las **8 pruebas E2E** viven en `tests/e2e/` y usan Playwright. Cubren la
-pantalla única con dos sesiones independientes (administrador y técnico), la
-visibilidad de secciones según el rol (el técnico no ve Asignaciones ni
-Usuarios ni puede forzarlas por URL), inventario responsive, perfil individual
-y autoedición, gestión de usuarios, escáner, etiqueta Code128 decodificada por
-ZXing, respaldo ZXing con una cámara sintética, acceso con correo institucional
-y perfil recordado:
+Las pruebas E2E viven en `tests/e2e/` y usan Playwright. Cubren la pantalla
+única con sesiones independientes, visibilidad de secciones según el rol,
+inventario responsive, perfil individual y autoedición, gestión de usuarios,
+escáner, etiqueta Code128 decodificada por ZXing, respaldo ZXing con una cámara
+sintética, acceso con correo institucional y perfil recordado:
 
 ```powershell
 npm ci
@@ -261,10 +295,27 @@ cd ticontrol
 docker compose run --rm web python manage.py seed_demo --reset
 ```
 
+### Prototipo Flutter
+
+Con Flutter 3.50.1 instalado y las plataformas ya versionadas:
+
+```powershell
+cd flutter_prototipo
+flutter pub get
+flutter analyze
+flutter test
+flutter build web --release
+```
+
+El bundle ID Android es `pe.edu.unp.ticontrol`. Para ejecutar en web local puede
+usarse `flutter run -d edge`; APK y Windows requieren Android SDK y Visual
+Studio con el workload “Desktop development with C++”, que no son necesarios
+para `analyze`, `test` ni el build web.
+
 El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta la
 suite Django con PostgreSQL de servicio, la validación de producción y
-`collectstatic`, y después las pruebas E2E con Chromium en cada push y pull
-request.
+`collectstatic`, las pruebas E2E con Chromium y `flutter analyze` +
+`flutter test` en cada push y pull request.
 
 Las capturas reales del manual se regeneran con la demo activa:
 
@@ -284,11 +335,18 @@ EScam-UNP/
 ├── tests/
 │   ├── e2e/                   # flujo integral, etiqueta y ZXing
 │   └── screenshots/           # generador de capturas del manual
-├── .github/workflows/ci.yml   # Django + producción + Playwright
+├── .github/workflows/ci.yml   # Django + Flutter + producción + Playwright
 ├── DOCUMENTOS/
 │   ├── MANUAL-Frontend-TI.md
 │   ├── CHECKLIST-PRODUCCION.md
 │   └── capturas/              # capturas reales del manual
+├── flutter_prototipo/         # Cliente Flutter (Android/Windows/Web)
+│   ├── android/               # applicationId pe.edu.unp.ticontrol
+│   ├── windows/
+│   ├── web/
+│   ├── lib/                   # cliente Flutter con JWT y repositorios API
+│   ├── test/                  # pruebas del cliente Flutter
+│   └── pubspec.yaml
 └── ticontrol/
     ├── manage.py
     ├── config/                 # settings, URLs, vistas de páginas y salud
@@ -296,9 +354,9 @@ EScam-UNP/
     │   ├── api/                # DRF: serializers, vistas, permisos y tests
     │   ├── core/               # timestamps, seed_demo y check_production
     │   ├── usuarios/           # usuario personalizado y roles
-    │   ├── inventario/         # áreas, empleados y equipos
+    │   ├── inventario/         # facultades y equipos
     │   ├── asignaciones/       # asignaciones y restricciones
-    │   └── mantenimiento/      # intervenciones técnicas
+    │   └── mantenimiento/      # intervenciones y solicitudes
     ├── templates/              # index.html (login) y panel.html (pantalla única)
     ├── static/
     │   ├── css/
@@ -308,7 +366,7 @@ EScam-UNP/
     │   │   ├── panel.js        # enrutador de secciones de la pantalla única
     │   │   └── ...             # lógica de cada sección (equipos, asignaciones, …)
     │   └── vendor/             # Bootstrap, Icons, jQuery, DataTables, JsBarcode y ZXing
-    ├── database/               # schema.sql, seed.sql y queries.sql
+    ├── database/               # dumps históricos, consultas y advertencias
     ├── scripts/                # export_sql.py y backup_restore.py
     ├── Dockerfile              # usuario sin privilegios + Gunicorn
     ├── compose.yaml
@@ -319,14 +377,14 @@ EScam-UNP/
 
 ## 8. Documentación
 
-- [`ticontrol/README.md`](ticontrol/README.md): instalación, API, comandos y
-  operación del backend.
+- [`ticontrol/README.md`](ticontrol/README.md): notas de instalación y operación
+  del backend; contiene secciones históricas anteriores al refactor.
 - [`DOCUMENTOS/MANUAL-Frontend-TI.md`](DOCUMENTOS/MANUAL-Frontend-TI.md):
   manual de la interfaz, roles, capturas reales y guion de exposición.
 - [`DOCUMENTOS/CHECKLIST-PRODUCCION.md`](DOCUMENTOS/CHECKLIST-PRODUCCION.md):
-  evidencia local, seguridad, despliegue, respaldo y criterios de aceptación.
-- [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md): diagnóstico, arquitectura, fases y
-  criterios de aceptación.
+  evidencia histórica, seguridad, despliegue, respaldo y criterios de aceptación.
+- [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md): diagnóstico y fases históricas; no usar
+  sus modelos de áreas/empleados como diseño vigente.
 
 ## 9. Despliegue en Render
 
@@ -361,14 +419,18 @@ python scripts/backup_restore.py verify
 ```
 
 El respaldo queda en `backups/` (ignorado por Git) con SHA-256. La verificación
-lo restaura en una base temporal y compara filas, tablas, restricciones e
-índices. La prueba local del 26/10/2026 restauró 4 usuarios, 5 áreas, 5
-empleados, 8 equipos, 5 asignaciones y 6 mantenimientos. Programar `backup` a
-diario y `verify` semanalmente.
+lo restaura en una base temporal y compara filas de las tablas de aplicación,
+migraciones, tablas, restricciones e índices. La evidencia del 26/10/2026 que
+menciona áreas y empleados es histórica y no valida el esquema refactorizado;
+ejecutar una nueva verificación en un entorno aislado con PostgreSQL disponible.
+Programar `backup` a diario y `verify` semanalmente.
 
-## 11. Estado de la Fase 4
+## 11. Estado de la versión 2.0
 
 La funcionalidad, las etiquetas, el escaneo extendido, la automatización
-E2E/CI, la configuración de producción, el respaldo restaurado y el manual con
-capturas están completos y verificados localmente. La única condición externa
-pendiente es publicar en Render y registrar la URL HTTPS comprobada.
+E2E/CI y la configuración de producción están implementados. El refactor de
+responsables eliminó los modelos `Empleado`/`Area` y sus endpoints; las
+asignaciones nuevas usan la cuenta del solicitante y las antiguas conservan
+`responsable_nombre`. La publicación en Render, la verificación actual de
+pruebas y respaldo, la regeneración de capturas y de los dumps SQL aislados
+siguen pendientes.

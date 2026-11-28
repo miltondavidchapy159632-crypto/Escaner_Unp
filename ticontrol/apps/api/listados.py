@@ -66,6 +66,11 @@ ROL_PARAM = OpenApiParameter(
     OpenApiTypes.STR,
     description="Rol del usuario.",
 )
+FACULTAD_PARAM = OpenApiParameter(
+    "facultad",
+    OpenApiTypes.INT,
+    description="ID de la facultad por la que filtrar.",
+)
 
 
 def parametros_listado(*filtros):
@@ -120,6 +125,18 @@ def filtrar_choice(request, queryset, parametro, campo, choices):
             {parametro: f"Valor inválido. Use uno de: {opciones}."}
         )
     return queryset.filter(**{campo: valor})
+
+
+def filtrar_facultad(request, queryset, campo="facultad", *, directa=False):
+    valor = str(request.query_params.get("facultad", "")).strip()
+    if not valor:
+        return queryset
+    try:
+        facultad_id = int(valor)
+    except (TypeError, ValueError):
+        raise ValidationError({"facultad": "Debe indicar un ID de facultad válido."})
+    clave = campo if directa else f"{campo}_id"
+    return queryset.filter(**{clave: facultad_id})
 
 
 def filtrar_tecnico(request, queryset, campo):

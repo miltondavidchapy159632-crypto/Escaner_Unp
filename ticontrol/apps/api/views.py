@@ -16,19 +16,19 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
     permission_classes,
 )
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, NotFound, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.asignaciones.models import Asignacion
-from apps.inventario.models import Area, Empleado, Equipo
+from apps.inventario.models import Equipo, Facultad
 from apps.mantenimiento.models import Mantenimiento, SolicitudMantenimiento
 from apps.usuarios.models import IntentoLogin, Usuario
 
@@ -45,12 +45,11 @@ from .login_security import (
 )
 from .permissions import AdminParaEscritura, EsAdministrador, EsAdminOTecnico
 from .serializers import (
-    AreaSerializer,
     AsignacionSerializer,
     CambioPasswordSerializer,
     DevolucionSerializer,
-    EmpleadoSerializer,
     EquipoSerializer,
+    FacultadSerializer,
     LoginSerializer,
     MantenimientoSerializer,
     PerfilEdicionSerializer,
@@ -59,6 +58,11 @@ from .serializers import (
     UsuarioAdminSerializer,
     UsuarioResponseSerializer,
     UsuarioResumenSerializer,
+)
+from .scopes import (
+    equipos_visibles,
+    facultades_visibles,
+    solicitudes_visibles,
 )
 
 
@@ -193,28 +197,43 @@ def cambiar_password_api(request):
 # ---------------------------------------------------------------------------
 @extend_schema(
     methods=["GET"],
-    responses={200: AreaSerializer(many=True)},
+    responses={200: FacultadSerializer(many=True)},
     description=listados.DESCRIPCION_LISTADO,
-    parameters=listados.parametros_listado(listados.SEARCH_PARAM),
+    parameters=listados.parametros_listado(
+        listados.SEARCH_PARAM,
+        OpenApiParameter(
+            "activo",
+            OpenApiTypes.BOOL,
+            description="Filtrar por facultades activas o inactivas.",
+        ),
+    ),
     tags=["Catálogos"],
-    operation_id="areas_list",
+    operation_id="facultades_list",
 )
 @extend_schema(
     methods=["POST"],
-    request=AreaSerializer,
-    responses={201: AreaSerializer, 400: OpenApiTypes.OBJECT},
+    request=FacultadSerializer,
+    responses={201: FacultadSerializer, 400: OpenApiTypes.OBJECT},
     tags=["Catálogos"],
-    operation_id="areas_create",
+    operation_id="facultades_create",
 )
 @api_view(["GET", "POST"])
-@permission_classes([EsAdministrador])
-def areas_api(request):
+@permission_classes([AdminParaEscritura])
+def facultades_api(request):
     if request.method == "GET":
-        areas = Area.objects.filter(activo=True)
-        areas = listados.filtrar_texto(request, areas, ["nombre"])
-        return listados.respuesta_listado(request, areas, AreaSerializer)
+        facultades = facultades_visibles(request.user)
+        facultades = listados.filtrar_texto(request, facultades, ["nombre"])
+        activo = str(request.query_params.get("activo", "")).strip().lower()
+        if activo:
+            if activo not in {"true", "false", "1", "0"}:
+                return Response(
+                    {"activo": "Debe indicar true o false."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            facultades = facultades.filter(activo=activo in {"true", "1"})
+        return listados.respuesta_listado(request, facultades, FacultadSerializer)
 
-    serializer = AreaSerializer(data=request.data)
+    serializer = FacultadSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     serializer.save()
     return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -222,114 +241,33 @@ def areas_api(request):
 
 @extend_schema(
     methods=["GET"],
-    responses={200: AreaSerializer},
+    responses={200: FacultadSerializer},
     tags=["Catálogos"],
-    operation_id="areas_retrieve",
+    operation_id="facultades_retrieve",
 )
 @extend_schema(
     methods=["PATCH"],
-    request=AreaSerializer,
-    responses={200: AreaSerializer, 400: OpenApiTypes.OBJECT},
+    request=FacultadSerializer,
+    responses={200: FacultadSerializer, 400: OpenApiTypes.OBJECT},
     tags=["Catálogos"],
-    operation_id="areas_partial_update",
+    operation_id="facultades_partial_update",
 )
 @extend_schema(
     methods=["PUT"],
-    request=AreaSerializer,
-    responses={200: AreaSerializer, 400: OpenApiTypes.OBJECT},
+    request=FacultadSerializer,
+    responses={200: FacultadSerializer, 400: OpenApiTypes.OBJECT},
     tags=["Catálogos"],
-    operation_id="areas_update",
+    operation_id="facultades_update",
 )
 @api_view(["GET", "PATCH", "PUT"])
-@permission_classes([EsAdministrador])
-def area_detalle_api(request, pk):
-    area = get_object_or_404(Area, pk=pk)
+@permission_classes([AdminParaEscritura])
+def facultad_detalle_api(request, pk):
+    facultad = get_object_or_404(facultades_visibles(request.user), pk=pk)
     if request.method == "GET":
-        return Response(AreaSerializer(area).data)
+        return Response(FacultadSerializer(facultad).data)
 
-    serializer = AreaSerializer(
-        area,
-        data=request.data,
-        partial=request.method == "PATCH",
-    )
-    serializer.is_valid(raise_exception=True)
-    serializer.save()
-    return Response(serializer.data)
-
-
-@extend_schema(
-    methods=["GET"],
-    responses={200: EmpleadoSerializer(many=True)},
-    description=listados.DESCRIPCION_LISTADO,
-    parameters=listados.parametros_listado(listados.SEARCH_PARAM),
-    tags=["Catálogos"],
-    operation_id="empleados_list",
-)
-@extend_schema(
-    methods=["POST"],
-    request=EmpleadoSerializer,
-    responses={201: EmpleadoSerializer, 400: OpenApiTypes.OBJECT},
-    tags=["Catálogos"],
-    operation_id="empleados_create",
-)
-@api_view(["GET", "POST"])
-@permission_classes([EsAdministrador])
-def empleados_api(request):
-    if request.method == "GET":
-        empleados = Empleado.objects.filter(activo=True).select_related("area")
-        empleados = listados.filtrar_texto(
-            request,
-            empleados,
-            [
-                "nombres",
-                "apellidos",
-                "documento",
-                "cargo",
-                "email",
-                "area__nombre",
-            ],
-        )
-        return listados.respuesta_listado(
-            request, empleados, EmpleadoSerializer
-        )
-
-    serializer = EmpleadoSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    serializer.save()
-    return Response(serializer.data, status=status.HTTP_201_CREATED)
-
-
-@extend_schema(
-    methods=["GET"],
-    responses={200: EmpleadoSerializer},
-    tags=["Catálogos"],
-    operation_id="empleados_retrieve",
-)
-@extend_schema(
-    methods=["PATCH"],
-    request=EmpleadoSerializer,
-    responses={200: EmpleadoSerializer, 400: OpenApiTypes.OBJECT},
-    tags=["Catálogos"],
-    operation_id="empleados_partial_update",
-)
-@extend_schema(
-    methods=["PUT"],
-    request=EmpleadoSerializer,
-    responses={200: EmpleadoSerializer, 400: OpenApiTypes.OBJECT},
-    tags=["Catálogos"],
-    operation_id="empleados_update",
-)
-@api_view(["GET", "PATCH", "PUT"])
-@permission_classes([EsAdministrador])
-def empleado_detalle_api(request, pk):
-    empleado = get_object_or_404(
-        Empleado.objects.select_related("area"), pk=pk
-    )
-    if request.method == "GET":
-        return Response(EmpleadoSerializer(empleado).data)
-
-    serializer = EmpleadoSerializer(
-        empleado,
+    serializer = FacultadSerializer(
+        facultad,
         data=request.data,
         partial=request.method == "PATCH",
     )
@@ -341,7 +279,9 @@ def empleado_detalle_api(request, pk):
 @extend_schema(
     responses={200: UsuarioResumenSerializer(many=True)},
     description=listados.DESCRIPCION_LISTADO,
-    parameters=listados.parametros_listado(listados.SEARCH_PARAM),
+    parameters=listados.parametros_listado(
+        listados.SEARCH_PARAM, listados.FACULTAD_PARAM
+    ),
     tags=["Catálogos"],
     operation_id="tecnicos_list",
 )
@@ -350,7 +290,12 @@ def empleado_detalle_api(request, pk):
 def tecnicos_api(request):
     tecnicos = Usuario.objects.filter(
         rol=Usuario.Rol.TECNICO, is_active=True
-    ).order_by("first_name", "last_name", "username")
+    ).prefetch_related("facultades").order_by(
+        "first_name", "last_name", "username"
+    )
+    tecnicos = listados.filtrar_facultad(
+        request, tecnicos, "facultades", directa=True
+    )
     tecnicos = listados.filtrar_texto(
         request,
         tecnicos,
@@ -372,6 +317,7 @@ def tecnicos_api(request):
         listados.SEARCH_PARAM,
         listados.TIPO_PARAM,
         listados.ESTADO_PARAM,
+        listados.FACULTAD_PARAM,
     ),
     tags=["Equipos"],
     operation_id="equipos_list",
@@ -387,7 +333,8 @@ def tecnicos_api(request):
 @permission_classes([AdminParaEscritura])
 def equipos_api(request):
     if request.method == "GET":
-        equipos = Equipo.objects.all()
+        equipos = equipos_visibles(request.user).select_related("facultad")
+        equipos = listados.filtrar_facultad(request, equipos)
         equipos = listados.filtrar_texto(
             request,
             equipos,
@@ -408,7 +355,9 @@ def equipos_api(request):
         )
         return listados.respuesta_listado(request, equipos, EquipoSerializer)
 
-    serializer = EquipoSerializer(data=request.data)
+    serializer = EquipoSerializer(
+        data=request.data, context={"request": request}
+    )
     serializer.is_valid(raise_exception=True)
     try:
         serializer.save()
@@ -450,7 +399,7 @@ def equipos_disponibles_api(request):
     return listados.respuesta_listado(request, equipos, EquipoSerializer)
 
 
-def _equipos_disponibles():
+def _equipos_disponibles(queryset=None):
     """Equipos operativos sin una asignación activa.
 
     Se usa una subconsulta y no ``exclude(asignaciones__...)`` porque el
@@ -460,8 +409,9 @@ def _equipos_disponibles():
     ocupados = Asignacion.objects.filter(
         fecha_devolucion__isnull=True
     ).values("equipo_id")
+    equipos = queryset if queryset is not None else Equipo.objects.all()
     return (
-        Equipo.objects.filter(estado=Equipo.Estado.OPERATIVO)
+        equipos.filter(estado=Equipo.Estado.OPERATIVO)
         .exclude(pk__in=ocupados)
         .order_by("codigo_identificacion")
     )
@@ -492,7 +442,7 @@ def _equipos_disponibles():
 def equipo_detalle_api(request, codigo):
     codigo = str(codigo or "").strip().upper()
     equipo = get_object_or_404(
-        Equipo,
+        equipos_visibles(request.user).select_related("facultad"),
         codigo_identificacion=codigo,
     )
     if request.method == "GET":
@@ -502,6 +452,7 @@ def equipo_detalle_api(request, codigo):
         equipo,
         data=request.data,
         partial=request.method == "PATCH",
+        context={"request": request},
     )
     serializer.is_valid(raise_exception=True)
     try:
@@ -519,15 +470,26 @@ def equipo_detalle_api(request, codigo):
     return Response(serializer.data)
 
 
-def _ficha_equipo(equipo: Equipo) -> dict:
+def _ficha_equipo(equipo: Equipo, usuario) -> dict:
     activa = (
         equipo.asignaciones.filter(fecha_devolucion__isnull=True)
-        .select_related("empleado__area", "equipo", "registrado_por", "devuelto_por")
+        .select_related(
+            "responsable__facultad",
+            "equipo__facultad",
+            "registrado_por",
+            "devuelto_por",
+        )
         .first()
     )
     historial = equipo.mantenimientos.select_related(
-        "equipo", "tecnico", "registrado_por"
+        "equipo__facultad", "tecnico", "registrado_por"
     )
+    if usuario.es_tecnico:
+        historial = historial.filter(
+            Q(tecnico=usuario) | Q(registrado_por=usuario)
+        )
+    elif usuario.es_solicitante:
+        historial = historial.none()
     return {
         "equipo": EquipoSerializer(equipo).data,
         "asignacionActiva": (
@@ -546,31 +508,17 @@ def _ficha_equipo(equipo: Equipo) -> dict:
 @permission_classes([IsAuthenticated])
 def escaner_api(request, codigo):
     codigo = str(codigo or "").strip().upper()
-    equipo = Equipo.objects.filter(codigo_identificacion=codigo).first()
+    equipo = (
+        equipos_visibles(request.user)
+        .select_related("facultad")
+        .filter(codigo_identificacion__iexact=codigo)
+        .first()
+    )
     if equipo is None:
-        return Response(
-            {"detail": f"No existe un equipo con el código {codigo}."},
-            status=status.HTTP_404_NOT_FOUND,
+        raise NotFound(
+            "El equipo no existe o no está disponible para tu cuenta."
         )
-    if request.user.es_solicitante:
-        tiene_asignacion = bool(
-            request.user.empleado_id
-            and equipo.asignaciones.filter(
-                empleado_id=request.user.empleado_id,
-                fecha_devolucion__isnull=True,
-            ).exists()
-        )
-        if not tiene_asignacion:
-            return Response(
-                {
-                    "detail": (
-                        "Solo puedes consultar con el escáner equipos que "
-                        "tengas asignados actualmente."
-                    )
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-    return Response(_ficha_equipo(equipo))
+    return Response(_ficha_equipo(equipo, request.user))
 
 
 # ---------------------------------------------------------------------------
@@ -583,6 +531,7 @@ def escaner_api(request, codigo):
     parameters=listados.parametros_listado(
         listados.SEARCH_PARAM,
         listados.ESTADO_PARAM,
+        listados.FACULTAD_PARAM,
     ),
     tags=["Asignaciones"],
     operation_id="asignaciones_list",
@@ -599,11 +548,14 @@ def escaner_api(request, codigo):
 def asignaciones_api(request):
     if request.method == "GET":
         asignaciones = Asignacion.objects.select_related(
-            "equipo",
-            "empleado__area",
+            "equipo__facultad",
+            "responsable__facultad",
             "registrado_por",
             "devuelto_por",
         ).all()
+        asignaciones = listados.filtrar_facultad(
+            request, asignaciones, "equipo__facultad"
+        )
         asignaciones = listados.filtrar_texto(
             request,
             asignaciones,
@@ -611,10 +563,12 @@ def asignaciones_api(request):
                 "equipo__codigo_identificacion",
                 "equipo__marca",
                 "equipo__modelo",
-                "empleado__nombres",
-                "empleado__apellidos",
-                "empleado__documento",
-                "empleado__area__nombre",
+                "responsable_nombre",
+                "responsable__username",
+                "responsable__first_name",
+                "responsable__last_name",
+                "responsable__email",
+                "equipo__facultad__nombre",
             ],
         )
         asignaciones = listados.filtrar_estado_asignacion(
@@ -654,8 +608,8 @@ def asignaciones_api(request):
 def asignacion_detalle_api(request, pk):
     asignacion = get_object_or_404(
         Asignacion.objects.select_related(
-            "equipo",
-            "empleado__area",
+            "equipo__facultad",
+            "responsable__facultad",
             "registrado_por",
             "devuelto_por",
         ),
@@ -731,6 +685,7 @@ def devolver_asignacion_api(request, pk):
         listados.TIPO_PARAM,
         listados.RESULTADO_PARAM,
         listados.TECNICO_PARAM,
+        listados.FACULTAD_PARAM,
     ),
     tags=["Mantenimientos"],
     operation_id="mantenimientos_list",
@@ -747,7 +702,7 @@ def devolver_asignacion_api(request, pk):
 def mantenimientos_api(request):
     if request.method == "GET":
         mantenimientos = Mantenimiento.objects.select_related(
-            "equipo",
+            "equipo__facultad",
             "tecnico",
             "registrado_por",
         )
@@ -756,6 +711,9 @@ def mantenimientos_api(request):
             mantenimientos = mantenimientos.filter(
                 Q(tecnico=request.user) | Q(registrado_por=request.user)
             )
+        mantenimientos = listados.filtrar_facultad(
+            request, mantenimientos, "equipo__facultad"
+        )
         mantenimientos = listados.filtrar_texto(
             request,
             mantenimientos,
@@ -818,7 +776,7 @@ def mantenimientos_api(request):
 @permission_classes([EsAdminOTecnico])
 def mantenimiento_detalle_api(request, pk):
     mantenimientos = Mantenimiento.objects.select_related(
-        "equipo",
+        "equipo__facultad",
         "tecnico",
         "registrado_por",
     )
@@ -905,7 +863,7 @@ def _resumen_mantenimientos(queryset):
         "recientes": [
             _evento_mantenimiento(mantenimiento)
             for mantenimiento in (
-                queryset.select_related("equipo", "tecnico")
+                queryset.select_related("equipo__facultad", "tecnico")
                 .order_by("-fecha", "-id")[:5]
             )
         ],
@@ -920,15 +878,22 @@ def _evento_mantenimiento(mantenimiento):
         "detalle": mantenimiento.get_tipo_display(),
         "responsable": mantenimiento.tecnico.nombre_completo,
         "resultado": mantenimiento.get_resultado_display(),
+        "facultad": (
+            mantenimiento.equipo.facultad.nombre
+            if mantenimiento.equipo.facultad_id
+            else "Sin facultad"
+        ),
     }
 
 
-def _actividad_reciente(limite=6):
+def _actividad_reciente(limite=6, equipos=None):
     """Mezcla las últimas intervenciones y asignaciones del sistema."""
+    equipos_qs = equipos if equipos is not None else Equipo.objects.all()
     eventos = [
         _evento_mantenimiento(mantenimiento)
         for mantenimiento in (
-            Mantenimiento.objects.select_related("equipo", "tecnico")
+            Mantenimiento.objects.filter(equipo__in=equipos_qs)
+            .select_related("equipo__facultad", "tecnico")
             .order_by("-fecha", "-id")[:limite]
         )
     ]
@@ -937,17 +902,95 @@ def _actividad_reciente(limite=6):
             "tipo": "asignacion",
             "fecha": asignacion.fecha_entrega.isoformat(),
             "titulo": asignacion.equipo.codigo_identificacion,
-            "detalle": f"Asignado a {asignacion.empleado.nombre_completo}",
-            "responsable": asignacion.empleado.area.nombre,
+            "detalle": (
+                "Asignado a "
+                f"{asignacion.responsable_nombre or 'Sin responsable'}"
+            ),
+            "responsable": (
+                asignacion.equipo.ubicacion or "Sin ubicación registrada"
+            ),
             "resultado": "Activa" if asignacion.activa else "Devuelta",
+            "facultad": (
+                asignacion.equipo.facultad.nombre
+                if asignacion.equipo.facultad_id
+                else "Sin facultad"
+            ),
         }
         for asignacion in (
-            Asignacion.objects.select_related("equipo", "empleado__area")
+            Asignacion.objects.filter(equipo__in=equipos_qs)
+            .select_related("equipo__facultad", "responsable")
             .order_by("-fecha_entrega", "-id")[:limite]
         )
     )
     eventos.sort(key=lambda evento: (evento["fecha"], evento["tipo"]), reverse=True)
     return eventos[:limite]
+
+
+@extend_schema(
+    responses={200: OpenApiTypes.OBJECT},
+    tags=["Dashboard"],
+    operation_id="estadisticas_facultades",
+)
+@api_view(["GET"])
+@permission_classes([EsAdministrador])
+def estadisticas_facultades_api(request):
+    equipos = Equipo.objects.all()
+    ocupados = Asignacion.objects.filter(
+        fecha_devolucion__isnull=True
+    ).values("equipo_id")
+    disponibles = dict(
+        _equipos_disponibles(equipos)
+        .values("facultad_id")
+        .annotate(total=Count("id"))
+        .values_list("facultad_id", "total")
+    )
+    filas = {
+        fila["facultad_id"]: fila
+        for fila in equipos.values("facultad_id").annotate(
+            total=Count("id"),
+            operativos=Count(
+                "id", filter=Q(estado=Equipo.Estado.OPERATIVO)
+            ),
+            enMantenimiento=Count(
+                "id", filter=Q(estado=Equipo.Estado.EN_REPARACION)
+            ),
+            dadosDeBaja=Count(
+                "id", filter=Q(estado=Equipo.Estado.DADO_DE_BAJA)
+            ),
+        )
+    }
+    resultado = []
+    for facultad in Facultad.objects.all():
+        fila = filas.get(facultad.pk, {})
+        resultado.append(
+            {
+                "facultadId": facultad.pk,
+                "facultadCodigo": facultad.codigo,
+                "facultadNombre": facultad.nombre,
+                "activo": facultad.activo,
+                "total": fila.get("total", 0),
+                "operativos": fila.get("operativos", 0),
+                "enMantenimiento": fila.get("enMantenimiento", 0),
+                "dadosDeBaja": fila.get("dadosDeBaja", 0),
+                "disponibles": disponibles.get(facultad.pk, 0),
+            }
+        )
+    sin_facultad = filas.get(None)
+    if sin_facultad:
+        resultado.append(
+            {
+                "facultadId": None,
+                "facultadCodigo": None,
+                "facultadNombre": "Sin facultad",
+                "activo": False,
+                "total": sin_facultad["total"],
+                "operativos": sin_facultad["operativos"],
+                "enMantenimiento": sin_facultad["enMantenimiento"],
+                "dadosDeBaja": sin_facultad["dadosDeBaja"],
+                "disponibles": disponibles.get(None, 0),
+            }
+        )
+    return Response(resultado)
 
 
 @extend_schema(
@@ -959,21 +1002,32 @@ def _actividad_reciente(limite=6):
 @permission_classes([IsAuthenticated])
 def estadisticas_api(request):
     if request.user.es_solicitante:
-        activas = (
-            Asignacion.objects.filter(
-                empleado_id=request.user.empleado_id,
-                fecha_devolucion__isnull=True,
-            ).count()
-            if request.user.empleado_id
-            else 0
-        )
+        activas = Asignacion.objects.filter(
+            responsable=request.user,
+            fecha_devolucion__isnull=True,
+        ).count()
         solicitudes_qs = SolicitudMantenimiento.objects.filter(
             solicitante=request.user
         )
+        equipos_qs = equipos_visibles(request.user)
+        total_facultad = equipos_qs.count()
+        operativos_facultad = equipos_qs.filter(
+            estado=Equipo.Estado.OPERATIVO
+        ).count()
         return Response(
             {
                 "alcance": "solicitante",
                 "equiposAsignados": activas,
+                "inventario": {
+                    "total": total_facultad,
+                    "operativos": operativos_facultad,
+                    "enMantenimiento": equipos_qs.filter(
+                        estado=Equipo.Estado.EN_REPARACION
+                    ).count(),
+                    "dadosDeBaja": equipos_qs.filter(
+                        estado=Equipo.Estado.DADO_DE_BAJA
+                    ).count(),
+                },
                 "solicitudes": {
                     "total": solicitudes_qs.count(),
                     "pendientes": solicitudes_qs.filter(
@@ -987,13 +1041,14 @@ def estadisticas_api(request):
                     ).count(),
                 },
                 "recientes": SolicitudMantenimientoSerializer(
-                    solicitudes_qs.select_related("equipo", "tecnico_asignado")[:5],
+                    solicitudes_qs.select_related("equipo__facultad", "tecnico_asignado")[:5],
                     many=True,
                 ).data,
             }
         )
 
-    equipos_qs = Equipo.objects.all()
+    equipos_qs = equipos_visibles(request.user).select_related("facultad")
+    equipos_qs = listados.filtrar_facultad(request, equipos_qs)
     total_equipos = equipos_qs.count()
     operativos = equipos_qs.filter(estado=Equipo.Estado.OPERATIVO).count()
     reparacion = equipos_qs.filter(
@@ -1022,6 +1077,9 @@ def estadisticas_api(request):
         mantenimientos = mantenimientos.filter(
             Q(tecnico=request.user) | Q(registrado_por=request.user)
         )
+        mantenimientos = listados.filtrar_facultad(
+            request, mantenimientos, "equipo__facultad"
+        )
         return Response(
             {
                 "alcance": "tecnico",
@@ -1030,29 +1088,36 @@ def estadisticas_api(request):
                 "actividad": [
                     _evento_mantenimiento(mantenimiento)
                     for mantenimiento in (
-                        mantenimientos.select_related("equipo", "tecnico")
+                        mantenimientos.select_related("equipo__facultad", "tecnico")
                         .order_by("-fecha", "-id")[:5]
                     )
                 ],
             }
         )
 
+    mantenimientos = listados.filtrar_facultad(
+        request, mantenimientos, "equipo__facultad"
+    )
     hoy = timezone.localdate()
-    activas = Asignacion.objects.filter(fecha_devolucion__isnull=True)
-    disponibles = _equipos_disponibles().count()
-    total_asignaciones = Asignacion.objects.count()
+    asignaciones_base = Asignacion.objects.filter(equipo__in=equipos_qs)
+    activas = asignaciones_base.filter(fecha_devolucion__isnull=True)
+    disponibles = _equipos_disponibles(equipos_qs).count()
+    total_asignaciones = asignaciones_base.count()
     total_activas = activas.count()
     vencidas = activas.filter(fecha_devolucion_prevista__lt=hoy).count()
     por_vencer = activas.filter(
         fecha_devolucion_prevista__gte=hoy,
         fecha_devolucion_prevista__lte=hoy + timedelta(days=7),
     ).count()
-    areas = [
-        {"nombre": fila["empleado__area__nombre"], "total": fila["total"]}
+    responsables = [
+        {
+            "nombre": fila["responsable_nombre"] or "Sin responsable",
+            "total": fila["total"],
+        }
         for fila in (
-            activas.values("empleado__area__nombre")
+            activas.values("responsable_nombre")
             .annotate(total=Count("id"))
-            .order_by("-total", "empleado__area__nombre")[:5]
+            .order_by("-total", "responsable_nombre")[:5]
         )
     ]
     tecnicos = [
@@ -1110,10 +1175,10 @@ def estadisticas_api(request):
                 ),
             },
             "mantenimientos": _resumen_mantenimientos(mantenimientos),
-            "areas": areas,
+            "responsables": responsables,
             "tecnicos": tecnicos,
             "usuarios": resumen_usuarios,
-            "actividad": _actividad_reciente(),
+            "actividad": _actividad_reciente(equipos=equipos_qs),
         }
     )
 
@@ -1128,6 +1193,7 @@ def estadisticas_api(request):
     parameters=listados.parametros_listado(
         listados.SEARCH_PARAM,
         listados.ROL_PARAM,
+        listados.FACULTAD_PARAM,
     ),
     tags=["Usuarios"],
     operation_id="usuarios_list",
@@ -1143,11 +1209,33 @@ def estadisticas_api(request):
 @permission_classes([EsAdministrador])
 def usuarios_api(request):
     if request.method == "GET":
-        usuarios = Usuario.objects.all().order_by("username")
+        usuarios = (
+            Usuario.objects.select_related("facultad")
+            .prefetch_related("facultades")
+            .order_by("username")
+        )
+        facultad_filtro = str(request.query_params.get("facultad", "")).strip()
+        if facultad_filtro:
+            try:
+                facultad_id = int(facultad_filtro)
+            except (TypeError, ValueError):
+                raise ValidationError(
+                    {"facultad": "Debe indicar un ID de facultad válido."}
+                )
+            usuarios = usuarios.filter(
+                Q(facultad_id=facultad_id) | Q(facultades__id=facultad_id)
+            ).distinct()
         usuarios = listados.filtrar_texto(
             request,
             usuarios,
-            ["username", "first_name", "last_name", "email"],
+            [
+                "username",
+                "first_name",
+                "last_name",
+                "email",
+                "facultades__nombre",
+                "facultad__nombre",
+            ],
         )
         usuarios = listados.filtrar_choice(
             request, usuarios, "rol", "rol", Usuario.Rol.values
@@ -1210,48 +1298,31 @@ def usuario_detalle_api(request, username):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def mis_equipos_api(request):
-    if not request.user.empleado_id:
-        asignaciones = Asignacion.objects.none()
-    else:
-        asignaciones = (
-            Asignacion.objects.filter(
-                empleado_id=request.user.empleado_id,
-                fecha_devolucion__isnull=True,
-            )
-            .select_related(
-                "equipo",
-                "empleado__area",
-                "registrado_por",
-                "devuelto_por",
-            )
-            .order_by("-fecha_entrega", "-id")
+    asignaciones = (
+        Asignacion.objects.filter(
+            responsable=request.user,
+            fecha_devolucion__isnull=True,
         )
-        asignaciones = listados.filtrar_texto(
-            request,
-            asignaciones,
-            [
-                "equipo__codigo_identificacion",
-                "equipo__marca",
-                "equipo__modelo",
-            ],
+        .select_related(
+            "equipo__facultad",
+            "responsable__facultad",
+            "registrado_por",
+            "devuelto_por",
         )
+        .order_by("-fecha_entrega", "-id")
+    )
+    asignaciones = listados.filtrar_texto(
+        request,
+        asignaciones,
+        [
+            "equipo__codigo_identificacion",
+            "equipo__marca",
+            "equipo__modelo",
+        ],
+    )
     return listados.respuesta_listado(
         request, asignaciones, AsignacionSerializer
     )
-
-
-def _solicitudes_para_usuario(user):
-    qs = SolicitudMantenimiento.objects.select_related(
-        "equipo", "solicitante", "tecnico_asignado", "mantenimiento"
-    )
-    if user.es_admin:
-        return qs
-    if user.es_tecnico:
-        return qs.filter(
-            Q(tecnico_asignado=user)
-            | Q(estado=SolicitudMantenimiento.Estado.PENDIENTE)
-        )
-    return qs.filter(solicitante=user)
 
 
 @extend_schema(
@@ -1263,6 +1334,7 @@ def _solicitudes_para_usuario(user):
         listados.ESTADO_PARAM,
         listados.PRIORIDAD_PARAM,
         listados.TECNICO_PARAM,
+        listados.FACULTAD_PARAM,
     ),
     tags=["Solicitudes"],
     operation_id="solicitudes_list",
@@ -1282,7 +1354,10 @@ def _solicitudes_para_usuario(user):
 @permission_classes([IsAuthenticated])
 def solicitudes_api(request):
     if request.method == "GET":
-        solicitudes = _solicitudes_para_usuario(request.user)
+        solicitudes = solicitudes_visibles(request.user)
+        solicitudes = listados.filtrar_facultad(
+            request, solicitudes, "equipo__facultad"
+        )
         solicitudes = listados.filtrar_texto(
             request,
             solicitudes,
@@ -1353,7 +1428,7 @@ def solicitudes_api(request):
 @permission_classes([IsAuthenticated])
 def solicitud_detalle_api(request, pk):
     solicitud = get_object_or_404(
-        _solicitudes_para_usuario(request.user),
+        solicitudes_visibles(request.user),
         pk=pk,
     )
     if request.method == "GET":
@@ -1384,25 +1459,18 @@ def _tarjeta_perfil(clave, etiqueta, valor, icono, tono):
 
 
 def _perfil_base(user):
-    return {
-        "usuario": PerfilUsuarioSerializer(user).data,
-        "empleado": (
-            EmpleadoSerializer(user.empleado).data if user.empleado_id else None
-        ),
-    }
+    return {"usuario": PerfilUsuarioSerializer(user).data}
 
 
 def _equipos_activos_usuario(user):
-    if not user.empleado_id:
-        return Asignacion.objects.none()
     return (
         Asignacion.objects.filter(
-            empleado_id=user.empleado_id,
+            responsable=user,
             fecha_devolucion__isnull=True,
         )
         .select_related(
-            "equipo",
-            "empleado__area",
+            "equipo__facultad",
+            "responsable__facultad",
             "registrado_por",
             "devuelto_por",
         )
@@ -1414,7 +1482,12 @@ def _perfil_solicitante(user):
     equipos = list(_equipos_activos_usuario(user))
     solicitudes = list(
         SolicitudMantenimiento.objects.filter(solicitante=user)
-        .select_related("equipo", "solicitante", "tecnico_asignado", "mantenimiento")
+        .select_related(
+            "equipo__facultad",
+            "solicitante",
+            "tecnico_asignado",
+            "mantenimiento",
+        )
         .order_by("-creado_en", "-id")
     )
     return {
@@ -1484,7 +1557,12 @@ def _perfil_tecnico(user):
                 SolicitudMantenimiento.Estado.CANCELADA,
             )
         )
-        .select_related("equipo", "solicitante", "tecnico_asignado", "mantenimiento")
+        .select_related(
+            "equipo__facultad",
+            "solicitante",
+            "tecnico_asignado",
+            "mantenimiento",
+        )
         .order_by("-creado_en", "-id")
     )
     hoy = timezone.localdate()
@@ -1558,7 +1636,7 @@ def _perfil_admin(user):
 
     actividad = []
     for asignacion in asignaciones.select_related(
-        "equipo", "empleado__area"
+        "equipo", "responsable"
     ).order_by("-fecha_entrega", "-id")[:8]:
         actividad.append(
             {
@@ -1566,7 +1644,7 @@ def _perfil_admin(user):
                 "fecha": asignacion.fecha_entrega.isoformat(),
                 "titulo": (
                     f"{asignacion.equipo.codigo_identificacion} · "
-                    f"{asignacion.empleado.nombre_completo}"
+                    f"{asignacion.responsable_nombre or 'Sin responsable'}"
                 ),
                 "detalle": (
                     "Entrega de equipo"
@@ -1582,7 +1660,7 @@ def _perfil_admin(user):
         )
 
     for mantenimiento in mantenimientos.select_related(
-        "equipo", "tecnico", "solicitud_origen"
+        "equipo__facultad", "tecnico", "solicitud_origen"
     ).order_by("-fecha", "-id")[:8]:
         descripcion_equipo = (
             f"{mantenimiento.equipo.get_tipo_display()} "
@@ -1697,7 +1775,7 @@ def auditoria_api(request):
 
     eventos = []
 
-    for eq in Equipo.objects.all():
+    for eq in Equipo.objects.select_related("facultad"):
         eventos.append(
             {
                 "fecha": eq.actualizado_en.isoformat(),
@@ -1707,11 +1785,12 @@ def auditoria_api(request):
                 "detalle": f"{eq.get_tipo_display()} {eq.marca} {eq.modelo}".strip(),
                 "responsable": eq.ubicacion or "Inventario TI",
                 "resultado": eq.get_estado_display(),
+                "facultad": eq.facultad.nombre if eq.facultad_id else "Sin facultad",
             }
         )
 
     for asg in Asignacion.objects.select_related(
-        "equipo", "empleado__area", "registrado_por", "devuelto_por"
+        "equipo__facultad", "responsable", "registrado_por", "devuelto_por"
     ):
         eventos.append(
             {
@@ -1719,9 +1798,17 @@ def auditoria_api(request):
                 "modulo": "asignacion",
                 "moduloLabel": "Asignación",
                 "referencia": asg.equipo.codigo_identificacion,
-                "detalle": f"Entregado a {asg.empleado.nombre_completo} ({asg.empleado.area.nombre})",
+                "detalle": (
+                    "Entregado a "
+                    f"{asg.responsable_nombre or 'Sin responsable'}"
+                ),
                 "responsable": asg.registrado_por.nombre_completo,
                 "resultado": "Activa" if asg.activa else "Devuelta",
+                "facultad": (
+                    asg.equipo.facultad.nombre
+                    if asg.equipo.facultad_id
+                    else "Sin facultad"
+                ),
             }
         )
         if asg.fecha_devolucion:
@@ -1731,18 +1818,26 @@ def auditoria_api(request):
                     "modulo": "devolucion",
                     "moduloLabel": "Devolución",
                     "referencia": asg.equipo.codigo_identificacion,
-                    "detalle": f"Devuelto por {asg.empleado.nombre_completo}",
+                    "detalle": (
+                        "Devuelto por "
+                        f"{asg.responsable_nombre or 'Sin responsable'}"
+                    ),
                     "responsable": (
                         asg.devuelto_por.nombre_completo
                         if asg.devuelto_por
                         else asg.registrado_por.nombre_completo
                     ),
                     "resultado": "Devuelta",
+                    "facultad": (
+                        asg.equipo.facultad.nombre
+                        if asg.equipo.facultad_id
+                        else "Sin facultad"
+                    ),
                 }
             )
 
     for mant in Mantenimiento.objects.select_related(
-        "equipo", "tecnico", "registrado_por"
+        "equipo__facultad", "tecnico", "registrado_por"
     ):
         eventos.append(
             {
@@ -1753,11 +1848,16 @@ def auditoria_api(request):
                 "detalle": f"{mant.get_tipo_display()}: {mant.descripcion[:80]}",
                 "responsable": mant.tecnico.nombre_completo,
                 "resultado": f"{mant.get_estado_anterior_display()} → {mant.get_estado_nuevo_display()}",
+                "facultad": (
+                    mant.equipo.facultad.nombre
+                    if mant.equipo.facultad_id
+                    else "Sin facultad"
+                ),
             }
         )
 
     for sol in SolicitudMantenimiento.objects.select_related(
-        "equipo", "solicitante", "tecnico_asignado"
+        "equipo__facultad", "solicitante", "tecnico_asignado"
     ):
         eventos.append(
             {
@@ -1768,6 +1868,11 @@ def auditoria_api(request):
                 "detalle": sol.descripcion[:80],
                 "responsable": sol.solicitante.nombre_completo,
                 "resultado": sol.get_estado_display(),
+                "facultad": (
+                    sol.equipo.facultad.nombre
+                    if sol.equipo.facultad_id
+                    else "Sin facultad"
+                ),
             }
         )
 

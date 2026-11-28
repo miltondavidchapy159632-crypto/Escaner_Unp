@@ -72,6 +72,23 @@ class Mantenimiento(TimeStampedModel):
             errors["tecnico"] = "El responsable debe ser un usuario con rol técnico."
 
         if (
+            self._state.adding
+            and self.equipo_id
+            and self.tecnico_id
+            and not self.equipo.facultad_id
+        ):
+            errors["equipo"] = "El equipo debe tener una facultad asignada."
+        elif (
+            self._state.adding
+            and self.equipo_id
+            and self.tecnico_id
+            and not self.tecnico.facultades.filter(pk=self.equipo.facultad_id).exists()
+        ):
+            errors["tecnico"] = (
+                "El técnico no tiene asignada la facultad del equipo."
+            )
+
+        if (
             self.resultado
             and self.estado_nuevo
             and self.resultado != self.estado_nuevo
@@ -155,6 +172,24 @@ class SolicitudMantenimiento(TimeStampedModel):
         ):
             errors["tecnico_asignado"] = (
                 "El técnico asignado debe tener rol técnico."
+            )
+        if (
+            self.tecnico_asignado_id
+            and self.equipo_id
+            and self.estado not in {self.Estado.RESUELTA, self.Estado.CANCELADA}
+            and not self.equipo.facultad_id
+        ):
+            errors["equipo"] = "El equipo debe tener una facultad asignada."
+        elif (
+            self.tecnico_asignado_id
+            and self.equipo_id
+            and self.estado not in {self.Estado.RESUELTA, self.Estado.CANCELADA}
+            and not self.tecnico_asignado.facultades.filter(
+                pk=self.equipo.facultad_id
+            ).exists()
+        ):
+            errors["tecnico_asignado"] = (
+                "El técnico no tiene asignada la facultad del equipo."
             )
         if errors:
             raise ValidationError(errors)

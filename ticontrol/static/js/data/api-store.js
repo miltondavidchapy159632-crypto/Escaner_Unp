@@ -21,28 +21,44 @@
     return encodeURIComponent(Number(id));
   }
 
+  function conQuery(path, params) {
+    if (!params) return path;
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([clave, valor]) => {
+      if (valor !== '' && valor !== null && valor !== undefined) {
+        qs.set(clave, String(valor));
+      }
+    });
+    const query = qs.toString();
+    return `${path}${query ? `?${query}` : ''}`;
+  }
+
   const data = {
     mode: 'api',
 
     // ---------- Catálogos ----------
-    listEquipos() {
-      return api.get('/equipos/');
+    listEquipos(params) {
+      return api.get(conQuery('/equipos/', params));
     },
 
     getEquipo(codigo) {
       return api.get(`/equipos/${codigoUrl(codigo)}/`);
     },
 
-    listEmpleados() {
-      return api.get('/empleados/');
+    listTecnicos(params) {
+      return api.get(conQuery('/tecnicos/', params));
     },
 
-    listAreas() {
-      return api.get('/areas/');
+    listFacultades(params) {
+      return api.get(conQuery('/facultades/', params));
     },
 
-    listTecnicos() {
-      return api.get('/tecnicos/');
+    createFacultad(payload) {
+      return api.post('/facultades/', payload);
+    },
+
+    updateFacultad(id, payload) {
+      return api.patch(`/facultades/${idUrl(id)}/`, payload);
     },
 
     // ---------- Equipos ----------
@@ -55,16 +71,16 @@
     },
 
     // ---------- Asignaciones ----------
-    listAsignaciones() {
-      return api.get('/asignaciones/');
+    listAsignaciones(params) {
+      return api.get(conQuery('/asignaciones/', params));
     },
 
     getAsignacion(id) {
       return api.get(`/asignaciones/${idUrl(id)}/`);
     },
 
-    equiposDisponibles() {
-      return api.get('/equipos/disponibles/');
+    equiposDisponibles(params) {
+      return api.get(conQuery('/equipos/disponibles/', params));
     },
 
     createAsignacion(payload) {
@@ -79,8 +95,8 @@
     },
 
     // ---------- Mantenimientos ----------
-    listMantenimientos() {
-      return api.get('/mantenimientos/');
+    listMantenimientos(params) {
+      return api.get(conQuery('/mantenimientos/', params));
     },
 
     getMantenimiento(id) {
@@ -92,12 +108,12 @@
     },
 
     // ---------- Mis equipos y Solicitudes ----------
-    listMisEquipos() {
-      return api.get('/mis-equipos/');
+    listMisEquipos(params) {
+      return api.get(conQuery('/mis-equipos/', params));
     },
 
-    listSolicitudes() {
-      return api.get('/solicitudes/');
+    listSolicitudes(params) {
+      return api.get(conQuery('/solicitudes/', params));
     },
 
     getSolicitud(id) {
@@ -113,8 +129,12 @@
     },
 
     // ---------- Usuarios (solo administración) ----------
-    listUsuarios() {
-      return api.get('/usuarios/');
+    listUsuarios(params) {
+      return api.get(conQuery('/usuarios/', params));
+    },
+
+    listSolicitantes(params) {
+      return api.get(conQuery('/usuarios/', Object.assign({ rol: 'SOLICITANTE' }, params)));
     },
 
     createUsuario(payload) {
@@ -131,8 +151,12 @@
     },
 
     // ---------- Estadísticas ----------
-    stats() {
-      return api.get('/estadisticas/');
+    stats(params) {
+      return api.get(conQuery('/estadisticas/', params));
+    },
+
+    statsFacultades() {
+      return api.get('/estadisticas/facultades/');
     },
 
     // ---------- Auditoría (solo administración) ----------
@@ -146,14 +170,6 @@
     },
 
     // ---------- Utilidades de presentación ----------
-    nombreEmpleado() {
-      return '—';
-    },
-
-    detalleEmpleado() {
-      return '—';
-    },
-
     nombreUsuario(username) {
       return username || '—';
     },

@@ -22,10 +22,12 @@ urlpatterns = [
         TokenBlacklistView.as_view(),
         name="auth-token-blacklist",
     ),
-    path("areas/", views.areas_api, name="areas"),
-    path("areas/<int:pk>/", views.area_detalle_api, name="area-detalle"),
-    path("empleados/", views.empleados_api, name="empleados"),
-    path("empleados/<int:pk>/", views.empleado_detalle_api, name="empleado-detalle"),
+    path("facultades/", views.facultades_api, name="facultades"),
+    path(
+        "facultades/<int:pk>/",
+        views.facultad_detalle_api,
+        name="facultad-detalle",
+    ),
     path("tecnicos/", views.tecnicos_api, name="tecnicos"),
     path("equipos/", views.equipos_api, name="equipos"),
     path(
@@ -64,6 +66,11 @@ urlpatterns = [
         "solicitudes/<int:pk>/",
         views.solicitud_detalle_api,
         name="solicitud-detalle",
+    ),
+    path(
+        "estadisticas/facultades/",
+        views.estadisticas_facultades_api,
+        name="estadisticas-facultades",
     ),
     path("estadisticas/", views.estadisticas_api, name="estadisticas"),
     path("perfil/", views.perfil_api, name="perfil"),

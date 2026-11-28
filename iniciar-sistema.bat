@@ -4,15 +4,18 @@ title Control TI - Servidor
 setlocal
 
 REM ================================================================
-REM  Sistema de Control TI - arranque local (Django + base local)
+REM  Sistema de Control TI - arranque local (Django + base demo)
 REM  Uso:    iniciar-sistema.bat [puerto]
-REM  Ej.:    iniciar-sistema.bat 8001
+REM  Ej.:    iniciar-sistema.bat 8010
 REM  Modo Docker: ver ticontrol/README.md (docker compose up)
 REM ================================================================
 
-if "%~1"=="" (set PUERTO=8000) else (set PUERTO=%~1)
+if "%~1"=="" (set PUERTO=8010) else (set PUERTO=%~1)
 
 cd /d "%~dp0ticontrol"
+
+REM La demo usa una base independiente; la base real nunca se modifica.
+set DATABASE_URL=sqlite:///demo.sqlite3
 
 REM Usa el entorno virtual si existe; si no, el Python del sistema.
 set PY=python
@@ -35,7 +38,8 @@ if errorlevel 1 (
     echo [3/4] La base ya tiene datos: se conservan usuarios y cambios.
 )
 
-echo [4/4] Iniciando servidor en http://127.0.0.1:%PUERTO%/
+echo [4/4] Iniciando la demo en http://127.0.0.1:%PUERTO%/
+echo  Base demo: ticontrol\demo.sqlite3
 echo.
 echo  Credenciales de demostracion:
 echo    admin@ticontrol.local    / admin123   (Administrador)

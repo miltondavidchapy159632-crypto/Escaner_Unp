@@ -12,7 +12,7 @@
 | **Despliegue** | Render Blueprint (`render.yaml`) · HTTPS/HSTS · cookies `Secure` · health check `/health/` |
 | **Documentación API** | OpenAPI 3.0.3 con drf-spectacular en `/api/docs/` |
 | **Archivos entregados** | `ticontrol/templates/*.html`, `ticontrol/static/`, `ticontrol/apps/api/`, `render.yaml`, `ticontrol/gunicorn.conf.py`, `ticontrol/scripts/backup_restore.py` y este manual |
-| **Versión del manual** | 5.2 — Noviembre 2026 (Fase 5: roles y pantalla única · Fase 6: refinamiento visual del panel) |
+| **Versión del manual** | 6.0 — 28/11/2026 (roles, responsables directos y alcance por facultad) |
 
 ---
 
@@ -20,25 +20,30 @@
 
 El presente manual documenta el funcionamiento del sistema integrado. La
 interfaz es una **pantalla única** (`panel.html`) con secciones —Panel, Equipos,
-Asignaciones, Mantenimiento, Escáner y Usuarios— cuya visibilidad depende del
-rol del usuario. El login y el panel son plantillas servidas por Django y
-consumen la misma API JSON. La sesión, los permisos, las validaciones y la
-persistencia viven en el servidor; el navegador no guarda usuarios ni registros
-en `localStorage`.
+Facultades, Asignaciones, Mantenimiento, Mis equipos, Solicitudes, Escáner,
+Usuarios y Auditoría— cuya visibilidad depende del rol del usuario. El login y
+el panel son plantillas servidas por Django y consumen la misma API JSON. La
+sesión, los permisos, las validaciones y la persistencia viven en el servidor;
+el navegador no guarda usuarios ni registros de negocio en `localStorage`.
 
-**Alcance cubierto en la Fase 5:** separación completa de roles —el
-administrador gestiona equipos, asignaciones, usuarios y catálogos; el técnico
-solo consulta equipos, escanea y registra sus propios mantenimientos— y
-consolidación de la interfaz en una pantalla única con gestión de usuarios.
-Se conserva de las fases anteriores: autenticación con sesión de Django y
-cookie `HttpOnly`, CSRF en todas las escrituras, inventario con alta y edición,
-asignaciones con devolución, mantenimiento que actualiza el estado del equipo,
-escáner con ficha completa y respaldo ZXing, etiquetas Code128 imprimibles,
-dashboard, estados de carga y errores, documentación OpenAPI, pruebas de
-aceptación y E2E automatizado en GitHub Actions. La entrega incluye
-configuración reproducible de producción con Gunicorn, WhiteNoise, HTTPS/HSTS
-y health check, un script de respaldo/restauración comprobado, capturas reales
-y un checklist de aceptación.
+**Alcance de facultades:** cada equipo tiene una facultad; el administrador la
+registra y gestiona sin eliminarla; el técnico cubre una o varias facultades; el
+solicitante tiene una facultad directa en su cuenta y consulta en lectura ese
+inventario. Una asignación nueva vincula el equipo con un usuario activo de rol
+`SOLICITANTE` de la misma facultad. “Mis equipos” filtra por
+`responsable=request.user`. El solicitante puede solicitar soporte sobre equipos
+operativos o en reparación de su facultad sin necesidad de tenerlos asignados.
+Las asignaciones antiguas cuya ficha de empleado no tenía usuario conservan
+`responsable=NULL` y el nombre histórico. El estado interno `EN_REPARACION` se
+presenta como **En mantenimiento**.
+
+**Verificación histórica:** la fase de facultades registró 154 pruebas Django,
+10 pruebas E2E y OpenAPI válido el 28/11/2026. Esos totales son previos al
+refactor de responsables y no certifican el estado actual; deben volver a
+medirse antes de desplegar. La clasificación de la base real, las capturas
+nuevas, staging y el despliegue siguen pendientes. Se conservan autenticación
+por sesión, CSRF, etiquetas Code128, escáner ZXing, respaldos y configuración de
+producción documentada en versiones anteriores.
 
 **Estado de la publicación:** el repositorio está preparado para Render y la
 configuración se validó localmente con Gunicorn/WhiteNoise. La URL HTTPS pública
@@ -46,7 +51,7 @@ queda pendiente de conectar el repositorio a una cuenta de Render y ejecutar el
 Blueprint; no se declara una URL que no haya sido verificada.
 
 **Fuera de alcance:** alta disponibilidad, notificaciones por correo, auditoría
-detallada, exportación CSV/PDF y separación de roles de base de datos para
+avanzada, exportación PDF y separación de roles de base de datos para
 migración/ejecución. La demo usa datos sintéticos y credenciales académicas.
 
 ---
@@ -59,8 +64,9 @@ migración/ejecución. La demo usa datos sintéticos y credenciales académicas.
   `login_required`, administra la sesión y ejecuta las reglas de negocio.
 - **Django REST Framework 3.18:** serializers, permisos, respuestas JSON y
   validación de escrituras.
-- **PostgreSQL 16:** fuente de verdad de usuarios, áreas, empleados, equipos,
-  asignaciones y mantenimientos. Corre en Docker Compose.
+- **PostgreSQL 16:** fuente de verdad de facultades, usuarios, equipos,
+  asignaciones, mantenimientos, solicitudes, sesiones e intentos de login. Corre
+  en Docker Compose.
 - **Gunicorn 26 + WhiteNoise 6:** servidor WSGI y entrega comprimida de los
   estáticos en producción, sin un servidor web adicional. `dj-database-url`
   interpreta `DATABASE_URL` en Render y `python-dotenv` conserva el flujo local.
@@ -79,7 +85,7 @@ superior delgada:
 - **Jerarquía del panel:** encabezados con contexto, una acción principal por
   sección, indicadores compactos y bloques de detalle plegables cuando aportan
   información secundaria.
-- **Pills de estado** translúcidos (Operativo/verde, En reparación/ámbar,
+- **Pills de estado** translúcidos (Operativo/verde, En mantenimiento/ámbar,
   Dado de baja/gris, Activa/turquesa…).
 - **Login:** composición split-screen clara. La columna izquierda muestra el
   collage del laboratorio, tarjetas flotantes y el título con palabras clave en
@@ -124,10 +130,15 @@ Reglas aplicadas en el servidor:
 - Creación y devolución de asignaciones en transacción, con bloqueo de fila.
 - Mantenimiento y cambio de estado del equipo en la misma transacción.
 - Baja prohibida si el equipo tiene una asignación activa.
+- Una asignación nueva exige un equipo operativo y un responsable activo con rol
+  `SOLICITANTE`; ambos deben pertenecer a la misma facultad activa.
+- El técnico necesita cobertura de la facultad para consultar equipos y registrar
+  mantenimientos; un solicitante solo lee los equipos de su facultad.
 - Permisos por rol en cada operación de escritura.
 
 Ocultar un botón en la interfaz no sustituye la autorización: si un técnico
-intenta `POST /api/equipos/` directamente, Django responde `403`.
+intenta `POST /api/equipos/` directamente, Django responde `403`; una ficha o
+un escaneo fuera del alcance responde `404` sin revelar el registro.
 
 ### 2.4 Diseño adaptativo
 
@@ -194,13 +205,13 @@ del navegador sin recargar.
 
 **Componentes clave.**
 
-- Secciones: **Panel** (dashboard), **Equipos**, **Asignaciones**,
+- Secciones: **Panel** (dashboard), **Equipos**, **Facultades**, **Asignaciones**,
   **Mantenimiento**, **Mis equipos**, **Solicitudes**, **Escáner**, **Usuarios**
   y **Auditoría**.
 - El administrador accede a la gestión completa; el técnico a Panel, Equipos,
-  Mantenimiento, Solicitudes y Escáner; el solicitante a Panel, Mis equipos,
-  Solicitudes y Escáner. Las secciones restringidas no aparecen ni siquiera
-  forzando la URL.
+  Mantenimiento, Solicitudes y Escáner dentro de sus coberturas; el solicitante
+  a Panel, Equipos (solo lectura), Mis equipos, Solicitudes y Escáner dentro de
+  su facultad. Las secciones restringidas no aparecen ni forzando la URL.
 - El dashboard comienza con un bloque de prioridad según el rol y luego muestra
   una sola fila de indicadores, evitando repetir los mismos totales.
 - La barra superior muestra el título de la sección activa, el nombre y el rol
@@ -218,29 +229,35 @@ del navegador sin recargar.
 
 ### 3.3 Inventario — `panel.html?seccion=equipos`
 
-**Objetivo.** Consultar el parque informático y, como administrador, registrar
-o editar equipos.
+**Objetivo.** Consultar el parque informático autorizado y, como administrador,
+registrar o editar equipos.
 
 **Componentes clave.**
 
-- Cuatro métricas: Total, Operativos, En reparación y Dados de baja.
-- Tabla DataTables con Equipo (código y tipo), Marca/modelo, Adquisición,
-  Estado y Acciones. En móvil se ocultan Marca/modelo y Adquisición.
-- Filtro por estado, búsqueda, ordenamiento y paginación local.
-- Estado vacío diferenciado entre inventario sin registros y búsqueda sin
-  resultados, con acción para limpiar los filtros.
-- Modal de alta/edición con código, tipo, marca, modelo, serie, fecha,
-  estado, ubicación y observaciones.
-- Ficha con datos del equipo, asignación activa e historial de mantenimiento.
+- Cuatro métricas: Total, Operativos, En mantenimiento y Dados de baja.
+- Tabla DataTables con Equipo (código y tipo), Facultad, Marca/modelo,
+  Adquisición, Estado y Acciones. En móvil se ocultan las columnas secundarias.
+- Filtros por facultad y estado, búsqueda, ordenamiento y paginación local. El
+  administrador puede combinar ambos filtros; técnico y solicitante nunca
+  amplían su alcance.
+- Estado vacío diferenciado entre inventario sin registros, falta de alcance y
+  búsqueda sin resultados, con acción para limpiar los filtros.
+- Modal de alta/edición con código, tipo, facultad obligatoria, marca, modelo,
+  serie, fecha, estado, ubicación y observaciones. En edición se conserva una
+  facultad inactiva existente.
+- Ficha con facultad, datos del equipo, asignación activa e historial.
 - Botón de impresora en cada fila y en la ficha para generar una etiqueta
-  Code128 con el código de inventario.
-- El botón *Nuevo equipo* y la edición están ocultos para el técnico.
+  Code128; el administrador y el técnico pueden imprimir, el solicitante no.
+- El solicitante solo tiene la acción de consulta; técnico y solicitante no
+  pueden crear ni editar equipos.
 
 **Lógica real.**
 
-- `GET /api/equipos/` carga la tabla (disponible para ambos roles).
-- `POST /api/equipos/` crea el equipo; el código se normaliza a mayúsculas y
-  un duplicado devuelve `400`, mostrado dentro del modal.
+- `GET /api/equipos/` carga la tabla para los tres roles, aplicando el queryset
+  de facultad antes de cualquier filtro. El administrador ve todo; el técnico
+  sus coberturas; el solicitante la facultad directa de su cuenta.
+- `POST /api/equipos/` crea el equipo con facultad activa; el código se
+  normaliza a mayúsculas y un duplicado devuelve `400` dentro del modal.
 - `PATCH /api/equipos/<codigo>/` guarda la edición (solo admin).
 - El botón queda deshabilitado hasta que la sección termina de cargar y
   conectar sus eventos, evitando formularios abiertos con catálogos vacíos.
@@ -260,28 +277,59 @@ código duplicado.*
 
 ---
 
-### 3.4 Asignaciones — `panel.html?seccion=asignaciones` (solo admin)
+### 3.3.1 Facultades — `panel.html?seccion=facultades` (solo admin)
 
-**Objetivo.** Vincular un equipo operativo con un empleado responsable y
-registrar su devolución, conservando el historial. La sección solo existe para
-el administrador.
+**Objetivo.** Mantener el catálogo de facultades sin borrar información
+histórica.
+
+- Tabla con código, nombre, estado (Activa/Inactiva), búsqueda y acciones de
+  editar o cambiar estado.
+- El modal permite registrar una facultad o cambiar su nombre. Los nombres
+  duplicados se rechazan sin distinguir mayúsculas, espacios repetidos ni acentos.
+- El código es de solo lectura y se genera con `F` más las iniciales
+  significativas: `Facultad de Ciencias` → `FC`; `Facultad de Ciencias
+  Administrativas` → `FCA`. Las colisiones reciben sufijo numérico (`FC2`) y
+  cambiar el nombre conserva el código.
+- `POST /api/facultades/` crea el registro; `PATCH /api/facultades/<id>/`
+  actualiza nombre o estado. No existe `DELETE`: se usa `activo=False`.
+- El administrador ve facultades activas e inactivas; técnico y solicitante
+  solo pueden consultar las facultades de su alcance para filtros y formularios.
+- Desactivar una facultad conserva equipos, cuentas e historial. Las facultades
+  inactivas no se ofrecen para nuevas altas, pero siguen visibles en registros
+  existentes y coberturas ya guardadas.
+- Antes de desactivar una facultad con trabajo abierto, el administrador debe
+  revisar solicitudes y coberturas.
+
+---
+
+### 3.5 Asignaciones — `panel.html?seccion=asignaciones` (solo admin)
+
+**Objetivo.** Vincular un equipo operativo con un usuario responsable de rol
+`SOLICITANTE` y registrar su devolución, conservando el historial. La sección
+solo existe para el administrador.
 
 **Componentes clave.**
 
 - Métricas: Disponibles, Asignados, Activas y Devueltas.
-- Tabla con equipo, responsable, fecha de entrega, devolución prevista,
+- Tabla con equipo, facultad, responsable, fecha de entrega, devolución prevista,
   devolución real, estado y acciones.
-- Modal de nueva asignación con equipo disponible, empleado, fechas y
-  observaciones.
+- Modal de nueva asignación con equipo disponible, solicitante responsable,
+  fechas y observaciones. Los selectores muestran la facultad para evitar
+  combinaciones inválidas.
 - Modal de devolución con fecha y observaciones.
 - Modal de detalle con la trazabilidad completa.
 
 **Lógica real.**
 
 - `GET /api/equipos/disponibles/` ofrece solo equipos operativos sin asignación
-  activa; `GET /api/empleados/` carga los responsables (ambos solo admin).
-- `POST /api/asignaciones/` valida fechas, disponibilidad y bloquea el equipo
-  dentro de una transacción.
+  activa; `TI.data.listSolicitantes()` consulta `/api/usuarios/?rol=SOLICITANTE`
+  para cargar responsables activos (ambos recursos son solo para admin).
+- `POST /api/asignaciones/` exige `responsableId`, valida fechas,
+  disponibilidad, usuario activo con rol `SOLICITANTE`, facultades iguales y
+  activas, y bloquea el equipo dentro de una transacción.
+- El nombre del responsable se copia a `responsableNombre` al crear la
+  asignación. Una asignación migrada sin cuenta muestra `responsableId: null`,
+  su nombre histórico y “Sin cuenta”; no se ofrece como responsable nueva.
 - `POST /api/asignaciones/<id>/devolver/` registra la devolución y libera el
   equipo si sigue operativo.
 - Un equipo asignado no se puede asignar por segunda vez; la regla se aplica en
@@ -304,18 +352,23 @@ mantener actualizado el estado del equipo.
 
 - Métricas: Total de intervenciones, Revisiones, Reparaciones y Resultado
   operativo.
-- Tabla con fecha, equipo, técnico, tipo, descripción, resultado y detalle.
-- Filtros por tipo y resultado.
+- Tabla con fecha, equipo, facultad, técnico, tipo, descripción, resultado y
+  detalle.
+- Filtros por tipo, resultado y facultad cuando el backend los expone; la
+  interfaz usa los nombres de columna para la búsqueda de DataTables.
 - Modal de registro con equipo, fecha, tipo, técnico, descripción,
   observaciones y resultado final.
-- El administrador ve todo el historial y puede elegir el técnico responsable.
-- El técnico ve la sección como **«Mis mantenimientos»**: solo sus propias
-  intervenciones, queda preseleccionado y no puede elegir otro técnico.
+- El administrador ve todo el historial y puede elegir un técnico que cubra la
+  facultad del equipo.
+- El técnico ve la sección como **«Mis mantenimientos»**: intervenciones
+  propias o registradas por él, queda preseleccionado y no puede elegir otro
+  técnico. Solo puede registrar intervenciones en equipos de sus facultades.
 
 **Lógica real.**
 
-- `GET /api/mantenimientos/` filtra por `registrado_por` cuando el usuario es
-  técnico; el detalle de una intervención ajena devuelve `404`.
+- `GET /api/mantenimientos/` filtra por `tecnico=request.user` **o**
+  `registrado_por=request.user` cuando el usuario es técnico; el detalle de una
+  intervención ajena devuelve `404`.
 - `GET /api/tecnicos/` solo existe para el administrador.
 - `POST /api/mantenimientos/` exige sesión. El técnico solo se registra a sí
   mismo; el administrador puede elegir.
@@ -340,8 +393,8 @@ con un lector USB.
 - Visor de cámara con `getUserMedia` y animación de láser.
 - Botón *Activar cámara* y alternativa *Simular lectura* para la demo.
 - Campo de ingreso manual que también acepta un lector USB (Enter).
-- Ficha con código, tipo, marca/modelo, serie, adquisición, estado, ubicación,
-  responsable activo e historial de mantenimiento.
+- Ficha con código, facultad, tipo, marca/modelo, serie, adquisición, estado,
+  ubicación, responsable activo e historial de mantenimiento.
 - Botón *Imprimir etiqueta* para generar el Code128 del equipo encontrado.
 - Enlaces a Inventario y a Mantenimiento con el código preseleccionado
   (navegan a la sección correspondiente del panel).
@@ -349,7 +402,8 @@ con un lector USB.
 **Lógica real.**
 
 - `GET /api/escaner/<codigo>/` devuelve la ficha completa para un código
-  existente y `404` si no existe.
+  existente dentro del alcance. Un código inexistente o ajeno devuelve `404`
+  con un mensaje en español que permanece visible hasta el siguiente intento.
 - La cámara se procesa en el dispositivo con `BarcodeDetector` cuando el
   navegador lo soporta. Si la API no existe o no se puede construir, el mismo
   flujo usa ZXing con un lienzo local y mantiene el stream de la cámara.
@@ -375,9 +429,14 @@ contraseñas, sin salir de la aplicación.
 
 **Componentes clave.**
 
-- Tabla con usuario, nombre, correo, rol y estado (activa/inactiva).
-- Modal de alta con usuario, rol, nombres, apellidos, correo, contraseña y
-  casilla *Cuenta activa*.
+- Tabla con usuario, nombre, correo, facultad/coberturas, rol y estado.
+- Modal de alta con usuario, rol, nombres, apellidos, correo, contraseña,
+  facultad/coberturas según el rol y casilla *Cuenta activa*.
+- El técnico debe seleccionar al menos una facultad activa; el selector múltiple
+  conserva sus coberturas al editar, incluso si alguna fue desactivada.
+- El solicitante debe seleccionar una facultad activa en su cuenta. Una facultad
+  inactiva ya asignada se conserva al editar otros datos. No hay selector de
+  empleado ni vínculo laboral.
 - Modal de edición: el usuario no se puede modificar y la contraseña es
   opcional (en blanco se conserva la actual).
 
@@ -385,12 +444,13 @@ contraseñas, sin salir de la aplicación.
 
 - `GET/POST /api/usuarios/` y `GET/PATCH /api/usuarios/<username>/` son
   exclusivos del administrador (`403` para el técnico).
-- El rol acepta el código interno o la etiqueta visible («Técnico»).
+- El rol acepta el código interno o la etiqueta visible («Técnico»). Las
+  respuestas de usuario no incluyen `empleadoId`.
 - Protecciones del servidor: nadie puede desactivarse ni cambiarse el rol a sí
   mismo, el username no se modifica y el sistema no puede quedarse sin
   administradores activos.
-- Los catálogos de áreas y empleados también se administran por API
-  (`POST /api/areas/`, `POST /api/empleados/`), solo para el admin.
+- No existen endpoints de áreas o empleados. Los catálogos vigentes son
+  Facultades, Técnicos y Usuarios.
 
 ![Gestión de usuarios](capturas/08-usuarios.png)
 
@@ -408,8 +468,32 @@ Asignaciones ni Usuarios y el inventario es de solo lectura.*
 
 ![Mis mantenimientos](capturas/10-mis-mantenimientos.png)
 
-*Figura 3.10 — La sección Mantenimiento del técnico muestra únicamente sus
-propias intervenciones.*
+*Figura 3.10 — La sección Mantenimiento del técnico muestra intervenciones
+propias o registradas por él.*
+
+### 3.8 Mis equipos y solicitudes
+
+**Objetivo.** Separar la custodia patrimonial del reporte de fallas por
+facultad.
+
+- **Inventario** muestra los equipos de la facultad de la cuenta en modo
+  lectura. **Mis equipos** muestra solamente las asignaciones activas con
+  `responsable=request.user`; puede estar vacío aunque existan equipos en su
+  facultad.
+- En **Solicitudes**, el botón *Nueva solicitud* abre un selector con los equipos
+  operativos o en reparación de la facultad visible. Los equipos dados de baja
+  no aparecen. El acceso directo *Reportar falla* de Mis equipos preselecciona el
+  código y lleva a la misma solicitud.
+- El solicitante completa equipo, prioridad y descripción. La API crea la
+  solicitud `PENDIENTE`, sin técnico y sin mantenimiento, y no cambia el estado
+  del equipo.
+- El solicitante ve y puede cancelar sus solicitudes pendientes. El técnico ve
+  las solicitudes asignadas y las pendientes de las facultades que cubre; puede
+  tomar una pendiente. El administrador ve todas y asigna técnicos con cobertura
+  de la facultad del equipo.
+- La API también exige facultad directa y rechaza equipos ajenos o dados de baja,
+  aunque se manipule el formulario. No se envían notificaciones automáticas en
+  esta fase.
 
 ---
 
@@ -423,13 +507,13 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 | Tramo | Acción frente al jurado | Evidencia que debe quedar visible |
 |---|---|---|
 | 0:00–1:00 | Presentar el problema: inventario disperso, préstamos sin trazabilidad y mantenimiento desconectado del estado. Mostrar la arquitectura de tres capas. | La pantalla única con sus secciones y el esquema navegador → Django → PostgreSQL. |
-| 1:00–3:00 | Iniciar sesión como administrador y, en una ventana privada, como técnico. Mostrar que es la misma pantalla con accesos distintos y cerrar sesión. | Dos sesiones independientes; el menú del técnico no muestra Asignaciones ni Usuarios, ni el botón *Nuevo equipo*. |
-| 3:00–5:00 | Crear un equipo con código nuevo y repetir el mismo código. Recargar la ventana del técnico. | Alta exitosa, error de duplicado `400` y dato compartido en PostgreSQL. |
-| 5:00–7:00 | Asignar el equipo a un empleado, intentar una segunda asignación y registrar la devolución. | Estado *Activa* → *Devuelta*; el equipo vuelve a disponibles. |
-| 7:00–8:30 | Registrar una reparación como técnico y volver al inventario. | Estado *En reparación*; el técnico solo ve sus intervenciones («Mis mantenimientos»). |
+| 1:00–3:00 | Iniciar sesión como administrador y, en una ventana privada, como técnico. Mostrar que es la misma pantalla con accesos y facultades distintos. | Dos sesiones independientes; el menú del técnico no muestra Asignaciones, Usuarios ni Facultades, ni el botón *Nuevo equipo*. |
+| 3:00–5:00 | Registrar una facultad, crear un equipo con esa facultad y repetir el mismo código. Recargar la ventana del técnico. | Alta de facultad y equipo, error de duplicado `400` y dato compartido en PostgreSQL. |
+| 5:00–7:00 | Asignar el equipo a un solicitante activo de su misma facultad, intentar una segunda asignación y registrar la devolución. | Estado *Activa* → *Devuelta*; el equipo vuelve a disponibles. |
+| 7:00–8:30 | Registrar una reparación como técnico y volver al inventario. | Estado *En mantenimiento*; el técnico ve intervenciones propias o registradas por él. |
 | 8:30–10:30 | Consultar `TI-LAP-001` con el ingreso manual, buscar un código inexistente y abrir la etiqueta Code128. | Ficha completa, `404` controlado y etiqueta imprimible que se puede volver a escanear. |
 | 10:30–11:30 | Crear un usuario como admin, cambiarle el rol y desactivarlo. Mostrar que el técnico no tiene la sección Usuarios. | Alta en la tabla, cambio de rol y estado *Inactiva*; `403` si el técnico llama la API. |
-| 11:30–12:00 | Abrir Swagger en `/api/docs/` y mostrar la suite Django, las 8 pruebas E2E y el workflow de CI. | Contrato OpenAPI, 114 pruebas backend y 8 E2E. |
+| 11:30–12:00 | Abrir Swagger en `/api/docs/`, el registro por facultad y mostrar la suite Django, el E2E y el workflow de CI. | Contrato OpenAPI y totales por facultad y estado; registrar los resultados de la ejecución actual, sin reutilizar totales históricos. |
 | 12:00–14:00 | Explicar producción: Render, Gunicorn/WhiteNoise, HTTPS/HSTS, health check y respaldo restaurado. | `render.yaml`, checklist y evidencia de restauración. |
 | 14:00–15:00 | Cerrar con límites y trabajo futuro: notificaciones, auditoría detallada y separación de roles de base de datos. | Conclusiones y preguntas. |
 
@@ -459,8 +543,10 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 - [ ] `docker compose ps` muestra `db` y `web` activos.
 - [ ] `/health/` responde `{"status": "ok", "database": "ok"}`.
 - [ ] `/api/docs/` abre Swagger UI con estilos locales.
-- [ ] La base tiene los datos de `seed_demo`: 8 equipos, 5 asignaciones y 6
-      mantenimientos.
+- [ ] La base tiene los datos de `seed_demo`: 2 facultades, 9 usuarios, 8 equipos,
+      5 asignaciones, 6 mantenimientos y 1 solicitud.
+- [ ] La base real, si es la que se expondrá, tiene respaldo y clasificación de
+      facultades; el `seed_demo` solo se usa en entornos académicos aislados.
 
 ### 4.2 Login, sesión y roles
 
@@ -468,31 +554,40 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 - [ ] Probar el ojo de la contraseña.
 - [ ] Ingresar con una contraseña incorrecta: alerta sin redirigir.
 - [ ] Entrar con `admin@ticontrol.local / admin123`: redirección a
-      `panel.html` y rol *Administrador*, con las seis secciones del menú.
+      `panel.html` y rol *Administrador*, con todas las secciones del menú.
 - [ ] En otra ventana o navegador entrar con
       `luis.garcia@ticontrol.local / tec123`: la sesión es
       independiente, el rol muestra *Técnico* y el menú no muestra
-      *Asignaciones* ni *Usuarios*.
+      *Asignaciones*, *Usuarios* ni *Facultades*.
+- [ ] Abrir Facultades: registrar, editar, desactivar y reactivar una facultad;
+      comprobar que no aparece la opción de eliminar.
 - [ ] Como técnico, abrir `/panel.html?seccion=asignaciones` directamente: el
       panel muestra el dashboard, no la sección restringida.
 - [ ] Cerrar sesión y abrir `/panel.html`: Django redirige al login.
 
 ### 4.3 Equipos y consistencia
 
-- [ ] Como admin, verificar Total 8, Operativos 5, En reparación 2 y Baja 1.
-- [ ] Registrar un equipo con código nuevo; sube el total.
+- [ ] Como admin, verificar Total 8, Operativos 5, En mantenimiento 2 y Baja 1.
+- [ ] Revisar “Equipos por facultad”: totales por estado y enlaces al listado
+      filtrable de cada facultad.
+- [ ] Registrar un equipo con código nuevo y facultad obligatoria; sube el total.
 - [ ] Intentar el mismo código: aparece el error dentro del modal y no se
       crea un duplicado.
 - [ ] Recargar la pantalla en el otro navegador: el equipo nuevo aparece.
 - [ ] Abrir la ficha de `TI-LAP-001`: muestra responsable e historial.
 - [ ] Pulsar el ícono de impresora de una fila: se abre la vista previa de la
       etiqueta Code128 sin el resto de la interfaz.
-- [ ] Como técnico, confirmar que no aparecen *Nuevo equipo* ni editar.
+- [ ] Como técnico, confirmar que no aparecen *Nuevo equipo* ni editar, y que el
+      filtro solo ofrece sus facultades.
+- [ ] Como solicitante, consultar su inventario en lectura; verificar que una
+      petición de escritura devuelve `403` y una ficha de otra facultad `404`.
 
 ### 4.4 Asignaciones
 
 - [ ] Abrir *Nueva asignación*: solo aparecen equipos operativos libres.
-- [ ] Asignar el equipo nuevo a un empleado y comprobar que pasa a *Activa*.
+- [ ] Asignar el equipo nuevo a un solicitante activo de su misma facultad y
+      comprobar que pasa a *Activa*; una combinación de facultades distintas o
+      un responsable inactivo se rechaza.
 - [ ] Intentar asignarlo otra vez: ya no está en el select.
 - [ ] Registrar la devolución con una fecha válida: pasa a *Devuelta* y el
       equipo vuelve a estar disponible.
@@ -500,8 +595,8 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 
 ### 4.5 Mantenimiento
 
-- [ ] Como técnico, la sección se titula *Mis mantenimientos* y solo aparecen
-      sus intervenciones.
+- [ ] Como técnico, la sección se titula *Mis mantenimientos* y aparecen las
+      intervenciones propias o registradas por él.
 - [ ] Como técnico, abrir *Registrar intervención*: el técnico queda
       preseleccionado.
 - [ ] Registrar una reparación con resultado *En reparación*.
@@ -513,9 +608,16 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 
 ### 4.6 Usuarios (solo admin)
 
-- [ ] Crear un usuario con rol Técnico: aparece en la tabla con estado Activa.
+- [ ] Crear un usuario con rol Técnico y al menos una facultad: aparece con
+      estado Activa y sus coberturas; sin facultad el servidor lo rechaza.
+- [ ] Crear un Solicitante con facultad directa: puede entrar, ver su perfil e
+      inventario y crear una solicitud sobre un equipo de su facultad; “Mis
+      equipos” aparece vacío si no tiene asignaciones como responsable.
+- [ ] Crear un Solicitante sin facultad: el servidor lo rechaza; seleccionar una
+      facultad inactiva nueva también se rechaza.
+- [ ] Editar sus coberturas y comprobar que se conservan al cambiar otros datos.
 - [ ] Editar su rol a Administrador y guardar sin contraseña: el cambio se
-      refleja sin alterar la clave.
+      refleja sin alterar la clave y desaparecen las coberturas de técnico.
 - [ ] Desactivar la cuenta: pasa a *Inactiva*.
 - [ ] Intentar editar al propio `admin` y desactivarlo o quitarle el rol: el
       servidor lo rechaza.
@@ -562,13 +664,12 @@ docker compose run --rm web python manage.py seed_demo --reset
 
 ### 4.10 Pruebas automatizadas
 
-- [ ] Ejecutar la suite Django: `docker compose run --rm web python manage.py test`.
-      Deben pasar **114 pruebas** (incluye JWT, paginación y filtros opt-in).
-- [ ] Ejecutar `npm ci` y `npm run test:e2e` desde la raíz del repositorio.
-- [ ] Confirmar las ocho pruebas E2E: flujo integral con sesiones y roles,
-      dashboard e inventario responsive, perfil individual, etiqueta Code128,
-      respaldo ZXing, acceso institucional, administrador registrado y perfil
-      recordado.
+- [ ] Ejecutar la suite Django: `docker compose run --rm web python manage.py test apps`.
+      Deben pasar todas las pruebas actuales, incluidas las de roles, facultades,
+      responsables, JWT, paginación y filtros opt-in. Registrar el total medido.
+- [ ] Validar el esquema: `python manage.py spectacular --validate`.
+- [ ] Ejecutar `npm ci` y `npm run test:e2e` desde la raíz del repositorio y
+      registrar el total actual; no asumir los diez casos históricos.
 - [ ] Verificar que GitHub Actions ejecuta la suite Django, la validación de
       producción/estáticos y el E2E en cada push o pull request.
 - [ ] Restaurar la demo con `seed_demo --reset` después de una ejecución local.
@@ -615,12 +716,12 @@ EScam-UNP/
 ├── playwright.config.cjs
 ├── .github/workflows/ci.yml      # Django, producción y Playwright
 ├── tests/
-│   ├── e2e/ticontrol.spec.cjs    # 8 pruebas E2E
+│   ├── e2e/ticontrol.spec.cjs    # suite E2E actual
 │   └── screenshots/capture.cjs   # capturas reales del manual
 ├── DOCUMENTOS/
 │   ├── MANUAL-Frontend-TI.md
 │   ├── CHECKLIST-PRODUCCION.md
-│   └── capturas/                 # 10 PNG de este manual
+│   └── capturas/                 # capturas del manual; requieren regeneración
 └── ticontrol/
     ├── templates/
     │   ├── index.html            # Login
@@ -637,13 +738,27 @@ EScam-UNP/
     │       ├── data/api-store.js # interfaz TI.data sobre la API
     │       ├── panel.js          # enrutador de secciones según el rol
     │       ├── dashboard.js      # tarjetas del panel (por rol)
+    │       ├── facultades.js     # alta, edición y desactivación (solo admin)
+    │       ├── auditoria.js      # historial administrativo y exportación CSV
     │       ├── equipos.js        # sección Inventario
     │       ├── asignaciones.js   # sección Asignaciones (solo admin)
     │       ├── mantenimiento.js  # sección Mantenimiento (propio si es técnico)
     │       ├── escaner.js        # sección Escáner
     │       └── usuarios.js       # sección Usuarios (solo admin)
     ├── apps/
-    │   ├── api/                  # serializers, permisos, vistas y tests
+    │   ├── api/
+    │   │   ├── scopes.py         # alcance por facultad y rol
+    │   │   └── ...               # serializers, permisos, vistas y tests
+    │   ├── inventario/migrations/
+    │   │   ├── 0002_facultad_empleado_facultad_equipo_facultad.py  # histórica
+    │   │   ├── 0003_facultad_codigo.py
+    │   │   └── 0004_remove_empleado_area_remove_empleado_facultad_and_more.py
+    │   ├── usuarios/migrations/
+    │   │   ├── 0004_usuario_facultades.py
+    │   │   ├── 0005_usuario_facultad.py
+    │   │   └── 0006_remove_usuario_empleado.py
+    │   ├── asignaciones/migrations/
+    │   │   └── 0003_remove_asignacion_empleado_asignacion_responsable_and_more.py
     │   ├── core/management/commands/
     │   │   ├── seed_demo.py      # datos sintéticos locales
     │   │   └── check_production.py
@@ -653,9 +768,10 @@ EScam-UNP/
     │   ├── urls.py
     │   └── views.py              # páginas protegidas, login y health
     ├── database/
-    │   ├── schema.sql
-    │   ├── seed.sql
-    │   └── queries.sql
+    │   ├── README.md            # migraciones, advertencias y exportación
+    │   ├── schema.sql           # histórico anterior al refactor; no restaurar
+    │   ├── seed.sql             # histórico anterior al refactor; no restaurar
+    │   └── queries.sql          # consultas del esquema actual
     ├── scripts/
     │   ├── export_sql.py
     │   └── backup_restore.py     # pg_dump + restauración temporal
@@ -673,17 +789,29 @@ La automatización E2E vive en `tests/e2e/`; las capturas se generan desde
 
 | Pantalla | Método | Endpoint | Respuestas |
 |---|---|---|---|
-| Login | POST | `/api/auth/login/` | 200 sesión + usuario · 401 credenciales · 403 CSRF |
+| Login | POST | `/api/auth/login/` | 200 sesión + usuario · 401 credenciales · 403 CSRF; sin `empleadoId` |
+| JWT | POST | `/api/auth/token/` | 200 access + refresh · 401 credenciales |
 | Sesión | GET | `/api/auth/me/` | 200 usuario · 401 sin sesión |
 | Logout | POST | `/api/auth/logout/` | 204 · 401 sin sesión |
-| Equipos | GET/POST | `/api/equipos/` | 200 lista · 201 creado · 400 inválido · 403 técnico |
+| Perfil | GET/PATCH | `/api/perfil/` | 200 perfil · 400 campos no editables |
+| Usuarios | GET/POST | `/api/usuarios/` | Solo admin; filtros `search`, `rol`, `facultad` |
+| Usuario | GET/PATCH | `/api/usuarios/<username>/` | Solo admin; `username` inmutable |
+| Técnicos | GET | `/api/tecnicos/` | Solo admin; técnicos activos y cobertura |
+| Equipos | GET/POST | `/api/equipos/` | 200 lista acotada · 201 creado · 400 inválido · 403 escritura no admin |
 | Equipos | GET/PATCH | `/api/equipos/<codigo>/` | 200 ficha · 400 inválido · 404 · 403 escritura técnica |
 | Disponibles | GET | `/api/equipos/disponibles/` | 200 lista |
 | Asignaciones | GET/POST | `/api/asignaciones/` | 200 lista · 201 creada · 400 regla · 403 técnico |
+| Asignación | GET | `/api/asignaciones/<id>/` | 200 detalle; solo admin |
 | Devolución | POST | `/api/asignaciones/<id>/devolver/` | 200 devuelta · 400 inválida · 403 técnico |
+| Mis equipos | GET | `/api/mis-equipos/` | Asignaciones activas con `responsable=request.user` |
+| Solicitudes | GET/POST | `/api/solicitudes/` | Alcance por rol y facultad; creación por facultad |
+| Solicitud | GET/PATCH | `/api/solicitudes/<id>/` | Transiciones según rol y alcance |
 | Mantenimiento | GET/POST | `/api/mantenimientos/` | 200 lista · 201 creado · 400 regla |
-| Escáner | GET | `/api/escaner/<codigo>/` | 200 ficha · 404 no encontrado |
-| Dashboard | GET | `/api/estadisticas/` | 200 métricas |
+| Escáner | GET | `/api/escaner/<codigo>/` | 200 ficha · 404 no encontrado o fuera de alcance |
+| Dashboard | GET | `/api/estadisticas/` | 200 métricas; filtro opcional `facultad` |
+| Facultades | GET/POST | `/api/facultades/` | 200 lista acotada · 201 creada · 403 escritura no admin |
+| Facultades | GET/PATCH/PUT | `/api/facultades/<id>/` | 200 detalle · 200 actualizada · 403 escritura no admin |
+| Por facultad | GET | `/api/estadisticas/facultades/` | 200 totales por estado; solo admin |
 
 La referencia completa y los esquemas de request/response están en
 `/api/docs/` y `/api/schema/`.
@@ -733,14 +861,18 @@ Django/PostgreSQL.
 |---|---|---|
 | `listEquipos()` / `getEquipo(codigo)` | Inventario y ficha | `GET /api/equipos/` · `GET /api/equipos/<codigo>/` |
 | `createEquipo(payload)` / `updateEquipo(codigo, payload)` | Alta y edición | `POST /api/equipos/` · `PATCH /api/equipos/<codigo>/` |
-| `listEmpleados()` / `listTecnicos()` / `listAreas()` | Selects | `GET /api/empleados/` · `/api/tecnicos/` · `/api/areas/` |
+| `listSolicitantes(params)` | Responsables para asignaciones | `GET /api/usuarios/?rol=SOLICITANTE` |
+| `listTecnicos(params)` | Técnicos administrativos | `GET /api/tecnicos/` |
+| `listFacultades(params)` | Catálogo dentro del alcance | `GET /api/facultades/` |
+| `createFacultad(payload)` / `updateFacultad(id, payload)` | Alta, edición y desactivación | `POST /api/facultades/` · `PATCH /api/facultades/<id>/` |
 | `equiposDisponibles()` | Equipos libres | `GET /api/equipos/disponibles/` |
 | `listAsignaciones()` / `getAsignacion(id)` | Historial y detalle | `GET /api/asignaciones/` · `/api/asignaciones/<id>/` |
 | `createAsignacion(payload)` / `devolverAsignacion(id, payload)` | Préstamo y devolución | `POST /api/asignaciones/` · `/api/asignaciones/<id>/devolver/` |
 | `listMantenimientos()` / `getMantenimiento(id)` | Historial y detalle | `GET /api/mantenimientos/` · `/api/mantenimientos/<id>/` |
 | `createMantenimiento(payload)` | Intervención + estado | `POST /api/mantenimientos/` |
 | `getFichaEquipo(codigo)` | Equipo + historial | `GET /api/escaner/<codigo>/` |
-| `stats()` | Métricas de dashboards | `GET /api/estadisticas/` |
+| `stats({ facultad })` | Métricas acotadas; `facultad` es opcional | `GET /api/estadisticas/?facultad=<id>` |
+| `statsFacultades()` | Totales administrativos por facultad y estado | `GET /api/estadisticas/facultades/` |
 | `reset()` | Ya no se usa | Responde error; usar `seed_demo --reset` |
 
 Todos los errores de la API se normalizan en `core/api.js` para mostrarse en
@@ -790,11 +922,15 @@ El primer comando crea un `pg_dump` en formato custom dentro de `backups/`
 1. Verifica el hash del respaldo.
 2. Crea una base temporal `ticontrol_restore_<fecha>`.
 3. Ejecuta `pg_restore` con `--exit-on-error`.
-4. Compara filas de las tablas de la aplicación, migraciones, cantidad de
-   tablas, restricciones e índices.
+4. Compara filas de las tablas actuales de la aplicación (`facultades`,
+   `usuarios`, `usuarios_facultades`, `intentos_login`, `equipos`,
+   `asignaciones`, `mantenimientos` y `solicitudes_mantenimiento`), migraciones,
+   cantidad de tablas, restricciones e índices.
 5. Elimina la base temporal incluso si hay errores.
 
-Evidencia de la prueba local del **26/10/2026**:
+Evidencia histórica de la prueba local del **26/10/2026**, anterior a la
+eliminación de áreas/empleados y al refactor de responsables. No describe el
+esquema ni el verificador actuales:
 
 ```text
 Respaldo: backups/ticontrol-20261026T165306Z.dump (54,2 KiB)

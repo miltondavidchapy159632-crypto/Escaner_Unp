@@ -27,6 +27,7 @@
     solicitudes: 'Solicitudes de soporte',
     escaner: 'Escáner de equipos',
     usuarios: 'Gestión de usuarios',
+    facultades: 'Facultades y coberturas',
     auditoria: 'Auditoría y trazabilidad',
   };
 
@@ -34,18 +35,19 @@
   const ROLES_POR_SECCION = {
     dashboard: ['administrador', 'tecnico', 'solicitante'],
     perfil: ['administrador', 'tecnico', 'solicitante'],
-    equipos: ['administrador', 'tecnico'],
+    equipos: ['administrador', 'tecnico', 'solicitante'],
     asignaciones: ['administrador'],
     mantenimiento: ['administrador', 'tecnico'],
     'mis-equipos': ['solicitante'],
     solicitudes: ['administrador', 'tecnico', 'solicitante'],
     escaner: ['administrador', 'tecnico', 'solicitante'],
     usuarios: ['administrador'],
+    facultades: ['administrador'],
     auditoria: ['administrador'],
   };
 
   // Parámetros propios de una sección; se limpian al navegar por el menú.
-  const PARAMETROS_SECCION = ['codigo', 'equipo', 'solicitud'];
+  const PARAMETROS_SECCION = ['codigo', 'equipo', 'solicitud', 'facultad', 'estado'];
 
   const handlers = {};
 
@@ -134,6 +136,7 @@
   const TABLAS_BUSQUEDA = {
     asignaciones: 'asgTabla',
     usuarios: 'usrTabla',
+    facultades: 'facTabla',
     'mis-equipos': 'meqTabla',
     solicitudes: 'solTabla',
     auditoria: 'audTabla',
@@ -148,6 +151,7 @@
       mantenimiento: 'Buscar mantenimientos…',
       asignaciones: 'Buscar asignaciones…',
       usuarios: 'Buscar usuarios…',
+      facultades: 'Buscar facultades…',
       'mis-equipos': 'Buscar mis equipos…',
       solicitudes: 'Buscar solicitudes…',
       auditoria: 'Buscar en auditoría…',

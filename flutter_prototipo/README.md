@@ -26,19 +26,25 @@ Todo es **mock en memoria** (`lib/data/mock_data.dart`), espejo del
 
 ## Requisitos
 
-1. Instalar Flutter (https://docs.flutter.dev/get-started/install/windows).
-   En Windows no está publicado como paquete `winget`; descarga el SDK oficial,
-   descomprímelo y agrega `flutter\bin` al `PATH`.
-2. Generar los directorios de plataforma (una sola vez):
+1. Flutter 3.50.1 o compatible con `material_ui` (SDK oficial; en Windows no
+   usar `winget`). Agrega `flutter\bin` al `PATH`.
+2. Las carpetas `android/`, `windows/` y `web/` ya están generadas y
+   versionadas. No hace falta ejecutar `flutter create`.
+3. Verificar y ejecutar:
    ```powershell
    cd flutter_prototipo
-   flutter create . --platforms=windows,android,web
-   ```
-3. Ejecutar:
-   ```powershell
-   flutter run -d windows    # o: -d chrome / -d <dispositivo-android>
+   flutter pub get
+   flutter analyze
+   flutter test
+   flutter run -d windows    # requiere Visual Studio Desktop C++
+   # Alternativa sin Visual Studio:
+   flutter run -d edge
    ```
    O usa el acceso directo `iniciar-prototipo.bat`.
+
+El bundle ID Android es `pe.edu.unp.ticontrol`; la app visible se llama
+**Control TI**. El prototipo usa `material_ui`, el paquete oficial de widgets
+Material de Flutter 3.47+.
 
 > **Escáner:** el prototipo usa un visor simulado. En Android se puede usar
 > `mobile_scanner`; en Windows ese paquete no soporta cámara, así que el plan
@@ -56,6 +62,9 @@ Todo es **mock en memoria** (`lib/data/mock_data.dart`), espejo del
 ## Estructura
 
 ```text
+android/                  # applicationId pe.edu.unp.ticontrol
+windows/                  # runner nativo, Control TI
+web/                      # build web/PWA
 lib/
 ├── main.dart                 # arranque de la app
 ├── theme.dart                # paleta y tema oscuro

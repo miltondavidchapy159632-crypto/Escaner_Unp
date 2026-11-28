@@ -16,12 +16,14 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parents[1]
 DATABASE_DIR = BASE_DIR / "database"
 APP_TABLES = (
+    "facultades",
     "usuarios",
-    "areas",
-    "empleados",
+    "usuarios_facultades",
+    "intentos_login",
     "equipos",
     "asignaciones",
     "mantenimientos",
+    "solicitudes_mantenimiento",
 )
 
 

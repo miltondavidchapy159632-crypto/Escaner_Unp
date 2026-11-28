@@ -1,4 +1,8 @@
 --
+-- ADVERTENCIA: volcado histórico anterior al refactor de facultades y responsables.
+-- NO restaurar como esquema vigente. Usar las migraciones de Django.
+-- Véase database/README.md.
+--
 -- PostgreSQL database dump
 --
 

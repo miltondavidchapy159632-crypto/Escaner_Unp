@@ -27,7 +27,7 @@
 
   const tarjetasEl = document.getElementById('perfilTarjetas');
   const bloquesEl = document.getElementById('perfilBloques');
-  const laboralEl = document.getElementById('perfilLaboral');
+  const facultadEl = document.getElementById('perfilFacultad');
   const accesosEl = document.getElementById('perfilAccesos');
 
   const editarModalEl = document.getElementById('perfilEditarModal');
@@ -45,7 +45,7 @@
       ? window.bootstrap.Modal.getOrCreateInstance(passwordModalEl)
       : null;
 
-  const PARAMETROS_SECCION = ['codigo', 'equipo', 'solicitud'];
+  const PARAMETROS_SECCION = ['codigo', 'equipo', 'solicitud', 'facultad', 'estado'];
   const ICONO_VALIDO = /^bi-[a-z0-9-]+$/;
   const TONOS = new Set(['iris', 'menta', 'ambar', 'azul', 'coral', 'gris']);
   let cargando = false;
@@ -84,6 +84,14 @@
     const fechaObj = new Date(valor);
     if (Number.isNaN(fechaObj.getTime())) return '—';
     return fmtFechaHora.format(fechaObj);
+  }
+
+  function conFacultad(items) {
+    return items.some((item) => item && item.facultadNombre);
+  }
+
+  function celdaFacultad(item, visible) {
+    return visible ? `<td>${esc(item.facultadNombre || '—')}</td>` : '';
   }
 
   function badgeEstadoSolicitud(estado, codigo) {
@@ -161,6 +169,7 @@
       );
     }
 
+    const mostrarFacultad = conFacultad(equipos);
     const filas = equipos
       .map((equipo) => {
         const vencida =
@@ -172,6 +181,7 @@
               equipo.equipoDescripcion || 'Equipo'
             )}</div>
           </td>
+          ${celdaFacultad(equipo, mostrarFacultad)}
           <td>${esc(fecha(equipo.fechaEntrega))}</td>
           <td>${esc(fecha(equipo.fechaPrevista))}</td>
           <td>
@@ -188,6 +198,7 @@
         <thead>
           <tr>
             <th>Equipo</th>
+            ${mostrarFacultad ? '<th>Facultad</th>' : ''}
             <th>Entrega</th>
             <th>Devolución prevista</th>
             <th>Estado</th>
@@ -206,6 +217,7 @@
       );
     }
 
+    const mostrarFacultad = conFacultad(solicitudes);
     const filas = solicitudes
       .map(
         (solicitud) => `<tr>
@@ -216,6 +228,7 @@
               solicitud.equipoDescripcion || ''
             )}</div>
           </td>
+          ${celdaFacultad(solicitud, mostrarFacultad)}
           <td>
             <span class="perfil-descripcion" title="${esc(
               solicitud.descripcion || ''
@@ -238,6 +251,7 @@
           <tr>
             <th>#</th>
             <th>Equipo</th>
+            ${mostrarFacultad ? '<th>Facultad</th>' : ''}
             <th>Descripción</th>
             <th>Prioridad</th>
             <th>Estado</th>
@@ -258,6 +272,7 @@
       );
     }
 
+    const mostrarFacultad = conFacultad(intervenciones);
     const filas = intervenciones
       .map(
         (intervencion) => `<tr>
@@ -268,6 +283,7 @@
               intervencion.equipoDescripcion || ''
             )}</div>
           </td>
+          ${celdaFacultad(intervencion, mostrarFacultad)}
           <td>${esc(intervencion.tipo || '—')}</td>
           <td>${badgeResultado(
             intervencion.resultado,
@@ -288,6 +304,7 @@
           <tr>
             <th>Fecha</th>
             <th>Equipo</th>
+            ${mostrarFacultad ? '<th>Facultad</th>' : ''}
             <th>Tipo</th>
             <th>Resultado</th>
             <th>Descripción</th>
@@ -376,38 +393,41 @@
     );
   }
 
-  function pintarLaboral(empleado) {
-    if (!laboralEl) return;
-    laboralEl.classList.remove('d-none');
+  function pintarFacultad(usuario = {}) {
+    if (!facultadEl) return;
 
-    if (!empleado) {
-      laboralEl.innerHTML = `<h3 class="h6 mb-2">
-        <i class="bi bi-briefcase me-1"></i>Ficha laboral
-      </h3>
-      <p class="small mb-0 text-muted">
-        Esta cuenta no tiene una ficha de empleado asociada.
-      </p>`;
-      return;
+    const filas = [];
+    if (usuario.facultadNombre) {
+      filas.push(['Facultad de la cuenta', usuario.facultadNombre]);
+    }
+    if (String(usuario.rol || '').toUpperCase() === 'TECNICO') {
+      const facultades = Array.isArray(usuario.facultades)
+        ? usuario.facultades.filter((facultad) => facultad && facultad.nombre)
+        : [];
+      filas.push([
+        'Coberturas',
+        facultades.length
+          ? facultades.map((facultad) => facultad.nombre).join(', ')
+          : 'Sin facultades asignadas',
+      ]);
     }
 
-    const filas = [
-      ['Documento', empleado.documento || '—'],
-      ['Cargo', empleado.cargo || '—'],
-      ['Área', empleado.areaNombre || 'Sin área'],
-      ['Correo laboral', empleado.email || 'Sin correo'],
-    ]
-      .map(
-        ([etiqueta, valor]) => `<div>
-          <dt>${esc(etiqueta)}</dt>
-          <dd>${esc(valor)}</dd>
-        </div>`
-      )
-      .join('');
-
-    laboralEl.innerHTML = `<h3 class="h6 mb-2">
-        <i class="bi bi-briefcase me-1"></i>Ficha laboral
-      </h3>
-      <dl class="perfil-dl mb-0">${filas}</dl>`;
+    facultadEl.classList.toggle('d-none', !filas.length);
+    facultadEl.innerHTML = filas.length
+      ? `<h3 class="h6 mb-2">
+          <i class="bi bi-building me-1"></i>Facultad y cobertura
+        </h3>
+        <dl class="perfil-dl mb-0">
+          ${filas
+            .map(
+              ([etiqueta, valor]) => `<div>
+                <dt>${esc(etiqueta)}</dt>
+                <dd>${esc(valor)}</dd>
+              </div>`
+            )
+            .join('')}
+        </dl>`
+      : '';
   }
 
   function pintarAccesos(rol) {
@@ -416,6 +436,7 @@
       ADMIN: [
         ['asignaciones', 'Asignaciones', 'bi-arrow-left-right'],
         ['usuarios', 'Usuarios', 'bi-people'],
+        ['facultades', 'Facultades', 'bi-building'],
         ['auditoria', 'Auditoría', 'bi-shield-check'],
       ],
       TECNICO: [
@@ -425,6 +446,7 @@
       ],
       SOLICITANTE: [
         ['mis-equipos', 'Mis equipos', 'bi-laptop'],
+        ['equipos', 'Inventario', 'bi-hdd-stack'],
         ['solicitudes', 'Solicitudes', 'bi-life-preserver'],
         ['escaner', 'Escáner', 'bi-upc-scan'],
       ],
@@ -514,7 +536,7 @@
     perfilActual = datos;
     pintarCabecera(datos.usuario);
     pintarTarjetas(datos.tarjetas);
-    pintarLaboral(datos.empleado);
+    pintarFacultad(datos.usuario);
     pintarAccesos(datos.usuario.rol);
     pintarBloques(datos);
     contenidoEl.classList.remove('d-none');

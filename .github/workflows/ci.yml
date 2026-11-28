@@ -166,6 +166,10 @@ jobs:
         working-directory: flutter_prototipo
         run: flutter pub get
 
+      - name: Analizar Dart y Flutter
+        working-directory: flutter_prototipo
+        run: flutter analyze
+
       - name: Pruebas de modelos
         working-directory: flutter_prototipo
         run: flutter test --reporter expanded

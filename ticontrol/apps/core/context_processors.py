@@ -17,5 +17,16 @@ def ti_user(request):
                 else "tecnico"
             ),
             "rolCodigo": user.rol,
+            "facultadNombre": (
+                user.facultad.nombre if user.facultad_id else ""
+            ),
+            "facultades": (
+                [
+                    {"id": facultad.pk, "nombre": facultad.nombre}
+                    for facultad in user.facultades.all()
+                ]
+                if user.es_tecnico
+                else []
+            ),
         }
     }

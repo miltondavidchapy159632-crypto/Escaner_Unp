@@ -24,37 +24,60 @@
   const btnNuevo = document.getElementById('usrBtnNuevo');
 
   let usuarios = [];
-  let empleados = [];
+  let facultades = [];
   let tabla = null;
   let editandoUsername = null;
+  let facultadesActualesIds = [];
   let conectado = false;
 
   const selectRol = document.getElementById('usrRol');
-  const empleadoGroup = document.getElementById('usrEmpleadoGroup');
-  const selectEmpleado = document.getElementById('usrEmpleado');
+  const facultadGroup = document.getElementById('usrFacultadGroup');
+  const selectFacultad = document.getElementById('usrFacultad');
+  const facultadesGroup = document.getElementById('usrFacultadesGroup');
+  const selectFacultades = document.getElementById('usrFacultades');
 
-  function actualizarVisibilidadEmpleado() {
-    const esSolicitante = selectRol && selectRol.value === 'Solicitante';
-    if (empleadoGroup) empleadoGroup.classList.toggle('d-none', !esSolicitante);
-    if (selectEmpleado) selectEmpleado.required = Boolean(esSolicitante);
+  function actualizarVisibilidad() {
+    const rol = selectRol ? selectRol.value : '';
+    const esSolicitante = rol === 'Solicitante';
+    const esTecnico = rol === 'Tecnico';
+    if (facultadGroup) facultadGroup.classList.toggle('d-none', !esSolicitante);
+    if (selectFacultad) selectFacultad.required = esSolicitante;
+    if (facultadesGroup) facultadesGroup.classList.toggle('d-none', !esTecnico);
+    if (selectFacultades) selectFacultades.required = esTecnico;
   }
 
-  async function cargarEmpleados() {
-    empleados = await TI.data.listEmpleados();
-    if (!selectEmpleado) return;
-    const opciones = ['<option value="">Seleccione un empleado…</option>'];
-    empleados.forEach((e) => {
-      opciones.push(
-        `<option value="${esc(e.id)}">${esc(e.nombreCompleto)} (${esc(e.documento)})</option>`
-      );
-    });
-    selectEmpleado.innerHTML = opciones.join('');
+  async function cargarFacultades() {
+    facultades = await TI.data.listFacultades();
+    const seleccionadas = selectFacultades
+      ? Array.from(selectFacultades.selectedOptions).map((option) => option.value)
+      : [];
+    const facultadActual = selectFacultad ? selectFacultad.value : '';
+    const opciones = facultades.map(
+      (facultad) =>
+        `<option value="${Number(facultad.id)}"${facultad.activo ? '' : ' disabled'}>${esc(
+          facultad.nombre
+        )}${facultad.activo ? '' : ' (inactiva)'}</option>`
+    );
+    if (selectFacultades) {
+      selectFacultades.innerHTML =
+        opciones.join('') || '<option value="" disabled>No hay facultades registradas</option>';
+      seleccionadas.forEach((valor) => {
+        const opcion = Array.from(selectFacultades.options).find((option) => option.value === valor);
+        if (opcion) opcion.selected = true;
+      });
+    }
+    if (selectFacultad) {
+      selectFacultad.innerHTML =
+        '<option value="">Seleccione una facultad…</option>' +
+        (opciones.join('') || '<option value="" disabled>No hay facultades registradas</option>');
+      if (facultadActual) selectFacultad.value = facultadActual;
+    }
   }
 
   async function init() {
     conectarEventos();
     if (!TI.panel || TI.panel.seccionActual() === 'usuarios') {
-      await Promise.all([cargarTabla(), cargarEmpleados()]);
+      await Promise.all([cargarTabla(), cargarFacultades()]);
     }
   }
 
@@ -66,7 +89,9 @@
   });
 
   if (TI.panel && typeof TI.panel.registrar === 'function') {
-    TI.panel.registrar('usuarios', () => Promise.all([cargarTabla(), cargarEmpleados()]));
+    TI.panel.registrar('usuarios', () =>
+      Promise.all([cargarTabla(), cargarFacultades()])
+    );
   }
 
   async function cargarTabla() {
@@ -83,6 +108,24 @@
           },
           { data: 'email', render: (d) => esc(d || '—') },
           { data: 'rolLabel', render: (d) => rolBadge(d) },
+          {
+            name: 'facultad',
+            data: null,
+            render: (_, type, row) => {
+              const coberturas = (row.facultades || []).map((facultad) => facultad.nombre);
+              if (type === 'filter') {
+                return `${row.facultadNombre || ''} ${coberturas.join(' ')}`.trim();
+              }
+              if (type !== 'display') return coberturas.join(', ');
+              const texto =
+                row.rol === 'TECNICO'
+                  ? coberturas.join(', ') || 'Sin cobertura'
+                  : row.rol === 'SOLICITANTE'
+                    ? row.facultadNombre || 'Sin facultad'
+                    : '—';
+              return esc(texto);
+            },
+          },
           { data: 'is_active', render: (d) => activoBadge(d) },
           {
             data: null,
@@ -137,7 +180,7 @@
     btnNuevo.addEventListener('click', prepararNuevo);
     form.addEventListener('submit', guardar);
     if (selectRol) {
-      selectRol.addEventListener('change', actualizarVisibilidadEmpleado);
+      selectRol.addEventListener('change', actualizarVisibilidad);
     }
 
     document.querySelector('#usrTabla tbody').addEventListener('click', (event) => {
@@ -148,6 +191,7 @@
 
   function prepararNuevo() {
     editandoUsername = null;
+    facultadesActualesIds = [];
     tituloModal.textContent = 'Nuevo usuario';
     TI.ui.hideAlert('usrModalAlert');
     form.reset();
@@ -158,8 +202,9 @@
     document.getElementById('usrPassword').required = true;
     document.getElementById('usrPasswordHint').textContent = 'Mínimo 4 caracteres.';
     document.getElementById('usrRol').value = 'Tecnico';
-    if (selectEmpleado) selectEmpleado.value = '';
-    actualizarVisibilidadEmpleado();
+    if (selectFacultad) selectFacultad.value = '';
+    if (selectFacultades) selectFacultades.selectedIndex = -1;
+    actualizarVisibilidad();
   }
 
   async function abrirEdicion(username) {
@@ -182,10 +227,16 @@
           : usuario.rol === 'SOLICITANTE'
             ? 'Solicitante'
             : 'Tecnico';
-      if (selectEmpleado) {
-        selectEmpleado.value = usuario.empleadoId ? String(usuario.empleadoId) : '';
+      if (selectFacultad) {
+        selectFacultad.value = usuario.facultadId ? String(usuario.facultadId) : '';
       }
-      actualizarVisibilidadEmpleado();
+      facultadesActualesIds = (usuario.facultades || []).map((facultad) => String(facultad.id));
+      if (selectFacultades) {
+        Array.from(selectFacultades.options).forEach((option) => {
+          option.selected = facultadesActualesIds.includes(option.value);
+        });
+      }
+      actualizarVisibilidad();
       document.getElementById('usrActivo').checked = Boolean(usuario.is_active);
       document.getElementById('usrPassword').value = '';
       document.getElementById('usrPassword').required = false;
@@ -210,10 +261,17 @@
 
     const password = document.getElementById('usrPassword').value;
     const rolSeleccionado = document.getElementById('usrRol').value;
-    const empleadoId =
-      rolSeleccionado === 'Solicitante' && selectEmpleado && selectEmpleado.value
-        ? Number(selectEmpleado.value)
+    const facultadId =
+      rolSeleccionado === 'Solicitante' && selectFacultad && selectFacultad.value
+        ? Number(selectFacultad.value)
         : null;
+    const facultadesIds = selectFacultades
+      ? Array.from(selectFacultades.selectedOptions)
+          .filter((option) => option.value)
+          .map((option) => Number(option.value))
+      : [];
+    const coberturaCambio =
+      [...facultadesIds].sort().join(',') !== [...facultadesActualesIds].sort().join(',');
 
     try {
       if (editandoUsername) {
@@ -222,23 +280,28 @@
           last_name: document.getElementById('usrApellidos').value.trim(),
           email: document.getElementById('usrEmail').value.trim(),
           rol: rolSeleccionado,
-          empleadoId,
+          facultadId,
           is_active: document.getElementById('usrActivo').checked,
         };
         if (password) payload.password = password;
+        if (rolSeleccionado === 'Tecnico' && coberturaCambio) {
+          payload.facultadesIds = facultadesIds;
+        }
         await TI.data.updateUsuario(editandoUsername, payload);
         TI.ui.showAlert('usrAlert', `Usuario ${editandoUsername} actualizado correctamente.`, 'success');
       } else {
-        const usuario = await TI.data.createUsuario({
+        const payload = {
           username: document.getElementById('usrUsername').value.trim(),
           password,
           first_name: document.getElementById('usrNombre').value.trim(),
           last_name: document.getElementById('usrApellidos').value.trim(),
           email: document.getElementById('usrEmail').value.trim(),
           rol: rolSeleccionado,
-          empleadoId,
+          facultadId,
           is_active: document.getElementById('usrActivo').checked,
-        });
+        };
+        if (rolSeleccionado === 'Tecnico') payload.facultadesIds = facultadesIds;
+        const usuario = await TI.data.createUsuario(payload);
         TI.ui.showAlert('usrAlert', `Usuario ${usuario.username} creado correctamente.`, 'success');
       }
       modal.hide();

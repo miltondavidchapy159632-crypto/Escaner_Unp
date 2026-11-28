@@ -19,7 +19,7 @@
   const esc = TI.utils.escapeHtml;
 
   const selectEquipo = document.getElementById('asgEquipo');
-  const selectEmpleado = document.getElementById('asgEmpleado');
+  const selectResponsable = document.getElementById('asgResponsable');
   const formAsignacion = document.getElementById('asgForm');
   const formDevolucion = document.getElementById('asgFormDevolucion');
   const modalAsignacion = new bootstrap.Modal(document.getElementById('asgModal'));
@@ -34,6 +34,51 @@
   let tabla = null;
   let devolviendoId = null;
   let conectado = false;
+
+  function normalizarFacultad(valor) {
+    const texto = String(valor ?? '').trim();
+    if (!texto) return null;
+    const id = Number(texto);
+    return Number.isFinite(id) && id > 0 ? id : null;
+  }
+
+  function facultadSeleccionada(select) {
+    const opcion = select.options[select.selectedIndex];
+    return normalizarFacultad(opcion ? opcion.dataset.facultad : null);
+  }
+
+  function mismaFacultad(primera, segunda) {
+    return primera !== null && segunda !== null && primera === segunda;
+  }
+
+  function filtrarCompatibilidad(origen) {
+    const otro = origen === selectEquipo ? selectResponsable : selectEquipo;
+    const facultad = facultadSeleccionada(origen);
+    const filtrar = Boolean(origen.value);
+
+    Array.from(otro.options).forEach((opcion) => {
+      if (!opcion.value) return;
+      opcion.disabled =
+        filtrar && !mismaFacultad(facultad, normalizarFacultad(opcion.dataset.facultad));
+    });
+
+    if (filtrar && otro.value && !mismaFacultad(facultad, facultadSeleccionada(otro))) {
+      otro.value = '';
+      TI.ui.showAlert(
+        'asgModalAlert',
+        'El equipo y el responsable deben pertenecer a la misma facultad. Seleccione una opción compatible.',
+        'warning',
+        { timeout: 0, scroll: false }
+      );
+    }
+  }
+
+  function seleccionCompatible() {
+    return (
+      Boolean(selectEquipo.value && selectResponsable.value) &&
+      mismaFacultad(facultadSeleccionada(selectEquipo), facultadSeleccionada(selectResponsable))
+    );
+  }
 
   async function init() {
     conectarEventos();
@@ -60,19 +105,31 @@
   }
 
   async function cargarCatalogos() {
-    const [empleados, disponibles] = await Promise.all([
-      TI.data.listEmpleados(),
+    const [solicitantes, disponibles, facultades] = await Promise.all([
+      TI.data.listSolicitantes(),
       TI.data.equiposDisponibles(),
+      TI.data.listFacultades(),
     ]);
+    const facultadesActivas = new Set(
+      facultades.filter((facultad) => facultad.activo).map((facultad) => Number(facultad.id))
+    );
 
-    selectEmpleado.innerHTML =
+    selectResponsable.innerHTML =
       '<option value="">Seleccione…</option>' +
-      empleados
+      solicitantes
+        .filter(
+          (solicitante) =>
+            solicitante.is_active &&
+            solicitante.facultadId &&
+            facultadesActivas.has(Number(solicitante.facultadId))
+        )
         .map(
-          (e) =>
-            `<option value="${e.id}">${esc(e.nombreCompleto)} · ${esc(e.cargo)} (${esc(
-              e.areaNombre
-            )})</option>`
+          (solicitante) =>
+            `<option value="${esc(solicitante.id)}" data-facultad="${esc(
+              solicitante.facultadId ?? ''
+            )}">${esc(solicitante.nombre)} · @${esc(solicitante.username)} · ${esc(
+              solicitante.facultadNombre || 'Sin facultad'
+            )}</option>`
         )
         .join('');
 
@@ -87,9 +144,12 @@
     selectEquipo.innerHTML =
       '<option value="">Seleccione…</option>' +
       disponibles
+        .filter((e) => e.facultadActiva !== false)
         .map(
           (e) =>
-            `<option value="${esc(e.codigo)}">${esc(e.codigo)} — ${esc(e.descripcion)}</option>`
+            `<option value="${esc(e.codigo)}" data-facultad="${esc(e.facultadId ?? '')}">${esc(
+              e.codigo
+            )} — ${esc(e.descripcion)} · ${esc(e.facultadNombre || 'Sin facultad')}</option>`
         )
         .join('');
   }
@@ -102,7 +162,12 @@
         data: asignaciones,
         columns: [
           { data: 'equipoCodigo', render: (d) => `<strong>${esc(d)}</strong>` },
-          { data: 'empleadoNombre', render: (d) => esc(d) },
+          {
+            data: 'facultadNombre',
+            name: 'facultad',
+            render: (d, type) => (type === 'display' ? esc(d || '—') : d || ''),
+          },
+          { data: 'responsableNombre', render: (d) => esc(d) },
           { data: 'fechaEntrega', render: TI.utils.dateCell },
           {
             data: 'fechaPrevista',
@@ -115,7 +180,7 @@
               return d ? TI.utils.formatDate(d) : '<span class="text-muted">—</span>';
             },
           },
-          { data: 'activa', render: (d) => TI.ui.asignacionBadge(d) },
+          { name: 'activa', data: 'activa', render: (d) => TI.ui.asignacionBadge(d) },
           {
             data: null,
             orderable: false,
@@ -123,7 +188,7 @@
             render: (_, __, row) => acciones(row),
           },
         ],
-        order: [[2, 'desc']],
+        order: [[3, 'desc']],
         language: {
           search: 'Buscar:',
           lengthMenu: 'Mostrar _MENU_ registros',
@@ -158,8 +223,11 @@
 
     document.getElementById('asgFiltro').addEventListener('change', (event) => {
       if (!tabla) return;
-      tabla.column(5).search(event.target.value).draw();
+      tabla.column('activa:name').search(event.target.value).draw();
     });
+
+    selectEquipo.addEventListener('change', () => filtrarCompatibilidad(selectEquipo));
+    selectResponsable.addEventListener('change', () => filtrarCompatibilidad(selectResponsable));
 
     btnNueva.addEventListener('click', prepararNueva);
     formAsignacion.addEventListener('submit', crearAsignacion);
@@ -180,13 +248,23 @@
   }
 
   async function prepararNueva() {
-    formAsignacion.reset();
-    formAsignacion.classList.remove('was-validated');
-    TI.ui.hideAlert('asgModalAlert');
-    await cargarCatalogos();
-    const hoy = TI.utils.hoyLocal();
-    inputEntrega.max = hoy;
-    inputPrevista.min = hoy;
+    btnNueva.disabled = true;
+    try {
+      formAsignacion.reset();
+      formAsignacion.classList.remove('was-validated');
+      TI.ui.hideAlert('asgModalAlert');
+      await cargarCatalogos();
+      const hoy = TI.utils.hoyLocal();
+      inputEntrega.max = hoy;
+      inputPrevista.min = hoy;
+      modalAsignacion.show();
+    } catch (err) {
+      TI.ui.showAlert('asgAlert', `No se pudieron cargar las opciones: ${err.message}`, 'danger', {
+        timeout: 0,
+      });
+    } finally {
+      btnNueva.disabled = false;
+    }
   }
 
   async function crearAsignacion(event) {
@@ -199,9 +277,19 @@
       return;
     }
 
+    if (!seleccionCompatible()) {
+      TI.ui.showAlert(
+        'asgModalAlert',
+        'El equipo y el responsable deben pertenecer a la misma facultad.',
+        'warning',
+        { timeout: 0, scroll: false }
+      );
+      return;
+    }
+
     const payload = {
       equipoCodigo: selectEquipo.value,
-      empleadoId: Number(selectEmpleado.value),
+      responsableId: Number(selectResponsable.value),
       fechaEntrega: inputEntrega.value,
       fechaPrevista: inputPrevista.value,
       obsEntrega: document.getElementById('asgObsEntrega').value.trim(),
@@ -214,7 +302,7 @@
       await cargarCatalogos();
       TI.ui.showAlert(
         'asgAlert',
-        `Equipo ${asignacion.equipoCodigo} asignado correctamente a ${asignacion.empleadoNombre}.`,
+        `Equipo ${asignacion.equipoCodigo} asignado correctamente a ${asignacion.responsableNombre}.`,
         'success'
       );
     } catch (err) {
@@ -236,7 +324,7 @@
       TI.ui.hideAlert('asgModalDevolucionAlert');
       document.getElementById('asgDevolucionInfo').innerHTML =
         `Devolver <strong>${esc(asignacion.equipoCodigo)}</strong> asignado a ` +
-        `<strong>${esc(asignacion.empleadoNombre)}</strong> (entrega: ${esc(
+        `<strong>${esc(asignacion.responsableNombre)}</strong> (entrega: ${esc(
           TI.utils.formatDate(asignacion.fechaEntrega)
         )}).`;
       inputDevolucion.min = asignacion.fechaEntrega;
@@ -285,7 +373,8 @@
         <dl class="row mb-0">
           <dt class="col-5">Equipo</dt><dd class="col-7"><strong>${esc(a.equipoCodigo)}</strong><br>
             <span class="small text-muted">${esc(a.equipoDescripcion)}</span></dd>
-          <dt class="col-5">Responsable</dt><dd class="col-7">${esc(a.empleadoDetalle)}</dd>
+          <dt class="col-5">Facultad</dt><dd class="col-7">${esc(a.facultadNombre || 'Sin facultad')}</dd>
+          <dt class="col-5">Responsable</dt><dd class="col-7">${esc(a.responsableDetalle)}</dd>
           <dt class="col-5">Entrega</dt><dd class="col-7">${esc(TI.utils.formatDate(a.fechaEntrega))}</dd>
           <dt class="col-5">Devolución prevista</dt><dd class="col-7">${esc(
             TI.utils.formatDate(a.fechaPrevista)

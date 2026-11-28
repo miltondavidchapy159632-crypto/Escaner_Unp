@@ -2,8 +2,8 @@
  * Sistema de Control TI — equipos.js (pantalla única)
  * ----------------------------------------------------------------------------
  * Sección de inventario conectada a la API de Django a través de TI.data.
- * El administrador crea y edita equipos; el técnico solo consulta e imprime
- * etiquetas. La sección se refresca cada vez que el panel la muestra.
+ * El administrador crea y edita equipos; el técnico consulta e imprime
+ * etiquetas; el solicitante consulta el inventario de su facultad.
  * ----------------------------------------------------------------------------
  */
 
@@ -12,9 +12,11 @@
 
   const TI = window.TI;
   const sesion = TI.auth.get();
-  if (!sesion || TI.auth.isSolicitante()) return;
+  if (!sesion) return;
 
   const esAdmin = TI.auth.isAdmin();
+  const esTecnico = TI.auth.isTecnico();
+  const esSolicitante = TI.auth.isSolicitante();
   const esc = TI.utils.escapeHtml;
 
   const form = document.getElementById('eqForm');
@@ -31,19 +33,36 @@
   const emptyTitulo = document.getElementById('eqEmptyTitulo');
   const emptyTexto = document.getElementById('eqEmptyTexto');
   const emptyLimpiar = document.getElementById('eqEmptyLimpiar');
+  const filtroFacultad = document.getElementById('eqFiltroFacultad');
+  const filtroEstado = document.getElementById('eqFiltroEstado');
+  const selectFacultad = document.getElementById('eqFacultad');
 
   let equipos = [];
+  let facultades = [];
   let tabla = null;
   let editandoCodigo = null;
+  let facultadActualId = null;
   let fichaActual = null;
+  let consultaEquipos = 0;
   let conectado = false;
+
+  const ESTADOS_API = {
+    Operativo: 'OPERATIVO',
+    'En mantenimiento': 'EN_REPARACION',
+    'En reparación': 'EN_REPARACION',
+    'Dado de baja': 'DADO_DE_BAJA',
+  };
 
   async function init() {
     conectarEventos();
+    btnNuevo.disabled = !esAdmin;
+    btnImprimirEtiqueta.disabled = true;
     if (!TI.panel || TI.panel.seccionActual() === 'equipos') {
+      const params = TI.panel ? TI.panel.params() : new URLSearchParams(window.location.search);
+      await cargarFacultades();
+      aplicarParamsFiltros(params);
       await cargarTabla();
-      btnNuevo.disabled = false;
-      await manejarParams(TI.panel ? TI.panel.params() : new URLSearchParams(window.location.search));
+      await manejarParams(params);
     }
   }
 
@@ -56,8 +75,9 @@
 
   if (TI.panel && typeof TI.panel.registrar === 'function') {
     TI.panel.registrar('equipos', async (params) => {
+      await cargarFacultades();
+      aplicarParamsFiltros(params);
       await cargarTabla();
-      btnNuevo.disabled = false;
       await manejarParams(params);
     });
   }
@@ -69,10 +89,75 @@
     }
   }
 
+  async function cargarFacultades() {
+    facultades = await TI.data.listFacultades({ activo: 'true' });
+    poblarFacultades();
+  }
+
+  function poblarFacultades() {
+    if (!filtroFacultad || !selectFacultad) return;
+    const filtroPrevio = filtroFacultad.value;
+    const facultadPrevia = selectFacultad.value;
+    const textoFiltro = esAdmin
+      ? 'Todas las facultades'
+      : esTecnico
+        ? 'Todas mis facultades'
+        : 'Toda mi facultad';
+    filtroFacultad.innerHTML =
+      `<option value="">${esc(textoFiltro)}</option>` +
+      facultades
+        .map(
+          (facultad) =>
+            `<option value="${Number(facultad.id)}">${esc(facultad.nombre)}</option>`
+        )
+        .join('');
+    if (Array.from(filtroFacultad.options).some((option) => option.value === filtroPrevio)) {
+      filtroFacultad.value = filtroPrevio;
+    }
+
+    selectFacultad.innerHTML =
+      '<option value="">Seleccione una facultad…</option>' +
+      facultades
+        .map(
+          (facultad) =>
+            `<option value="${Number(facultad.id)}">${esc(facultad.nombre)}</option>`
+        )
+        .join('');
+    if (Array.from(selectFacultad.options).some((option) => option.value === facultadPrevia)) {
+      selectFacultad.value = facultadPrevia;
+    }
+  }
+
+  function aplicarParamsFiltros(params) {
+    if (!params || typeof params.get !== 'function') return;
+    const facultad = params.get('facultad');
+    if (
+      facultad &&
+      filtroFacultad &&
+      Array.from(filtroFacultad.options).some((option) => option.value === String(facultad))
+    ) {
+      filtroFacultad.value = String(facultad);
+    }
+    const estado = params.get('estado');
+    const etiquetaEstado = Object.keys(ESTADOS_API).find((clave) => ESTADOS_API[clave] === estado);
+    if (
+      etiquetaEstado &&
+      filtroEstado &&
+      Array.from(filtroEstado.options).some((option) => option.value === etiquetaEstado)
+    ) {
+      filtroEstado.value = etiquetaEstado;
+    }
+  }
+
   async function cargarTabla() {
+    const consulta = ++consultaEquipos;
     cargando.classList.remove('d-none');
     try {
-      equipos = await TI.data.listEquipos();
+      const params = {};
+      if (filtroFacultad && filtroFacultad.value) params.facultad = filtroFacultad.value;
+      if (filtroEstado && filtroEstado.value) params.estado = ESTADOS_API[filtroEstado.value];
+      equipos = await TI.data.listEquipos(params);
+      if (consulta !== consultaEquipos) return;
 
       if (!tabla) {
         tabla = new DataTable('#eqTabla', {
@@ -120,6 +205,16 @@
               searchable: false,
             },
             {
+              name: 'facultad',
+              data: 'facultadNombre',
+              className: 'eq-col-secondary',
+              render: (d, type, row) => {
+                if (type === 'filter') return `${row.facultadId || ''} ${d || ''}`.trim();
+                if (type !== 'display') return d || '';
+                return esc(d || 'Sin facultad');
+              },
+            },
+            {
               name: 'estado',
               data: 'estado',
               render: (d) => TI.ui.estadoBadge(d),
@@ -152,17 +247,16 @@
         if (inputBuscar.value.trim()) {
           tabla.search(inputBuscar.value.trim()).draw();
         }
-        if (document.getElementById('eqFiltroEstado').value) {
-          tabla.column('estado:name').search(document.getElementById('eqFiltroEstado').value).draw();
-        }
       } else {
         tabla.clear().rows.add(equipos).draw();
       }
 
       actualizarStats();
     } finally {
-      cargando.classList.add('d-none');
-      actualizarEstadoVacio();
+      if (consulta === consultaEquipos) {
+        cargando.classList.add('d-none');
+        actualizarEstadoVacio();
+      }
     }
   }
 
@@ -171,14 +265,21 @@
     const sinDatos = equipos.length === 0;
     const sinResultados = !sinDatos && tabla.rows({ search: 'applied' }).count() === 0;
     const vacio = sinDatos || sinResultados;
+    const filtrosActivos = Boolean(
+      inputBuscar.value.trim() || (filtroFacultad && filtroFacultad.value) || (filtroEstado && filtroEstado.value)
+    );
 
     tableWrap.classList.toggle('is-empty', vacio);
     emptyState.classList.toggle('d-none', !vacio);
-    emptyTitulo.textContent = sinDatos ? 'No hay equipos registrados' : 'Ningún equipo coincide con los filtros';
-    emptyTexto.textContent = sinDatos
-      ? 'Registra el primer equipo para comenzar el inventario.'
-      : 'Prueba con otro código o limpia la búsqueda y el filtro de estado.';
-    emptyLimpiar.classList.toggle('d-none', sinDatos);
+    emptyTitulo.textContent = filtrosActivos
+      ? 'Ningún equipo coincide con los filtros'
+      : 'No hay equipos disponibles';
+    emptyTexto.textContent = filtrosActivos
+      ? 'Prueba con otro código o limpia la búsqueda y los filtros.'
+      : esAdmin
+        ? 'Registra el primer equipo para comenzar el inventario.'
+        : 'No hay equipos habilitados en tu ámbito de acceso.';
+    emptyLimpiar.classList.toggle('d-none', !filtrosActivos);
   }
 
   function acciones(row) {
@@ -189,6 +290,7 @@
     const etiqueta = `<button class="btn btn-sm btn-outline-primary btn-etiqueta" data-codigo="${codigo}"
         title="Imprimir etiqueta de ${codigo}" aria-label="Imprimir etiqueta de ${codigo}">
         <i class="bi bi-printer" aria-hidden="true"></i></button>`;
+    if (esSolicitante) return `<div class="table-actions">${ver}</div>`;
     if (!esAdmin) return `<div class="table-actions">${ver}${etiqueta}</div>`;
     const editar = `<button class="btn btn-sm btn-outline-warning btn-editar" data-codigo="${codigo}"
         title="Editar ${codigo}" aria-label="Editar ${codigo}">
@@ -200,10 +302,8 @@
     if (conectado) return;
     conectado = true;
 
-    document.getElementById('eqFiltroEstado').addEventListener('change', (event) => {
-      if (!tabla) return;
-      tabla.column('estado:name').search(event.target.value).draw();
-    });
+    if (filtroFacultad) filtroFacultad.addEventListener('change', cargarTabla);
+    if (filtroEstado) filtroEstado.addEventListener('change', cargarTabla);
 
     const aplicarBusqueda = () => {
       if (!tabla) return;
@@ -224,32 +324,39 @@
     });
     emptyLimpiar.addEventListener('click', () => {
       inputBuscar.value = '';
-      document.getElementById('eqFiltroEstado').value = '';
-      if (tabla) {
-        tabla.search('').column('estado:name').search('').draw();
-      }
+      if (filtroFacultad) filtroFacultad.value = '';
+      if (filtroEstado) filtroEstado.value = '';
+      if (tabla) tabla.search('');
+      cargarTabla().catch((err) => {
+        TI.ui.showAlert('eqAlert', err.message, 'danger', { timeout: 0 });
+      });
       inputBuscar.focus();
     });
 
     btnNuevo.addEventListener('click', prepararNuevo);
     form.addEventListener('submit', guardar);
-    btnImprimirEtiqueta.addEventListener('click', () => imprimirEtiqueta(fichaActual));
+    btnImprimirEtiqueta.addEventListener('click', () => {
+      if (!esSolicitante) imprimirEtiqueta(fichaActual);
+    });
 
     document.querySelector('#eqTabla tbody').addEventListener('click', (event) => {
       const btnVer = event.target.closest('.btn-ver');
       const btnEtiqueta = event.target.closest('.btn-etiqueta');
       const btnEditar = event.target.closest('.btn-editar');
       if (btnVer) verFicha(btnVer.dataset.codigo);
-      if (btnEtiqueta) imprimirDesdeCodigo(btnEtiqueta.dataset.codigo);
-      if (btnEditar) abrirEdicion(btnEditar.dataset.codigo);
+      if (btnEtiqueta && !esSolicitante) imprimirDesdeCodigo(btnEtiqueta.dataset.codigo);
+      if (btnEditar && esAdmin) abrirEdicion(btnEditar.dataset.codigo);
     });
   }
 
   function prepararNuevo() {
+    if (!esAdmin) return;
     editandoCodigo = null;
+    facultadActualId = null;
     tituloModal.textContent = 'Registrar nuevo equipo';
     TI.ui.hideAlert('eqModalAlert');
     form.reset();
+    poblarFacultades();
     form.classList.remove('was-validated');
     document.getElementById('eqCodigo').disabled = false;
     document.getElementById('eqFecha').max = TI.utils.hoyLocal();
@@ -258,6 +365,7 @@
 
   async function guardar(event) {
     event.preventDefault();
+    if (!esAdmin) return;
     TI.ui.hideAlert('eqAlert');
     TI.ui.hideAlert('eqModalAlert');
 
@@ -277,6 +385,10 @@
       ubicacion: document.getElementById('eqUbicacion').value.trim(),
       observaciones: document.getElementById('eqObservaciones').value.trim(),
     };
+    const facultadId = Number(selectFacultad.value);
+    if (!editandoCodigo || facultadId !== facultadActualId) {
+      payload.facultadId = facultadId;
+    }
 
     try {
       if (editandoCodigo) {
@@ -303,7 +415,7 @@
 
       const asignacionHtml = activa
         ? `<dl class="eq-detail-list">
-             <div><dt>Responsable</dt><dd>${esc(activa.empleadoDetalle)}</dd></div>
+             <div><dt>Responsable</dt><dd>${esc(activa.responsableDetalle)}</dd></div>
              <div><dt>Entrega</dt><dd>${esc(TI.utils.formatDate(activa.fechaEntrega))}</dd></div>
              <div><dt>Devolución prevista</dt><dd>${esc(TI.utils.formatDate(activa.fechaPrevista))}</dd></div>
            </dl>`
@@ -327,7 +439,7 @@
         : `<div class="eq-detail-empty"><i class="bi bi-clock-history" aria-hidden="true"></i>Sin mantenimientos registrados.</div>`;
 
       fichaActual = eq;
-      btnImprimirEtiqueta.disabled = false;
+      btnImprimirEtiqueta.disabled = esSolicitante;
       document.getElementById('eqModalDetalleTitulo').textContent = `Ficha de ${eq.codigo}`;
       document.getElementById('eqDetalleBody').innerHTML = `
         <div class="eq-detail-summary">
@@ -345,6 +457,7 @@
             <h4><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Información general</h4>
             <dl class="eq-detail-list">
               <div><dt>Tipo</dt><dd>${esc(eq.tipo)}</dd></div>
+              <div><dt>Facultad</dt><dd>${esc(eq.facultadNombre || 'Sin facultad')}</dd></div>
               <div><dt>Marca / modelo</dt><dd>${esc(eq.marca)} ${esc(eq.modelo)}</dd></div>
               <div><dt>Número de serie</dt><dd>${esc(eq.serie)}</dd></div>
               <div><dt>Adquisición</dt><dd>${esc(TI.utils.formatDate(eq.fechaAdquisicion))}</dd></div>
@@ -376,6 +489,7 @@
   }
 
   async function imprimirDesdeCodigo(codigo) {
+    if (esSolicitante) return;
     try {
       const equipo = await TI.data.getEquipo(codigo);
       imprimirEtiqueta(equipo);
@@ -387,6 +501,7 @@
   }
 
   function imprimirEtiqueta(equipo) {
+    if (esSolicitante) return;
     if (!equipo) {
       TI.ui.showAlert('eqAlert', 'Abra la ficha de un equipo antes de imprimir su etiqueta.', 'warning');
       return;
@@ -399,9 +514,11 @@
   }
 
   async function abrirEdicion(codigo) {
+    if (!esAdmin) return;
     try {
       const eq = await TI.data.getEquipo(codigo);
       editandoCodigo = eq.codigo;
+      facultadActualId = eq.facultadId || null;
       tituloModal.textContent = `Editar equipo ${eq.codigo}`;
       document.getElementById('eqCodigo').value = eq.codigo;
       document.getElementById('eqCodigo').disabled = true;
@@ -414,6 +531,20 @@
       document.getElementById('eqEstado').value = eq.estado;
       document.getElementById('eqUbicacion').value = eq.ubicacion || '';
       document.getElementById('eqObservaciones').value = eq.observaciones || '';
+      poblarFacultades();
+      if (
+        facultadActualId &&
+        !Array.from(selectFacultad.options).some(
+          (option) => Number(option.value) === Number(facultadActualId)
+        )
+      ) {
+        const opcion = document.createElement('option');
+        opcion.value = String(facultadActualId);
+        opcion.textContent = `${eq.facultadNombre || 'Facultad actual'} (inactiva)`;
+        opcion.disabled = true;
+        selectFacultad.appendChild(opcion);
+      }
+      selectFacultad.value = facultadActualId ? String(facultadActualId) : '';
       TI.ui.hideAlert('eqModalAlert');
       form.classList.remove('was-validated');
       modal.show();

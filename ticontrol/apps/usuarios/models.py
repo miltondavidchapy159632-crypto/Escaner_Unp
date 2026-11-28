@@ -19,13 +19,19 @@ class Usuario(AbstractUser, TimeStampedModel):
         choices=Rol.choices,
         default=Rol.TECNICO,
     )
-    empleado = models.OneToOneField(
-        "inventario.Empleado",
-        on_delete=models.SET_NULL,
+    facultad = models.ForeignKey(
+        "inventario.Facultad",
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
-        related_name="usuario",
-        verbose_name="empleado asociado",
+        related_name="solicitantes",
+        verbose_name="facultad",
+    )
+    facultades = models.ManyToManyField(
+        "inventario.Facultad",
+        blank=True,
+        related_name="tecnicos",
+        verbose_name="facultades que atiende",
     )
 
     class Meta:
@@ -52,13 +58,13 @@ class Usuario(AbstractUser, TimeStampedModel):
 
     def clean(self):
         super().clean()
-        if self.rol == self.Rol.SOLICITANTE and not self.empleado_id:
+        if self.rol == self.Rol.SOLICITANTE and not self.facultad_id:
             raise ValidationError(
-                {
-                    "empleado": (
-                        "Un usuario con rol Solicitante debe tener un empleado asociado."
-                    )
-                }
+                {"facultad": "Un usuario con rol Solicitante debe tener una facultad."}
+            )
+        if self.rol != self.Rol.SOLICITANTE and self.facultad_id:
+            raise ValidationError(
+                {"facultad": "Solamente un solicitante puede tener facultad asignada."}
             )
 
     def __str__(self) -> str:

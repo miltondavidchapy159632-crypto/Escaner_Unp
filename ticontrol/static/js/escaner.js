@@ -359,7 +359,7 @@
       fichaEstado.innerHTML = TI.ui.estadoBadge(eq.estado);
 
       const responsableHtml = activa
-        ? `<dt class="col-5">Responsable</dt><dd class="col-7">${esc(activa.empleadoDetalle)}</dd>
+        ? `<dt class="col-5">Responsable</dt><dd class="col-7">${esc(activa.responsableDetalle)}</dd>
            <dt class="col-5">Entrega</dt><dd class="col-7">${esc(
              TI.utils.formatDate(activa.fechaEntrega)
            )}</dd>
@@ -387,6 +387,7 @@
       fichaBody.innerHTML = `
         <dl class="row mb-3">
           <dt class="col-5">Tipo</dt><dd class="col-7">${esc(eq.tipo)}</dd>
+          <dt class="col-5">Facultad</dt><dd class="col-7">${esc(eq.facultadNombre || 'Sin facultad')}</dd>
           <dt class="col-5">Marca / Modelo</dt><dd class="col-7">${esc(eq.marca)} ${esc(eq.modelo)}</dd>
           <dt class="col-5">Serie</dt><dd class="col-7">${esc(eq.serie)}</dd>
           <dt class="col-5">Adquisición</dt><dd class="col-7">${esc(
@@ -398,7 +399,14 @@
         <h3 class="h6"><i class="bi bi-clock-history me-1"></i>Historial de mantenimiento</h3>
         ${historialHtml}`;
 
-      btnVerInventario.href = `panel.html?seccion=equipos&codigo=${encodeURIComponent(eq.codigo)}`;
+      const paramsInventario = new URLSearchParams({
+        seccion: 'equipos',
+        codigo: eq.codigo,
+      });
+      if (eq.facultadId !== null && eq.facultadId !== undefined && eq.facultadId !== '') {
+        paramsInventario.set('facultad', String(eq.facultadId));
+      }
+      btnVerInventario.href = `panel.html?${paramsInventario.toString()}`;
       const puedeMantener = eq.estado !== 'Dado de baja';
       btnRegistrarMantenimiento.classList.toggle('disabled', !puedeMantener);
       btnRegistrarMantenimiento.setAttribute('aria-disabled', String(!puedeMantener));
@@ -423,7 +431,8 @@
       ficha.classList.add('d-none');
       fichaActual = null;
       btnImprimirEtiqueta.disabled = true;
-      TI.ui.showAlert(alertBox, err.message, 'danger');
+      const opciones = err.status === 404 ? { timeout: 0 } : undefined;
+      TI.ui.showAlert(alertBox, err.message, 'danger', opciones);
       status.textContent = 'Código no encontrado. Intente de nuevo.';
     } finally {
       buscando = false;
