@@ -33,6 +33,10 @@ blob-report/
 android/key.properties
 *.jks
 *.keystore
+*.apk
+*.aab
+ticontrol-apk-debug*
+ticontrol-apk-debug.zip
 
 # Editores y sistema operativo
 .vscode/

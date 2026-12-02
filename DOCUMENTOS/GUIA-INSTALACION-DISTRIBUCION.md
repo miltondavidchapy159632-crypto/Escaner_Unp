@@ -96,8 +96,8 @@ El workflow `.github/workflows/ci.yml` incluye el job `android-debug`, que
 compila `app-debug.apk` en un runner de GitHub cuando se hace push a `main` o
 se ejecuta manualmente con `workflow_dispatch`. Para que el APK pueda acceder a
 la API desde un teléfono, configure la variable de repositorio
-`DEMO_API_BASE_URL` con una URL alcanzable, por ejemplo
-`https://<servidor-aprobado>/api/` o `http://192.168.1.50:8000/api/`.
+`DEMO_API_BASE_URL` con una URL alcanzable y terminada en `/api/`, por ejemplo
+`https://<servidor-aprobado>/api/` o `http://192.168.18.27:8010/api/`.
 También puede ejecutarse manualmente con el input `api_base_url` para usar una
 URL distinta sin editar el repositorio.
 
@@ -105,6 +105,27 @@ Sin esa variable ni el input, el workflow usa `http://10.0.2.2:8000/api/`, que
 solo sirve para el emulador Android y no para un dispositivo físico. El artefacto se
 descarga desde la ejecución del workflow en GitHub Actions y es un APK de
 depuración: no sustituye la firma release ni las pruebas físicas.
+
+### Demo en la misma Wi-Fi
+
+Para probar un teléfono físico sin depender de un servidor público:
+
+1. En el PC ejecute `iniciar-sistema.bat 8010 wifi`. El script detecta la IPv4
+   de Wi-Fi, publica Django en `0.0.0.0:8010` y agrega esa IP a
+   `DJANGO_ALLOWED_HOSTS`. Use solo una red de confianza: la demo tiene
+   credenciales conocidas.
+2. Desde el teléfono abra `http://<IP-del-PC>:8010/health/`. Si no responde,
+   permita Python en el firewall de Windows para la red actual y confirme que
+   ambos equipos están en la misma Wi-Fi.
+3. Compile el APK con `http://<IP-del-PC>:8010/api/` (con `/api/` final),
+   usando `DEMO_API_BASE_URL` o el input `api_base_url`. La IP puede cambiar;
+   consulte la IPv4 actual con `ipconfig`.
+4. Instale el nuevo APK. La URL queda embebida en la compilación; si cambia la
+   IP del PC, debe recompilar.
+
+No es necesario abrir el puerto 8010 en el router; basta con que el teléfono y
+el PC estén en la misma red local. El APK que se haya descargado con la URL por
+defecto apunta a `10.0.2.2:8000`, que solo funciona en el emulador.
 
 ### Preparación de firma
 

@@ -1,16 +1,36 @@
 @echo off
 chcp 65001 >nul
 title Control TI - Servidor
-setlocal
+setlocal EnableDelayedExpansion
 
 REM ================================================================
 REM  Sistema de Control TI - arranque local (Django + base demo)
-REM  Uso:    iniciar-sistema.bat [puerto]
-REM  Ej.:    iniciar-sistema.bat 8010
+REM  Uso:    iniciar-sistema.bat [puerto] [wifi]
+REM  Ej.:    iniciar-sistema.bat 8010 wifi
 REM  Modo Docker: ver ticontrol/README.md (docker compose up)
 REM ================================================================
 
 if "%~1"=="" (set PUERTO=8010) else (set PUERTO=%~1)
+
+set MODO=local
+set BIND=127.0.0.1
+set IP=127.0.0.1
+if /I "%~2"=="wifi" goto :detectar_wifi
+if /I "%~2"=="lan" goto :detectar_wifi
+goto :config_listo
+
+:detectar_wifi
+set MODO=wifi
+set BIND=0.0.0.0
+for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "$ip=(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'Wi-Fi' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty IPAddress); if(-not $ip){$ip=(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike '*Virtual*' } | Select-Object -First 1 -ExpandProperty IPAddress)}; $ip"`) do set IP=%%i
+if "!IP!"=="" (
+    echo No se pudo detectar una IP Wi-Fi.
+    pause
+    exit /b 1
+)
+set DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,!IP!
+
+:config_listo
 
 cd /d "%~dp0ticontrol"
 
@@ -38,7 +58,14 @@ if errorlevel 1 (
     echo [3/4] La base ya tiene datos: se conservan usuarios y cambios.
 )
 
-echo [4/4] Iniciando la demo en http://127.0.0.1:%PUERTO%/
+if /I "%MODO%"=="wifi" (
+    echo [4/4] Demo accesible en la red local: http://!IP!:%PUERTO%/
+    echo       Desde el celular abra exactamente esa URL.
+    echo       Use solo una red de confianza: la demo tiene credenciales conocidas.
+    echo       Si no conecta, permita Python en el firewall para la red actual.
+) else (
+    echo [4/4] Iniciando la demo en http://127.0.0.1:%PUERTO%/
+)
 echo  Base demo: ticontrol\demo.sqlite3
 echo.
 echo  Credenciales de demostracion:
@@ -52,9 +79,13 @@ echo  Para detener el sistema, cierre esta ventana (o Ctrl+C),
 echo  o ejecute detener-sistema.bat
 echo ================================================================
 
-start "" /min powershell -NoProfile -Command "Start-Sleep -Seconds 4; Start-Process 'http://127.0.0.1:%PUERTO%/'"
+if /I "%MODO%"=="wifi" (
+    start "" /min powershell -NoProfile -Command "Start-Sleep -Seconds 4; Start-Process 'http://!IP!:%PUERTO%/'"
+) else (
+    start "" /min powershell -NoProfile -Command "Start-Sleep -Seconds 4; Start-Process 'http://127.0.0.1:%PUERTO%/'"
+)
 
-%PY% manage.py runserver 127.0.0.1:%PUERTO%
+%PY% manage.py runserver %BIND%:%PUERTO%
 
 goto :eof
 
