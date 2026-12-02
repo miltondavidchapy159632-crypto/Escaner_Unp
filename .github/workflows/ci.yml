@@ -5,6 +5,12 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "URL de la API para el APK (ej. http://192.168.1.50:8000/api/)"
+        required: false
+        default: "http://10.0.2.2:8000/api/"
+        type: string
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -189,7 +195,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
-      API_BASE_URL: ${{ vars.DEMO_API_BASE_URL || 'http://10.0.2.2:8000/api/' }}
+      API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.DEMO_API_BASE_URL || 'http://10.0.2.2:8000/api/' }}
     steps:
       - uses: actions/checkout@v4
 

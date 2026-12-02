@@ -98,9 +98,11 @@ se ejecuta manualmente con `workflow_dispatch`. Para que el APK pueda acceder a
 la API desde un teléfono, configure la variable de repositorio
 `DEMO_API_BASE_URL` con una URL alcanzable, por ejemplo
 `https://<servidor-aprobado>/api/` o `http://192.168.1.50:8000/api/`.
+También puede ejecutarse manualmente con el input `api_base_url` para usar una
+URL distinta sin editar el repositorio.
 
-Sin esa variable, el workflow usa `http://10.0.2.2:8000/api/`, que solo sirve
-para el emulador Android y no para un dispositivo físico. El artefacto se
+Sin esa variable ni el input, el workflow usa `http://10.0.2.2:8000/api/`, que
+solo sirve para el emulador Android y no para un dispositivo físico. El artefacto se
 descarga desde la ejecución del workflow en GitHub Actions y es un APK de
 depuración: no sustituye la firma release ni las pruebas físicas.
 
