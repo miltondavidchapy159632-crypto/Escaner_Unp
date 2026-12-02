@@ -510,7 +510,8 @@
       </article>`;
   }
 
-  function resumenFacultades(facultades) {
+  function resumenFacultades(facultades, opciones = {}) {
+    const completo = opciones.completo !== false;
     const filas = Array.isArray(facultades) ? facultades : [];
     const facultadesReales = filas.filter(
       (fila) => fila.facultadId !== null && fila.facultadId !== undefined && fila.facultadId !== ''
@@ -617,11 +618,19 @@
           .join('')
       : '<div class="chart-empty">No hay facultades registradas.</div>';
 
-    return `<section class="chart-card faculty-overview mb-3" aria-labelledby="facultyOverviewTitle">
+    const tituloId = completo ? 'facultyResumenTitle' : 'facultyOverviewTitle';
+
+    return `<section class="chart-card faculty-overview ${
+      completo ? 'faculty-overview--full' : 'faculty-overview--compact'
+    } mb-3" aria-labelledby="${tituloId}">
       <header class="chart-head">
         <div>
-          <h2 class="chart-title" id="facultyOverviewTitle">Resumen de facultades</h2>
-          <p class="chart-sub">Distribución y estado del inventario de todas las facultades</p>
+          <h2 class="chart-title" id="${tituloId}">Resumen de facultades</h2>
+          <p class="chart-sub">${
+            completo
+              ? 'Detalle del inventario y acceso por facultad'
+              : 'Estado global del inventario de todas las facultades'
+          }</p>
         </div>
         <span class="faculty-scope"><i class="bi bi-buildings me-1"></i>Vista global</span>
       </header>
@@ -666,7 +675,17 @@
           )}%</span>
         </div>
       </div>
-      <div class="faculty-grid">${tarjetas}</div>
+      ${
+        completo
+          ? `<div class="faculty-grid">${tarjetas}</div>`
+          : `<footer class="faculty-overview-foot">
+              <p>Consulta el detalle de cada facultad y su inventario desde el módulo Facultades.</p>
+              <button type="button" class="btn btn-sm btn-outline-primary"
+                data-ir-seccion="facultades" data-vista="resumen">
+                Ver resumen completo <i class="bi bi-arrow-right ms-1"></i>
+              </button>
+            </footer>`
+      }
     </section>`;
   }
 
@@ -771,16 +790,18 @@
 
   function conectarAcciones() {
     conectarFiltroFacultad();
-    document.querySelectorAll('[data-ir-seccion], [data-dash-nav]').forEach((boton) => {
+    document.querySelectorAll(
+      '#dashboardCards [data-ir-seccion], #dashboardCards [data-dash-nav]'
+    ).forEach((boton) => {
       boton.addEventListener('click', () => {
         const destino = boton.dataset.irSeccion || boton.dataset.dashNav;
         if (!destino || !TI.panel || typeof TI.panel.mostrar !== 'function') return;
         const url = new URL(window.location.href);
         url.searchParams.set('seccion', destino);
-        ['codigo', 'equipo', 'solicitud', 'facultad', 'estado'].forEach((param) =>
+        ['codigo', 'equipo', 'solicitud', 'facultad', 'estado', 'vista'].forEach((param) =>
           url.searchParams.delete(param)
         );
-        ['facultad', 'estado'].forEach((param) => {
+        ['facultad', 'estado', 'vista'].forEach((param) => {
           const valor = boton.dataset[param];
           if (valor !== undefined && valor !== '') {
             url.searchParams.set(param, valor);
@@ -813,7 +834,7 @@
       </div>`
     );
 
-    html += resumenFacultades(facultades);
+    html += resumenFacultades(facultades, { completo: false });
 
     html += `<div class="row g-3 mb-3">
       <div class="col-xl-6">${donutCard(equipos)}</div>
@@ -991,6 +1012,8 @@
       });
     }
   }
+
+  TI.resumenFacultades = resumenFacultades;
 
   if (TI.panel && typeof TI.panel.registrar === 'function') {
     TI.panel.registrar('dashboard', refrescar);

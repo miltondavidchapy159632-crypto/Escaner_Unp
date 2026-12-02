@@ -7,6 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.asignaciones.models import Asignacion
@@ -504,6 +505,32 @@ class JwtApiTests(ApiBaseTests):
             format="json",
         )
         self.assertEqual(refresh_viejo.status_code, 401)
+
+
+class LimpiezaTokensApiTests(TestCase):
+    def test_flushexpiredtokens_elimina_vencidos_y_conserva_vigentes(self):
+        ahora = timezone.now()
+        vencido = OutstandingToken.objects.create(
+            jti="token-vencido-e2e",
+            token="contenido-vencido",
+            created_at=ahora - timedelta(days=8),
+            expires_at=ahora - timedelta(days=1),
+        )
+        vigente = OutstandingToken.objects.create(
+            jti="token-vigente-e2e",
+            token="contenido-vigente",
+            created_at=ahora,
+            expires_at=ahora + timedelta(days=7),
+        )
+
+        call_command("flushexpiredtokens", verbosity=0)
+
+        self.assertFalse(
+            OutstandingToken.objects.filter(pk=vencido.pk).exists()
+        )
+        self.assertTrue(
+            OutstandingToken.objects.filter(pk=vigente.pk).exists()
+        )
 
 
 class ListadosApiTests(ApiBaseTests):
@@ -2942,4 +2969,38 @@ class AuditoriaApiTests(ApiBaseTests):
         self.assertEqual(filtrado.status_code, 200)
         self.assertTrue(
             all(e["modulo"] == "mantenimiento" for e in filtrado.data["eventos"])
+        )
+
+    def test_filtros_y_paginacion_de_auditoria(self):
+        self.login()
+        response = self.client.get(
+            reverse("api:auditoria"),
+            {
+                "page": 1,
+                "pageSize": 2,
+                "modulo": "mantenimiento",
+                "accion": "registrar",
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(len(response.data["results"]), 2)
+        self.assertEqual(response.data["count"], response.data["resumen"]["totalEventos"])
+        self.assertTrue(
+            all(e["modulo"] == "mantenimiento" for e in response.data["results"])
+        )
+        self.assertTrue(
+            all(e["accion"] == "registrar" for e in response.data["results"])
+        )
+
+        por_usuario = self.client.get(
+            reverse("api:auditoria"), {"usuario": "admin", "pageSize": 100}
+        )
+        self.assertEqual(por_usuario.status_code, 200, por_usuario.content)
+        self.assertTrue(por_usuario.data["results"])
+        self.assertTrue(
+            all(
+                "admin" in evento["responsable"].lower()
+                or "admin" in evento["referencia"].lower()
+                for evento in por_usuario.data["results"]
+            )
         )

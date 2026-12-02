@@ -64,6 +64,36 @@ const _secciones = [
     etiqueta: 'Usuarios',
     icono: Icons.group_rounded,
   ),
+  _Seccion(
+    ruta: '/panel/facultades',
+    titulo: 'Gestión de facultades',
+    etiqueta: 'Facultades',
+    icono: Icons.account_balance_rounded,
+  ),
+  _Seccion(
+    ruta: '/panel/mis-equipos',
+    titulo: 'Mis equipos',
+    etiqueta: 'Mis equipos',
+    icono: Icons.inventory_2_outlined,
+  ),
+  _Seccion(
+    ruta: '/panel/perfil',
+    titulo: 'Mi perfil',
+    etiqueta: 'Mi perfil',
+    icono: Icons.person_outline_rounded,
+  ),
+  _Seccion(
+    ruta: '/panel/estadisticas',
+    titulo: 'Estadísticas por facultad',
+    etiqueta: 'Estadísticas',
+    icono: Icons.bar_chart_rounded,
+  ),
+  _Seccion(
+    ruta: '/panel/auditoria',
+    titulo: 'Auditoría administrativa',
+    etiqueta: 'Auditoría',
+    icono: Icons.history_rounded,
+  ),
 ];
 
 /// Caparazón del panel: sidebar (drawer) oscuro + barra superior delgada.
@@ -73,9 +103,9 @@ class HomeShell extends ConsumerWidget {
   final Widget child;
 
   List<int> _visiblesPara(RolUsuario rol) {
-    if (rol == RolUsuario.admin) return [0, 1, 2, 3, 4, 5, 6];
-    if (rol == RolUsuario.solicitante) return [0, 4, 5];
-    return [0, 1, 3, 4, 5];
+    if (rol == RolUsuario.admin) return [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11];
+    if (rol == RolUsuario.solicitante) return [0, 1, 4, 5, 8, 9];
+    return [0, 1, 3, 4, 5, 9];
   }
 
   int _indiceActual(String ruta, List<int> visibles) {
@@ -111,10 +141,7 @@ class HomeShell extends ConsumerWidget {
               children: [
                 _buildTopBar(context, ref, usuario, _secciones[actual].titulo),
                 Expanded(
-                  child: KeyedSubtree(
-                    key: ValueKey(ruta),
-                    child: child,
-                  ),
+                  child: KeyedSubtree(key: ValueKey(ruta), child: child),
                 ),
               ],
             ),
@@ -138,6 +165,7 @@ class HomeShell extends ConsumerWidget {
           if (MediaQuery.of(context).size.width < 992)
             Builder(
               builder: (context) => IconButton(
+                tooltip: 'Abrir menú',
                 icon: const Icon(Icons.menu_rounded, color: ctTextoSuave),
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
@@ -160,7 +188,9 @@ class HomeShell extends ConsumerWidget {
               Text(
                 usuario.nombre,
                 style: const TextStyle(
-                    fontSize: 12.5, fontWeight: FontWeight.w700),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               Text(
                 usuario.rol.etiqueta,
@@ -169,8 +199,11 @@ class HomeShell extends ConsumerWidget {
             ],
           ),
           IconButton(
-            icon:
-                const Icon(Icons.logout_rounded, color: ctTextoSuave, size: 20),
+            icon: const Icon(
+              Icons.logout_rounded,
+              color: ctTextoSuave,
+              size: 20,
+            ),
             tooltip: 'Cerrar sesión',
             onPressed: () =>
                 ref.read(authControllerProvider.notifier).cerrarSesion(),
@@ -192,8 +225,11 @@ class HomeShell extends ConsumerWidget {
               gradient: ctGradiente,
               borderRadius: BorderRadius.circular(11),
             ),
-            child: const Icon(Icons.dns_rounded,
-                color: Color(0xFF04241F), size: 22),
+            child: const Icon(
+              Icons.dns_rounded,
+              color: Color(0xFF04241F),
+              size: 22,
+            ),
           ),
           const SizedBox(width: 10),
           const Column(
@@ -246,12 +282,15 @@ class HomeShell extends ConsumerWidget {
               color: activo ? const Color(0xFF04241F) : ctTextoSuave,
             ),
             const SizedBox(width: 11),
-            Text(
-              seccion.etiqueta,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: activo ? const Color(0xFF04241F) : ctTextoSuave,
+            Expanded(
+              child: Text(
+                seccion.etiqueta,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: activo ? const Color(0xFF04241F) : ctTextoSuave,
+                ),
               ),
             ),
           ],
@@ -262,8 +301,7 @@ class HomeShell extends ConsumerWidget {
 
   Widget _botonSalir(BuildContext context, WidgetRef ref) {
     return InkWell(
-      onTap: () =>
-          ref.read(authControllerProvider.notifier).cerrarSesion(),
+      onTap: () => ref.read(authControllerProvider.notifier).cerrarSesion(),
       child: const Padding(
         padding: EdgeInsets.all(14),
         child: Row(
@@ -273,9 +311,10 @@ class HomeShell extends ConsumerWidget {
             Text(
               'Cerrar sesión',
               style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: ctTextoSuave),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: ctTextoSuave,
+              ),
             ),
           ],
         ),
@@ -352,12 +391,7 @@ class HomeShell extends ConsumerWidget {
                 padding: EdgeInsets.zero,
                 children: [
                   for (final indice in visibles)
-                    _itemNav(
-                      context,
-                      indice,
-                      indice == actual,
-                      drawer: true,
-                    ),
+                    _itemNav(context, indice, indice == actual, drawer: true),
                 ],
               ),
             ),

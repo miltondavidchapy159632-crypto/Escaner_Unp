@@ -11,16 +11,22 @@
   const btnNuevo = document.getElementById('facBtnNuevo');
   const btnSubmit = form.querySelector('button[type="submit"]');
   const inputCodigo = document.getElementById('facCodigo');
+  const facCatalogo = document.getElementById('facCatalogo');
+  const facResumen = document.getElementById('facResumen');
+  const facResumenContenido = document.getElementById('facResumenContenido');
+  const tabsVista = Array.from(document.querySelectorAll('[data-fac-vista]'));
 
   let facultades = [];
   let tabla = null;
   let editandoId = null;
   let conectado = false;
+  let vistaActual = 'catalogo';
 
   async function init() {
     conectarEventos();
     if (!TI.panel || TI.panel.seccionActual() === 'facultades') {
-      await cargarTabla();
+      const params = TI.panel ? TI.panel.params() : new URLSearchParams(window.location.search);
+      await cargarVista(params);
     }
   }
 
@@ -32,7 +38,78 @@
   });
 
   if (TI.panel && typeof TI.panel.registrar === 'function') {
-    TI.panel.registrar('facultades', cargarTabla);
+    TI.panel.registrar('facultades', cargarVista);
+  }
+
+  async function cargarVista(params) {
+    const consulta =
+      params || (TI.panel ? TI.panel.params() : new URLSearchParams(window.location.search));
+    const vista = consulta.get('vista') === 'resumen' ? 'resumen' : 'catalogo';
+    mostrarVista(vista);
+    TI.ui.hideAlert('facAlert');
+    try {
+      if (vista === 'resumen') {
+        await cargarResumen();
+      } else {
+        await cargarTabla();
+      }
+    } catch (err) {
+      console.error(err);
+      TI.ui.showAlert('facAlert', `No se pudo cargar las facultades: ${err.message}`, 'danger', {
+        timeout: 0,
+      });
+    }
+  }
+
+  function mostrarVista(vista) {
+    vistaActual = vista;
+    const esResumen = vista === 'resumen';
+    facCatalogo.classList.toggle('d-none', esResumen);
+    facResumen.classList.toggle('d-none', !esResumen);
+    btnNuevo.classList.toggle('d-none', esResumen);
+    tabsVista.forEach((tab) => {
+      const activa = tab.dataset.facVista === vista;
+      tab.classList.toggle('active', activa);
+      tab.setAttribute('aria-selected', String(activa));
+      tab.tabIndex = activa ? 0 : -1;
+    });
+  }
+
+  function cambiarVista(vista) {
+    if (vista === vistaActual) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('seccion', 'facultades');
+    if (vista === 'resumen') {
+      url.searchParams.set('vista', 'resumen');
+    } else {
+      url.searchParams.delete('vista');
+    }
+    window.history.pushState({ seccion: 'facultades', vista }, '', url.toString());
+    if (TI.panel && typeof TI.panel.mostrar === 'function') {
+      TI.panel.mostrar('facultades');
+    }
+  }
+
+  async function cargarResumen() {
+    if (typeof TI.resumenFacultades !== 'function') {
+      throw new Error('El resumen de facultades no está disponible.');
+    }
+    const resumen = await TI.data.statsFacultades();
+    facResumenContenido.innerHTML = TI.resumenFacultades(resumen, { completo: true });
+  }
+
+  function abrirInventario(id) {
+    if (!id) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('seccion', 'equipos');
+    ['codigo', 'equipo', 'solicitud', 'facultad', 'estado', 'vista'].forEach((param) =>
+      url.searchParams.delete(param)
+    );
+    url.searchParams.set('facultad', id);
+    window.history.pushState({ seccion: 'equipos' }, '', url.toString());
+    if (TI.panel && typeof TI.panel.mostrar === 'function') {
+      TI.panel.mostrar('equipos');
+    }
   }
 
   async function cargarTabla() {
@@ -94,6 +171,25 @@
 
     btnNuevo.addEventListener('click', prepararNuevo);
     form.addEventListener('submit', guardar);
+    tabsVista.forEach((tab) => {
+      tab.addEventListener('click', () => cambiarVista(tab.dataset.facVista));
+      tab.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const indice = tabsVista.indexOf(tab);
+        let destino = indice;
+        if (event.key === 'ArrowLeft') destino = (indice - 1 + tabsVista.length) % tabsVista.length;
+        if (event.key === 'ArrowRight') destino = (indice + 1) % tabsVista.length;
+        if (event.key === 'Home') destino = 0;
+        if (event.key === 'End') destino = tabsVista.length - 1;
+        tabsVista[destino].focus();
+        cambiarVista(tabsVista[destino].dataset.facVista);
+      });
+    });
+    facResumenContenido.addEventListener('click', (event) => {
+      const boton = event.target.closest('.faculty-action[data-facultad]');
+      if (boton) abrirInventario(boton.dataset.facultad);
+    });
     document.querySelector('#facTabla tbody').addEventListener('click', (event) => {
       const btnEditar = event.target.closest('.btn-editar');
       const btnEstado = event.target.closest('.btn-estado');

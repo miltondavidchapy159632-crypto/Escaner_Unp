@@ -47,7 +47,7 @@
   };
 
   // Parámetros propios de una sección; se limpian al navegar por el menú.
-  const PARAMETROS_SECCION = ['codigo', 'equipo', 'solicitud', 'facultad', 'estado'];
+  const PARAMETROS_SECCION = ['codigo', 'equipo', 'solicitud', 'facultad', 'estado', 'vista'];
 
   const handlers = {};
 
@@ -145,7 +145,9 @@
 
   function actualizarContextoBusqueda(seccion) {
     if (!buscadorGlobal) return;
-    const admitido = BUSCADORES_SECCION[seccion] || TABLAS_BUSQUEDA[seccion];
+    const resumenFacultades = seccion === 'facultades' && params().get('vista') === 'resumen';
+    const admitido =
+      !resumenFacultades && (BUSCADORES_SECCION[seccion] || TABLAS_BUSQUEDA[seccion]);
     const etiquetas = {
       equipos: 'Buscar equipos…',
       mantenimiento: 'Buscar mantenimientos…',
@@ -156,9 +158,15 @@
       solicitudes: 'Buscar solicitudes…',
       auditoria: 'Buscar en auditoría…',
     };
-    const texto = admitido ? etiquetas[seccion] : 'Buscar en el panel…';
+    const texto = resumenFacultades
+      ? 'Resumen de facultades'
+      : admitido
+        ? etiquetas[seccion]
+        : 'Buscar en el panel…';
     buscadorGlobal.placeholder = texto;
     buscadorGlobal.setAttribute('aria-label', texto);
+    buscadorGlobal.disabled = resumenFacultades;
+    if (resumenFacultades) buscadorGlobal.value = '';
   }
   if (buscadorGlobal) {
     buscadorGlobal.addEventListener('input', () => {

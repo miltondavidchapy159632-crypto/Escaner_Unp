@@ -105,17 +105,49 @@ extension EstadoSolicitudX on EstadoSolicitud {
   };
 }
 
+/// Tipos de equipo del inventario.
+enum TipoEquipo { laptop, desktop, monitor, impresora, proyector, otro }
+
+extension TipoEquipoX on TipoEquipo {
+  String get etiqueta => switch (this) {
+    TipoEquipo.laptop => 'Laptop',
+    TipoEquipo.desktop => 'Computadora de escritorio',
+    TipoEquipo.monitor => 'Monitor',
+    TipoEquipo.impresora => 'Impresora',
+    TipoEquipo.proyector => 'Proyector',
+    TipoEquipo.otro => 'Otro',
+  };
+
+  String get codigo => switch (this) {
+    TipoEquipo.laptop => 'LAPTOP',
+    TipoEquipo.desktop => 'DESKTOP',
+    TipoEquipo.monitor => 'MONITOR',
+    TipoEquipo.impresora => 'IMPRESORA',
+    TipoEquipo.proyector => 'PROYECTOR',
+    TipoEquipo.otro => 'OTRO',
+  };
+}
+
 /// Datos mínimos de una facultad para mostrarla en listados.
 class FacultadResumen {
-  const FacultadResumen({required this.id, required this.nombre});
+  const FacultadResumen({
+    required this.id,
+    required this.nombre,
+    this.codigo = '',
+    this.activo = true,
+  });
 
   final int id;
   final String nombre;
+  final String codigo;
+  final bool activo;
 
   factory FacultadResumen.fromJson(Map<String, dynamic> json) {
     return FacultadResumen(
       id: _entero(json['id']),
       nombre: _texto(json['nombre']),
+      codigo: _texto(json['codigo']),
+      activo: json['activo'] != false,
     );
   }
 }
@@ -133,7 +165,10 @@ class SolicitudMantenimiento {
     this.solicitanteNombre = '',
     this.tecnicoAsignadoNombre = '',
     this.facultadNombre = '',
+    this.facultadId,
+    this.mantenimientoId,
     this.creadoEn = '',
+    this.actualizadoEn = '',
   });
 
   final int id;
@@ -147,7 +182,10 @@ class SolicitudMantenimiento {
   final String solicitanteNombre;
   final String tecnicoAsignadoNombre;
   final String facultadNombre;
+  final int? facultadId;
+  final int? mantenimientoId;
   final String creadoEn;
+  final String actualizadoEn;
 
   factory SolicitudMantenimiento.fromJson(Map<String, dynamic> json) {
     final prioridad = _valor(json['prioridadCodigo'] ?? json['prioridad']);
@@ -174,7 +212,10 @@ class SolicitudMantenimiento {
       solicitanteNombre: _texto(json['solicitanteNombre']),
       tecnicoAsignadoNombre: _texto(json['tecnicoAsignadoNombre']),
       facultadNombre: _texto(json['facultadNombre']),
+      facultadId: _enteroONull(json['facultadId']),
+      mantenimientoId: _enteroONull(json['mantenimientoId']),
       creadoEn: _fecha(json['creadoEn']),
+      actualizadoEn: _fecha(json['actualizadoEn']),
     );
   }
 }
@@ -193,8 +234,11 @@ class Equipo {
     this.responsable,
     this.facultadId,
     this.facultadNombre = '',
+    this.facultadActiva,
     this.disponible = true,
     this.asignacionActiva = false,
+    this.creadoEn = '',
+    this.actualizadoEn = '',
     List<Mantenimiento>? historial,
   }) : historial = historial ?? [];
 
@@ -210,9 +254,14 @@ class Equipo {
   final String? responsable;
   final int? facultadId;
   final String facultadNombre;
+  final bool? facultadActiva;
   final bool disponible;
   final bool asignacionActiva;
+  final String creadoEn;
+  final String actualizadoEn;
   final List<Mantenimiento> historial;
+
+  TipoEquipo get tipoEquipo => _tipoEquipo(tipo);
 
   String get descripcion =>
       [tipo, marca, modelo].where((e) => e.isNotEmpty).join(' ');
@@ -236,8 +285,13 @@ class Equipo {
       responsable: _textoONull(json['responsable']),
       facultadId: _enteroONull(json['facultadId']),
       facultadNombre: _texto(json['facultadNombre']),
+      facultadActiva: json['facultadActiva'] is bool
+          ? json['facultadActiva'] as bool
+          : null,
       disponible: json['disponible'] != false,
       asignacionActiva: json['asignacionActiva'] == true,
+      creadoEn: _fecha(json['creadoEn']),
+      actualizadoEn: _fecha(json['actualizadoEn']),
       historial: const [],
     );
   }
@@ -254,17 +308,37 @@ class Mantenimiento {
     this.id = 0,
     this.observaciones = '',
     this.equipoDescripcion = '',
+    this.registradoPorNombre = '',
+    this.tecnico = '',
+    this.registradoPor = '',
+    this.facultadId,
+    this.facultadNombre = '',
+    this.estadoAnterior = EstadoEquipo.operativo,
+    this.estadoNuevo = EstadoEquipo.operativo,
+    this.solicitudOrigenId,
+    this.creadoEn = '',
+    this.actualizadoEn = '',
   });
 
   final int id;
   final String fecha;
   final String equipoCodigo;
   final String tecnicoNombre;
+  final String tecnico;
   final TipoMantenimiento tipo;
   final String descripcion;
-  final EstadoEquipo resultado;
+  EstadoEquipo resultado;
   final String observaciones;
   final String equipoDescripcion;
+  final String registradoPorNombre;
+  final String registradoPor;
+  final int? facultadId;
+  final String facultadNombre;
+  final EstadoEquipo estadoAnterior;
+  final EstadoEquipo estadoNuevo;
+  final int? solicitudOrigenId;
+  final String creadoEn;
+  final String actualizadoEn;
 
   factory Mantenimiento.fromJson(Map<String, dynamic> json) {
     final tipo = _valor(json['tipoCodigo'] ?? json['tipo']);
@@ -274,9 +348,7 @@ class Mantenimiento {
       id: _entero(json['id']),
       fecha: _fecha(json['fecha']),
       equipoCodigo: _texto(json['equipoCodigo']),
-      tecnicoNombre: _texto(
-        json['tecnicoNombre'] ?? json['tecnico'] ?? json['registradoPorNombre'],
-      ),
+      tecnicoNombre: _texto(json['tecnicoNombre'] ?? json['tecnico']),
       tipo: switch (tipo) {
         'REPARACION' => TipoMantenimiento.reparacion,
         'LIMPIEZA' => TipoMantenimiento.limpieza,
@@ -292,6 +364,22 @@ class Mantenimiento {
       },
       observaciones: _texto(json['observaciones']),
       equipoDescripcion: _texto(json['equipoDescripcion']),
+      registradoPorNombre: _texto(
+        json['registradoPorNombre'] ?? json['registradoPor'],
+      ),
+      tecnico: _texto(json['tecnico']),
+      registradoPor: _texto(json['registradoPor']),
+      facultadId: _enteroONull(json['facultadId']),
+      facultadNombre: _texto(json['facultadNombre']),
+      estadoAnterior: _estadoEquipo(
+        json['estadoAnteriorCodigo'] ?? json['estadoAnterior'],
+      ),
+      estadoNuevo: _estadoEquipo(
+        json['estadoNuevoCodigo'] ?? json['estadoNuevo'],
+      ),
+      solicitudOrigenId: _enteroONull(json['solicitudOrigenId']),
+      creadoEn: _fecha(json['creadoEn']),
+      actualizadoEn: _fecha(json['actualizadoEn']),
     );
   }
 }
@@ -308,6 +396,16 @@ class Asignacion {
     this.responsableUsername = '',
     this.responsableDetalle = '',
     this.equipoDescripcion = '',
+    this.obsEntrega = '',
+    this.obsDevolucion = '',
+    this.facultadId,
+    this.facultadNombre = '',
+    this.registradoPor = '',
+    this.registradoPorNombre = '',
+    this.devueltoPor,
+    this.devueltoPorNombre = '',
+    this.creadoEn = '',
+    this.actualizadoEn = '',
   });
 
   final int id;
@@ -320,6 +418,16 @@ class Asignacion {
   final String? fechaPrevista;
   final String? fechaDevolucion;
   final String equipoDescripcion;
+  final String obsEntrega;
+  final String obsDevolucion;
+  final int? facultadId;
+  final String facultadNombre;
+  final String registradoPor;
+  final String registradoPorNombre;
+  final String? devueltoPor;
+  final String devueltoPorNombre;
+  final String creadoEn;
+  final String actualizadoEn;
 
   /// Nombre visible actual o snapshot histórico cuando la cuenta ya no existe.
   String get responsable {
@@ -345,6 +453,16 @@ class Asignacion {
       fechaPrevista: _fechaONull(json['fechaPrevista']),
       fechaDevolucion: _fechaONull(json['fechaDevolucion']),
       equipoDescripcion: _texto(json['equipoDescripcion']),
+      obsEntrega: _texto(json['obsEntrega']),
+      obsDevolucion: _texto(json['obsDevolucion']),
+      facultadId: _enteroONull(json['facultadId']),
+      facultadNombre: _texto(json['facultadNombre']),
+      registradoPor: _texto(json['registradoPor']),
+      registradoPorNombre: _texto(json['registradoPorNombre']),
+      devueltoPor: _textoONull(json['devueltoPor']),
+      devueltoPorNombre: _texto(json['devueltoPorNombre']),
+      creadoEn: _fecha(json['creadoEn']),
+      actualizadoEn: _fecha(json['actualizadoEn']),
     );
   }
 }
@@ -359,6 +477,12 @@ class UsuarioApp {
     this.activo = true,
     this.facultadId,
     this.facultadNombre = '',
+    this.nombres = '',
+    this.apellidos = '',
+    this.rolLabel = '',
+    this.fechaRegistro = '',
+    this.ultimoAcceso,
+    this.facultadesIds = const [],
     List<FacultadResumen>? facultades,
   }) : facultades = facultades ?? [];
 
@@ -370,6 +494,12 @@ class UsuarioApp {
   final bool activo;
   final int? facultadId;
   final String facultadNombre;
+  final String nombres;
+  final String apellidos;
+  final String rolLabel;
+  final String fechaRegistro;
+  final String? ultimoAcceso;
+  final List<int> facultadesIds;
   final List<FacultadResumen> facultades;
 
   bool get esAdmin => rol == RolUsuario.admin;
@@ -395,13 +525,20 @@ class UsuarioApp {
       nombre: _texto(json['nombre'] ?? json['username']),
       rol: switch (rol) {
         'ADMIN' => RolUsuario.admin,
+        'TECNICO' => RolUsuario.tecnico,
         'SOLICITANTE' => RolUsuario.solicitante,
-        _ => RolUsuario.tecnico,
+        _ => throw FormatException('Rol de usuario no válido: $rol'),
       },
       email: _texto(json['email']),
-      activo: json['activo'] != false,
+      activo: json['activo'] != false && json['is_active'] != false,
       facultadId: _enteroONull(json['facultadId']),
       facultadNombre: _texto(json['facultadNombre']),
+      nombres: _texto(json['nombres'] ?? json['first_name']),
+      apellidos: _texto(json['apellidos'] ?? json['last_name']),
+      rolLabel: _texto(json['rolLabel']),
+      fechaRegistro: _fecha(json['fechaRegistro']),
+      ultimoAcceso: _fechaONull(json['ultimoAcceso']),
+      facultadesIds: _enteros(json['facultadesIds']),
       facultades: facultadesJson is List
           ? facultadesJson
                 .whereType<Map<String, dynamic>>()
@@ -447,3 +584,38 @@ String? _fechaONull(Object? valor) {
   final fecha = _fecha(valor);
   return fecha.isEmpty ? null : fecha;
 }
+
+/// Convierte una fecha visible `dd/MM/yyyy` o ISO al formato de escritura DRF.
+String fechaApi(Object? valor) {
+  final texto = _texto(valor);
+  if (texto.isEmpty) return '';
+  if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(texto)) {
+    return texto.substring(0, 10);
+  }
+  final partes = texto.split('/');
+  if (partes.length == 3) {
+    return '${partes[2].padLeft(4, '0')}-${partes[1].padLeft(2, '0')}-'
+        '${partes[0].padLeft(2, '0')}';
+  }
+  return texto;
+}
+
+List<int> _enteros(Object? valor) {
+  if (valor is! List) return const [];
+  return valor.map(_enteroONull).whereType<int>().toList(growable: false);
+}
+
+EstadoEquipo _estadoEquipo(Object? valor) => switch (_valor(valor)) {
+  'EN_REPARACION' => EstadoEquipo.enReparacion,
+  'DADO_DE_BAJA' => EstadoEquipo.dadoDeBaja,
+  _ => EstadoEquipo.operativo,
+};
+
+TipoEquipo _tipoEquipo(String valor) => switch (_valor(valor)) {
+  'LAPTOP' => TipoEquipo.laptop,
+  'DESKTOP' || 'COMPUTADORA DE ESCRITORIO' => TipoEquipo.desktop,
+  'MONITOR' => TipoEquipo.monitor,
+  'IMPRESORA' => TipoEquipo.impresora,
+  'PROYECTOR' => TipoEquipo.proyector,
+  _ => TipoEquipo.otro,
+};

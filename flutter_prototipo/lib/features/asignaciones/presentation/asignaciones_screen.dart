@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:ticontrol_flutter/core/network/api_response.dart';
 import 'package:ticontrol_flutter/core/theme/theme.dart';
 import 'package:ticontrol_flutter/features/asignaciones/data/asignaciones_repository.dart';
 import 'package:ticontrol_flutter/features/auth/data/auth_repository.dart';
@@ -18,14 +20,23 @@ class AsignacionesScreen extends ConsumerStatefulWidget {
 }
 
 class _AsignacionesScreenState extends ConsumerState<AsignacionesScreen> {
+  final _autoRefreshKey = GlobalKey<AutoRefreshState>();
   bool _soloActivas = false;
+  bool _formularioAbierto = false;
+  int _pagina = 1;
+
+  AsignacionesConsulta get _consulta =>
+      AsignacionesConsulta(pagina: _pagina, soloActivas: _soloActivas);
 
   Future<void> _abrirFormulario() async {
+    setState(() => _formularioAbierto = true);
     final creada = await showDialog<bool>(
       context: context,
       builder: (context) => const _FormularioAsignacion(),
     );
-    if (!mounted || creada != true) return;
+    if (!mounted) return;
+    setState(() => _formularioAbierto = false);
+    if (creada != true) return;
 
     ref.invalidate(asignacionesProvider);
     ref.invalidate(equiposProvider);
@@ -35,13 +46,19 @@ class _AsignacionesScreenState extends ConsumerState<AsignacionesScreen> {
   }
 
   Future<void> _refrescar() async {
-    ref.invalidate(asignacionesProvider);
-    await ref.read(asignacionesProvider.future);
+    ref.invalidate(asignacionesProvider(_consulta));
+    await ref.read(asignacionesProvider(_consulta).future);
+  }
+
+  void _cambiarPagina(int pagina) {
+    setState(() => _pagina = pagina);
+    _autoRefreshKey.currentState?.refreshNow();
   }
 
   @override
   Widget build(BuildContext context) {
-    final asignacionesAsync = ref.watch(asignacionesProvider);
+    final asignacionesAsync = ref.watch(asignacionesProvider(_consulta));
+    final pagina = asignacionesAsync.valueOrNull;
 
     return Column(
       children: [
@@ -65,7 +82,10 @@ class _AsignacionesScreenState extends ConsumerState<AsignacionesScreen> {
                 backgroundColor: ctSuperficie,
                 selectedColor: ctTurquesa,
                 side: BorderSide(color: _soloActivas ? ctTurquesa : ctBorde),
-                onSelected: (v) => setState(() => _soloActivas = v),
+                onSelected: (v) => setState(() {
+                  _soloActivas = v;
+                  _pagina = 1;
+                }),
               ),
               OutlinedButton.icon(
                 onPressed: _abrirFormulario,
@@ -76,45 +96,59 @@ class _AsignacionesScreenState extends ConsumerState<AsignacionesScreen> {
           ),
         ),
         Expanded(
-          child: asignacionesAsync.when(
-            loading: () => const CargandoVista(),
-            error: (error, _) =>
-                ErrorVista(mensaje: error.toString(), onReintentar: _refrescar),
-            data: (asignaciones) {
-              final lista = asignaciones
-                  .where((a) => !_soloActivas || a.activa)
-                  .toList();
-              if (lista.isEmpty) {
-                return RefreshIndicator(
-                  color: ctTurquesa,
-                  onRefresh: _refrescar,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: const [
-                      SizedBox(height: 80),
-                      VacioVista(
-                        mensaje: 'No hay asignaciones para mostrar',
-                        icono: Icons.swap_horiz_rounded,
-                      ),
-                    ],
+          child: AutoRefresh(
+            key: _autoRefreshKey,
+            enabled: !_formularioAbierto,
+            onRefresh: _refrescar,
+            child: pagina != null
+                ? _listado(pagina)
+                : asignacionesAsync.when(
+                    loading: () => const CargandoVista(),
+                    error: (error, _) => ErrorVista(
+                      mensaje: mensajeDeError(error),
+                      onReintentar: _refrescar,
+                    ),
+                    data: (_) => const SizedBox(),
                   ),
-                );
-              }
-
-              return RefreshIndicator(
-                color: ctTurquesa,
-                onRefresh: _refrescar,
-                child: ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-                  itemCount: lista.length,
-                  itemBuilder: (context, i) => _tarjeta(lista[i]),
-                ),
-              );
-            },
           ),
         ),
       ],
+    );
+  }
+
+  Widget _listado(Pagina<Asignacion> pagina) {
+    final asignaciones = pagina.results;
+    return RefreshIndicator(
+      color: ctTurquesa,
+      onRefresh: () =>
+          _autoRefreshKey.currentState?.refreshNow() ?? _refrescar(),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+        itemCount: asignaciones.length + 1,
+        itemBuilder: (context, i) {
+          if (asignaciones.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.only(top: 80),
+              child: VacioVista(
+                mensaje: 'No hay asignaciones para mostrar',
+                icono: Icons.swap_horiz_rounded,
+              ),
+            );
+          }
+          if (i == asignaciones.length) {
+            return BarraPaginacion(
+              paginaActual: _pagina,
+              total: pagina.count,
+              tamanoPagina: _consulta.tamanoPagina,
+              tieneAnterior: pagina.tieneAnterior,
+              tieneSiguiente: pagina.tieneSiguiente,
+              onCambiarPagina: _cambiarPagina,
+            );
+          }
+          return _tarjeta(asignaciones[i]);
+        },
+      ),
     );
   }
 
@@ -128,57 +162,66 @@ class _AsignacionesScreenState extends ConsumerState<AsignacionesScreen> {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(13),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color:
-                    (asignacion.activa ? ctTurquesa : const Color(0xFF94A3B8))
-                        .withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => context.push('/asignacion/${asignacion.id}'),
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color:
+                      (asignacion.activa ? ctTurquesa : const Color(0xFF94A3B8))
+                          .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  asignacion.activa
+                      ? Icons.swap_horiz_rounded
+                      : Icons.archive_outlined,
+                  size: 20,
+                  color: asignacion.activa
+                      ? ctTurquesa
+                      : const Color(0xFF94A3B8),
+                ),
               ),
-              child: Icon(
-                asignacion.activa
-                    ? Icons.swap_horiz_rounded
-                    : Icons.archive_outlined,
-                size: 20,
-                color: asignacion.activa ? ctTurquesa : const Color(0xFF94A3B8),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    asignacion.equipoCodigo,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      asignacion.equipoCodigo,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '$nombre$historico',
-                    style: const TextStyle(color: ctTextoSuave, fontSize: 12),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    asignacion.activa
-                        ? 'Entrega ${asignacion.fechaEntrega} · prevista ${asignacion.fechaPrevista ?? 'sin fecha'}'
-                        : 'Devuelto el ${asignacion.fechaDevolucion ?? '—'}',
-                    style: const TextStyle(color: ctTextoMudo, fontSize: 10.5),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      '$nombre$historico',
+                      style: const TextStyle(color: ctTextoSuave, fontSize: 12),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      asignacion.activa
+                          ? 'Entrega ${asignacion.fechaEntrega} · prevista ${asignacion.fechaPrevista ?? 'sin fecha'}'
+                          : 'Devuelto el ${asignacion.fechaDevolucion ?? '—'}',
+                      style: const TextStyle(
+                        color: ctTextoMudo,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            PillAsignacion(activa: asignacion.activa),
-          ],
+              const SizedBox(width: 8),
+              PillAsignacion(activa: asignacion.activa),
+            ],
+          ),
         ),
       ),
     );
@@ -194,23 +237,39 @@ class _FormularioAsignacion extends ConsumerStatefulWidget {
 }
 
 class _FormularioAsignacionState extends ConsumerState<_FormularioAsignacion> {
-  static const _filtroEquipos = EquiposFiltro();
-
+  final _busquedaController = TextEditingController();
+  final _obsEntregaController = TextEditingController();
   String? _equipoCodigo;
   int? _responsableId;
+  String _busqueda = '';
   DateTime _fechaEntrega = DateTime.now();
   DateTime? _fechaPrevista;
   bool _guardando = false;
   String? _error;
 
+  EquiposDisponiblesConsulta get _filtroEquipos =>
+      EquiposDisponiblesConsulta(busqueda: _busqueda, tamanoPagina: 100);
+
   Equipo? get _equipo {
     final codigo = _equipoCodigo;
     if (codigo == null) return null;
-    final equipos = ref.read(equiposProvider(_filtroEquipos)).valueOrNull;
-    for (final equipo in equipos ?? const <Equipo>[]) {
+    final equipos =
+        ref
+            .read(equiposDisponiblesProvider(_filtroEquipos))
+            .valueOrNull
+            ?.results ??
+        const <Equipo>[];
+    for (final equipo in equipos) {
       if (equipo.codigo == codigo) return equipo;
     }
     return null;
+  }
+
+  @override
+  void dispose() {
+    _busquedaController.dispose();
+    _obsEntregaController.dispose();
+    super.dispose();
   }
 
   Future<void> _elegirFecha({required bool entrega}) async {
@@ -245,14 +304,13 @@ class _FormularioAsignacionState extends ConsumerState<_FormularioAsignacion> {
       return;
     }
     final equipos =
-        ref.read(equiposProvider(_filtroEquipos)).valueOrNull ??
+        ref
+            .read(equiposDisponiblesProvider(_filtroEquipos))
+            .valueOrNull
+            ?.results ??
         const <Equipo>[];
     final equipoDisponible = equipos.any(
-      (candidato) =>
-          candidato.codigo == equipo.codigo &&
-          candidato.estado == EstadoEquipo.operativo &&
-          candidato.disponible &&
-          !candidato.asignacionActiva,
+      (candidato) => candidato.codigo == equipo.codigo,
     );
     if (!equipoDisponible) {
       setState(() => _error = 'El equipo ya no está disponible.');
@@ -294,6 +352,7 @@ class _FormularioAsignacionState extends ConsumerState<_FormularioAsignacion> {
             fechaPrevista: _fechaPrevista == null
                 ? null
                 : _fechaISO(_fechaPrevista!),
+            obsEntrega: _obsEntregaController.text.trim(),
           );
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
@@ -315,166 +374,201 @@ class _FormularioAsignacionState extends ConsumerState<_FormularioAsignacion> {
 
   @override
   Widget build(BuildContext context) {
-    final equiposAsync = ref.watch(equiposProvider(_filtroEquipos));
+    final equiposAsync = ref.watch(equiposDisponiblesProvider(_filtroEquipos));
     final solicitantesAsync = ref.watch(solicitantesActivosProvider);
 
     return AlertDialog(
       title: const Text('Nueva asignación'),
       content: SizedBox(
         width: 560,
-        child: equiposAsync.when(
-          loading: () => const CargandoVista(),
-          error: (error, _) => ErrorVista(
-            mensaje: error.toString(),
-            onReintentar: () {
-              ref.invalidate(equiposProvider(_filtroEquipos));
-              ref.invalidate(solicitantesActivosProvider);
-            },
-          ),
-          data: (todosLosEquipos) => solicitantesAsync.when(
-            loading: () => const CargandoVista(),
-            error: (error, _) => ErrorVista(
-              mensaje: error.toString(),
-              onReintentar: () {
-                ref.invalidate(equiposProvider(_filtroEquipos));
-                ref.invalidate(solicitantesActivosProvider);
-              },
-            ),
-            data: (solicitantes) {
-              final equipos = todosLosEquipos
-                  .where(
-                    (equipo) =>
-                        equipo.estado == EstadoEquipo.operativo &&
-                        equipo.disponible &&
-                        !equipo.asignacionActiva,
-                  )
-                  .toList();
-              final equipo = _equipo;
-              final responsables = equipo == null
-                  ? const <UsuarioApp>[]
-                  : solicitantes
-                        .where(
-                          (usuario) =>
-                              solicitantePuedeResponsabilizar(usuario, equipo),
-                        )
-                        .toList();
-              final responsableSeleccionado =
-                  responsables.any((usuario) => usuario.id == _responsableId)
-                  ? _responsableId
-                  : null;
-
-              return SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: _equipoCodigo,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Equipo disponible',
-                        prefixIcon: Icon(Icons.devices_rounded),
-                      ),
-                      items: [
-                        for (final equipo in equipos)
-                          DropdownMenuItem(
-                            value: equipo.codigo,
-                            child: Text(
-                              '${equipo.codigo} · ${equipo.descripcion}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: _guardando
-                          ? null
-                          : (codigo) => setState(() {
-                              _equipoCodigo = codigo;
-                              _responsableId = null;
-                              _error = null;
-                            }),
-                    ),
-                    if (equipos.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 10),
-                        child: Text(
-                          'No hay equipos operativos disponibles.',
-                          style: TextStyle(color: ctAviso, fontSize: 12),
-                        ),
-                      ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<int>(
-                      key: ValueKey('$_equipoCodigo-$responsableSeleccionado'),
-                      initialValue: responsableSeleccionado,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Solicitante responsable',
-                        prefixIcon: Icon(Icons.person_outline_rounded),
-                      ),
-                      items: [
-                        for (final usuario in responsables)
-                          DropdownMenuItem(
-                            value: usuario.id,
-                            child: Text(
-                              '${usuario.nombre} (@${usuario.username})',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: _guardando
-                          ? null
-                          : (id) => setState(() {
-                              _responsableId = id;
-                              _error = null;
-                            }),
-                    ),
-                    if (equipo != null && responsables.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Text(
-                          equipo.facultadNombre.isEmpty
-                              ? 'El equipo no tiene facultad asignada.'
-                              : 'No hay solicitantes activos en ${equipo.facultadNombre}.',
-                          style: const TextStyle(color: ctAviso, fontSize: 12),
-                        ),
-                      ),
-                    const SizedBox(height: 14),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Fecha de entrega'),
-                      subtitle: Text(_fechaVisible(_fechaEntrega)),
-                      trailing: const Icon(Icons.calendar_month_rounded),
-                      onTap: _guardando
-                          ? null
-                          : () => _elegirFecha(entrega: true),
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Devolución prevista (opcional)'),
-                      subtitle: Text(
-                        _fechaPrevista == null
-                            ? 'Sin fecha'
-                            : _fechaVisible(_fechaPrevista!),
-                      ),
-                      trailing: const Icon(Icons.calendar_month_rounded),
-                      onTap: _guardando
-                          ? null
-                          : () => _elegirFecha(entrega: false),
-                    ),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            color: ctPeligro,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ),
-                  ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _busquedaController,
+                enabled: !_guardando,
+                decoration: const InputDecoration(
+                  labelText: 'Buscar equipo disponible',
+                  prefixIcon: Icon(Icons.search_rounded),
                 ),
-              );
-            },
+                onChanged: (valor) => setState(() {
+                  _busqueda = valor.trim();
+                  _equipoCodigo = null;
+                  _responsableId = null;
+                }),
+              ),
+              const SizedBox(height: 12),
+              equiposAsync.when(
+                loading: () => const CargandoVista(),
+                error: (error, _) => ErrorVista(
+                  mensaje: mensajeDeError(error),
+                  onReintentar: () {
+                    ref.invalidate(equiposDisponiblesProvider(_filtroEquipos));
+                    ref.invalidate(solicitantesActivosProvider);
+                  },
+                ),
+                data: (todosLosEquipos) => solicitantesAsync.when(
+                  loading: () => const CargandoVista(),
+                  error: (error, _) => ErrorVista(
+                    mensaje: mensajeDeError(error),
+                    onReintentar: () {
+                      ref.invalidate(
+                        equiposDisponiblesProvider(_filtroEquipos),
+                      );
+                      ref.invalidate(solicitantesActivosProvider);
+                    },
+                  ),
+                  data: (solicitantes) {
+                    final equipos = todosLosEquipos.results;
+                    final equipo = _equipo;
+                    final responsables = equipo == null
+                        ? const <UsuarioApp>[]
+                        : solicitantes
+                              .where(
+                                (usuario) => solicitantePuedeResponsabilizar(
+                                  usuario,
+                                  equipo,
+                                ),
+                              )
+                              .toList();
+                    final responsableSeleccionado =
+                        responsables.any(
+                          (usuario) => usuario.id == _responsableId,
+                        )
+                        ? _responsableId
+                        : null;
+
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: _equipoCodigo,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Equipo disponible',
+                            prefixIcon: Icon(Icons.devices_rounded),
+                          ),
+                          items: [
+                            for (final equipo in equipos)
+                              DropdownMenuItem(
+                                value: equipo.codigo,
+                                child: Text(
+                                  '${equipo.codigo} · ${equipo.descripcion}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: _guardando
+                              ? null
+                              : (codigo) => setState(() {
+                                  _equipoCodigo = codigo;
+                                  _responsableId = null;
+                                  _error = null;
+                                }),
+                        ),
+                        if (equipos.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 10),
+                            child: Text(
+                              'No hay equipos operativos disponibles.',
+                              style: TextStyle(color: ctAviso, fontSize: 12),
+                            ),
+                          ),
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<int>(
+                          key: ValueKey(
+                            '$_equipoCodigo-$responsableSeleccionado',
+                          ),
+                          initialValue: responsableSeleccionado,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Solicitante responsable',
+                            prefixIcon: Icon(Icons.person_outline_rounded),
+                          ),
+                          items: [
+                            for (final usuario in responsables)
+                              DropdownMenuItem(
+                                value: usuario.id,
+                                child: Text(
+                                  '${usuario.nombre} (@${usuario.username})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: _guardando
+                              ? null
+                              : (id) => setState(() {
+                                  _responsableId = id;
+                                  _error = null;
+                                }),
+                        ),
+                        if (equipo != null && responsables.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(
+                              equipo.facultadNombre.isEmpty
+                                  ? 'El equipo no tiene facultad asignada.'
+                                  : 'No hay solicitantes activos en ${equipo.facultadNombre}.',
+                              style: const TextStyle(
+                                color: ctAviso,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 14),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Fecha de entrega'),
+                          subtitle: Text(_fechaVisible(_fechaEntrega)),
+                          trailing: const Icon(Icons.calendar_month_rounded),
+                          onTap: _guardando
+                              ? null
+                              : () => _elegirFecha(entrega: true),
+                        ),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Devolución prevista (opcional)'),
+                          subtitle: Text(
+                            _fechaPrevista == null
+                                ? 'Sin fecha'
+                                : _fechaVisible(_fechaPrevista!),
+                          ),
+                          trailing: const Icon(Icons.calendar_month_rounded),
+                          onTap: _guardando
+                              ? null
+                              : () => _elegirFecha(entrega: false),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _obsEntregaController,
+                          enabled: !_guardando,
+                          minLines: 2,
+                          maxLines: 4,
+                          decoration: const InputDecoration(
+                            labelText: 'Observaciones de entrega (opcional)',
+                            alignLabelWithHint: true,
+                          ),
+                        ),
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              _error!,
+                              style: const TextStyle(
+                                color: ctPeligro,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),

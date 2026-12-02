@@ -2,7 +2,7 @@ from io import StringIO
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from apps.asignaciones.models import Asignacion
@@ -13,6 +13,7 @@ from apps.usuarios.models import Usuario
 from .context_processors import ti_user
 
 
+@override_settings(DEBUG=True)
 class SeedDemoTests(TestCase):
     def test_seed_demo_crea_datos_y_es_idempotente(self):
         call_command("seed_demo", verbosity=0)
@@ -119,8 +120,22 @@ class SolicitanteContextTests(TestCase):
         self.assertEqual(contexto["facultades"], [])
 
 
+@override_settings(
+    DEBUG=False,
+    TESTING=False,
+    SECRET_KEY="clave-de-prueba-" * 6,
+    ALLOWED_HOSTS=["testserver"],
+    SECURE_SSL_REDIRECT=True,
+    SECURE_COOKIES=True,
+    SECURE_HSTS_SECONDS=31536000,
+    SECURE_HSTS_INCLUDE_SUBDOMAINS=True,
+    SECURE_HSTS_PRELOAD=True,
+)
 class ProductionSafetyTests(TestCase):
-    @override_settings(DEBUG=False)
+    def test_seed_demo_se_rechaza_en_produccion(self):
+        with self.assertRaises(CommandError):
+            call_command("seed_demo", verbosity=0)
+
     def test_check_production_rechaza_password_demo(self):
         Usuario.objects.create_user(
             username="demo_produccion",
@@ -130,7 +145,15 @@ class ProductionSafetyTests(TestCase):
         with self.assertRaises(CommandError):
             call_command("check_production", stdout=StringIO())
 
-    @override_settings(DEBUG=False)
+    def test_check_production_rechaza_password_de_solicitante_demo(self):
+        Usuario.objects.create_user(
+            username="solicitante_demo",
+            password="sol123",
+            rol=Usuario.Rol.SOLICITANTE,
+        )
+        with self.assertRaises(CommandError):
+            call_command("check_production", stdout=StringIO())
+
     def test_check_production_acepta_password_unica(self):
         Usuario.objects.create_superuser(
             username="admin_produccion",
@@ -141,6 +164,39 @@ class ProductionSafetyTests(TestCase):
         output = StringIO()
         call_command("check_production", stdout=output)
         self.assertIn("Producción segura", output.getvalue())
+
+    def test_produccion_envia_cabeceras_de_seguridad(self):
+        response = self.client.get(reverse("home"), secure=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers["Strict-Transport-Security"],
+            "max-age=31536000; includeSubDomains; preload",
+        )
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+
+    def test_produccion_rechaza_host_no_permitido(self):
+        response = self.client.get(
+            reverse("home"), secure=True, HTTP_HOST="no-autorizado.example"
+        )
+        self.assertEqual(response.status_code, 400)
+
+
+@override_settings(SERVE_API_DOCS=False)
+class ApiDocumentationVisibilityTests(SimpleTestCase):
+    def test_documentacion_oculta_en_produccion(self):
+        for nombre in ("api-schema", "api-docs", "api-redoc"):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(
+                    self.client.get(reverse(nombre)).status_code, 404
+                )
+
+    @override_settings(SERVE_API_DOCS=True)
+    def test_documentacion_se_puede_habilitar_explicitamente(self):
+        for nombre in ("api-schema", "api-docs", "api-redoc"):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(
+                    self.client.get(reverse(nombre)).status_code, 200
+                )
 
 
 class AdminSmokeTests(TestCase):

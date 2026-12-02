@@ -24,10 +24,11 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 
 final authGatewayProvider = Provider<AuthGateway>((ref) {
   return AuthRepository(
-    api: ref.watch(apiClientProvider),
-    storage: ref.watch(tokenStorageProvider),
+    ref.watch(apiClientProvider),
+    ref.watch(tokenStorageProvider),
   );
 });
 
-final authControllerProvider =
-    NotifierProvider<AuthController, AuthState>(AuthController.new);
+final authControllerProvider = NotifierProvider<AuthController, AuthState>(
+  AuthController.new,
+);

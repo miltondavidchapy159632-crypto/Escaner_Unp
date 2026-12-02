@@ -26,6 +26,6 @@ Estas copias permiten ejecutar la demo sin conexión a internet. No editar los a
 - jQuery: MIT — https://jquery.org/license/
 - DataTables: MIT — https://datatables.net/license/mit
 - JsBarcode: MIT — https://github.com/lindell/JsBarcode/blob/master/MIT-LICENSE.txt
-- ZXing: MIT según metadatos npm; se conserva el `LICENSE.txt` Apache-2.0 incluido en la distribución — https://github.com/zxing-js/library
+- ZXing: Apache-2.0 según el `LICENSE.txt` incluido en la distribución — https://github.com/zxing-js/library
 
 Las licencias pertenecen a sus autores originales. Estas copias se incluyen únicamente para el funcionamiento académico del proyecto.

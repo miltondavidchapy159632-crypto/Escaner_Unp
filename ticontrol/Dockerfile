@@ -20,8 +20,7 @@ COPY --chown=ticontrol:ticontrol . .
 USER ticontrol
 
 # Los estáticos deben existir en la imagen; WhiteNoise los sirve comprimidos.
-RUN DJANGO_SECRET_KEY=collectstatic-build-only \
-    python manage.py collectstatic --noinput
+RUN DJANGO_DEBUG=True python manage.py collectstatic --noinput
 
 EXPOSE 8000
 

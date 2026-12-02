@@ -1,5 +1,6 @@
 """Configuración de Django para Control TI."""
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -35,6 +36,7 @@ SECRET_KEY = os.getenv(
     "dev-insecure-cambia-esta-clave-antes-de-publicar",
 )
 DEBUG = env_bool("DJANGO_DEBUG", True)
+TESTING = env_bool("DJANGO_TESTING", "test" in sys.argv[1:])
 RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
@@ -47,15 +49,44 @@ if RENDER_EXTERNAL_HOSTNAME:
     if render_origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(render_origin)
 
+CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")
+CORS_ALLOWED_ORIGIN_REGEXES = (
+    [r"^http://(?:localhost|127\.0\.0\.1):\d+$"] if DEBUG else []
+)
+if "*" in CORS_ALLOWED_ORIGINS:
+    raise ImproperlyConfigured(
+        "DJANGO_CORS_ALLOWED_ORIGINS debe listar orígenes explícitos."
+    )
+CORS_ALLOW_CREDENTIALS = False
+CORS_URLS_REGEX = r"^/api/.*$"
+
 if not DEBUG:
-    if not SECRET_KEY or SECRET_KEY.startswith("dev-insecure"):
+    if (
+        len(SECRET_KEY) < 50
+        or SECRET_KEY.startswith("dev-insecure")
+        or SECRET_KEY in {"cambia-esta-clave-por-una-aleatoria"}
+    ):
         raise ImproperlyConfigured(
-            "Define DJANGO_SECRET_KEY en .env antes de ejecutar con DEBUG=False."
+            "Define un DJANGO_SECRET_KEY aleatorio de al menos 50 caracteres "
+            "antes de ejecutar con DEBUG=False."
         )
-    if not ALLOWED_HOSTS:
+    if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
         raise ImproperlyConfigured(
-            "Define DJANGO_ALLOWED_HOSTS antes de ejecutar con DEBUG=False."
+            "DJANGO_ALLOWED_HOSTS debe listar dominios explícitos en producción."
         )
+    if not CSRF_TRUSTED_ORIGINS:
+        raise ImproperlyConfigured(
+            "Define DJANGO_CSRF_TRUSTED_ORIGINS antes de ejecutar con DEBUG=False."
+        )
+    if any(
+        not origin.startswith("https://") or "*" in origin
+        for origin in CSRF_TRUSTED_ORIGINS
+    ):
+        raise ImproperlyConfigured(
+            "DJANGO_CSRF_TRUSTED_ORIGINS debe usar orígenes HTTPS explícitos."
+        )
+
+SERVE_API_DOCS = env_bool("DJANGO_SERVE_API_DOCS", DEBUG)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -66,6 +97,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",
+    "corsheaders",
     "drf_spectacular",
     "drf_spectacular_sidecar",
     "apps.core",
@@ -78,6 +110,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -153,7 +186,7 @@ SPECTACULAR_SETTINGS = {
         "sesión de Django y CSRF; Flutter usa JWT con Authorization: Bearer. "
         "Los listados admiten paginación y filtros opt-in."
     ),
-    "VERSION": "2.0.0",
+    "VERSION": "3.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "SWAGGER_UI_DIST": "SIDECAR",
     "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
@@ -256,3 +289,13 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool(
 SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", not DEBUG)
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
+
+if not DEBUG:
+    if not SECURE_SSL_REDIRECT or not SECURE_COOKIES:
+        raise ImproperlyConfigured(
+            "Producción requiere SECURE_SSL_REDIRECT y cookies Secure."
+        )
+    if SECURE_HSTS_SECONDS < 31_536_000:
+        raise ImproperlyConfigured(
+            "Producción requiere SECURE_HSTS_SECONDS de al menos un año."
+        )

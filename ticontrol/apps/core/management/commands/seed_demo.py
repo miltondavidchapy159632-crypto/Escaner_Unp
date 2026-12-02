@@ -7,7 +7,8 @@ estado reproducible.
 from collections import Counter
 from datetime import date
 
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.asignaciones.models import Asignacion
@@ -448,6 +449,11 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if not settings.DEBUG and not settings.TESTING:
+            raise CommandError(
+                "seed_demo solo puede ejecutarse con DJANGO_DEBUG=True en una "
+                "base de demostración o pruebas aislada; nunca en producción."
+            )
         with transaction.atomic():
             if options["reset"]:
                 self._reset()

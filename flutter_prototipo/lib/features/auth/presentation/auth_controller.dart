@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ticontrol_flutter/core/providers.dart';
 import 'package:ticontrol_flutter/features/auth/data/auth_repository.dart';
 import 'package:ticontrol_flutter/features/auth/domain/auth_state.dart';
+import 'package:ticontrol_flutter/shared/models/models.dart';
 
 class AuthController extends Notifier<AuthState> {
   bool _descartado = false;
@@ -52,6 +53,11 @@ class AuthController extends Notifier<AuthState> {
       if (_descartado) return;
       state = AuthState.unauthenticated(error: mensajeDeError(error));
     }
+  }
+
+  void actualizarUsuario(UsuarioApp usuario) {
+    if (_descartado || state.status != AuthStatus.authenticated) return;
+    state = AuthState.authenticated(usuario);
   }
 
   Future<void> cerrarSesion() async {

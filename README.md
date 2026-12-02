@@ -8,19 +8,21 @@ navegador. Además, `flutter_prototipo/` contiene el cliente Flutter para
 Android, Windows y Web, conectado a la misma API mediante JWT y almacenamiento
 seguro de tokens.
 
-> **Estado:** versión 2.0 implementada y documentada (28/11/2026).
-> El administrador gestiona facultades, equipos, asignaciones, usuarios y
-> solicitudes; el técnico consulta y registra mantenimientos dentro de sus
-> coberturas; el solicitante consulta su facultad, sus equipos asignados y sus
-> solicitudes. Las asignaciones apuntan directamente a un usuario solicitante
-> activo de la misma facultad y conservan un nombre histórico. La demo funciona
-> con Docker, los datos son compartidos entre navegadores, las etiquetas Code128
-> se imprimen desde la interfaz y el flujo crítico se ejecuta con Playwright. La
-> configuración de Render/Gunicorn/WhiteNoise está preparada; la evidencia de
-> respaldo y capturas existente es histórica y debe repetirse. La publicación
-> HTTPS pública queda pendiente de conectar el repositorio a una cuenta de
-> Render. Ver [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md) (contexto histórico) y
-> [`DOCUMENTOS/CHECKLIST-PRODUCCION.md`](DOCUMENTOS/CHECKLIST-PRODUCCION.md).
+> **Estado:** versión 3.0.0+3 del cliente Flutter consolidada localmente
+> (02/12/2026), sobre el backend v2.0 refactorizado. El administrador gestiona
+> facultades, equipos, asignaciones, usuarios y solicitudes; el técnico consulta
+> y registra mantenimientos dentro de sus coberturas; el solicitante consulta
+> su facultad, sus equipos asignados y sus solicitudes. Las asignaciones apuntan
+> directamente a un usuario solicitante activo de la misma facultad y conservan
+> un nombre histórico. La sincronización Flutter es de 10 segundos. Se
+> verificaron 52 pruebas Flutter, 171 pruebas Django, 10 E2E web y 11 E2E de
+> Flutter Web con capturas; el build Web terminó correctamente. Android,
+> Windows, dispositivos físicos, respaldo productivo, publicación HTTPS y
+> aprobación formal siguen pendientes. La publicación HTTPS pública queda
+> pendiente de conectar el repositorio a una cuenta externa.
+> Ver [plan de entrega](DOCUMENTOS/CHECKLIST-ENTREGA-FLUTTER.md),
+> [notas de versión](DOCUMENTOS/NOTAS-VERSION-3.0.0.md) y
+> [checklist de producción](DOCUMENTOS/CHECKLIST-PRODUCCION.md).
 
 ---
 
@@ -127,7 +129,9 @@ La autorización real se aplica en el servidor: el frontend oculta controles,
 pero la API devuelve `403` si el rol no autoriza la operación.
 
 - **Documentación:** OpenAPI interactivo en `/api/docs/`, esquema en
-  `/api/schema/` y Redoc en `/api/redoc/`.
+  `/api/schema/` y Redoc en `/api/redoc/`. Están disponibles en desarrollo y se
+  ocultan en producción salvo que `DJANGO_SERVE_API_DOCS=True` se configure de
+  forma explícita.
 
 ## 3. Inicio rápido con Docker
 
@@ -265,6 +269,13 @@ docker compose exec web python manage.py spectacular --file /tmp/schema.yml --va
 docker compose exec web python manage.py makemigrations --check --dry-run
 ```
 
+La paridad entre OpenAPI y las rutas del cliente Flutter se verifica desde la
+raíz del repositorio, porque necesita leer `flutter_prototipo/`:
+
+```powershell
+python ticontrol/scripts/check_flutter_api_parity.py
+```
+
 La suite de Django cubre login/logout, CSRF, JWT con refresh rotativo y
 blacklist, bloqueo por intentos fallidos, protección de páginas, consistencia
 entre dos clientes, permisos por rol y facultad, filtro de mantenimientos por
@@ -282,18 +293,13 @@ sintética, acceso con correo institucional y perfil recordado:
 
 ```powershell
 npm ci
-npx playwright install chromium   # en Linux; en Windows se usa Edge por defecto
-npm run test:e2e
+npm run test:e2e:isolated
 ```
 
-El servidor demo debe estar activo en `http://127.0.0.1:8000` o Playwright
-puede iniciarlo si Python y la base de datos están disponibles. Para dejar la
-demo limpia después de las pruebas:
-
-```powershell
-cd ticontrol
-docker compose run --rm web python manage.py seed_demo --reset
-```
+El runner aislado crea una base SQLite temporal, carga la demo sintética y
+levanta Django en `http://127.0.0.1:8123`; elimina la base al finalizar. Las
+E2E rechazan los puertos 8000 (datos reales) y 8010 (demo persistente). No es
+necesario reiniciar la demo ni ejecutar `seed_demo --reset` sobre datos reales.
 
 ### Prototipo Flutter
 
@@ -304,18 +310,45 @@ cd flutter_prototipo
 flutter pub get
 flutter analyze
 flutter test
-flutter build web --release
+flutter build web --release --dart-define=APP_ENV=demo
+
+# Desde la raíz del repositorio
+cd ..
+npm run test:flutter:isolated
+python ticontrol/scripts/run_flutter_e2e.py
 ```
+
+La integración Flutter con WebDriver (`npm run test:flutter:isolated`) usa
+`flutter drive` en Edge/Chrome headless, levanta Django en
+`http://127.0.0.1:8123`, Flutter Web en el puerto 8124 y el WebDriver en el
+puerto 4444, y elimina la base temporal al finalizar. Requiere
+`msedgedriver` o `chromedriver` compatible en `PATH`, o las variables
+`MSEDGEDRIVER`/`CHROMEDRIVER` con la ruta del ejecutable. Cubre login y menús
+de los tres roles, inventario compartido y propagación de un cambio externo al
+perfil dentro del ciclo de 10 segundos.
+
+La aceptación E2E de Flutter Web (`python ticontrol/scripts/run_flutter_e2e.py`)
+crea una SQLite temporal, levanta Django en `http://127.0.0.1:8124`, publica el
+build estático en `http://127.0.0.1:8130` y ejecuta 11 recorridos Playwright con
+Edge, incluidas capturas en `DOCUMENTOS/capturas/flutter/`. Con `--skip-build`
+reutiliza el build y verifica que `API_BASE_URL` esté embebida en
+`main.dart.js`. Ninguno de los dos recorridos usa los puertos 8000 (datos
+reales) ni 8010 (demo persistente).
+
+Para producción defina `APP_ENV=prod` y `API_BASE_URL` HTTPS. La configuración
+de firma Android y los requisitos de Windows están en la
+[guía de instalación y distribución](DOCUMENTOS/GUIA-INSTALACION-DISTRIBUCION.md).
 
 El bundle ID Android es `pe.edu.unp.ticontrol`. Para ejecutar en web local puede
 usarse `flutter run -d edge`; APK y Windows requieren Android SDK y Visual
-Studio con el workload “Desktop development with C++”, que no son necesarios
-para `analyze`, `test` ni el build web.
+Studio con el workload “Desktop development with C++”, además del Modo de
+desarrollador en Windows. No son necesarios para `analyze`, `test` ni el build
+web.
 
 El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta la
-suite Django con PostgreSQL de servicio, la validación de producción y
-`collectstatic`, las pruebas E2E con Chromium y `flutter analyze` +
-`flutter test` en cada push y pull request.
+suite Django con PostgreSQL de servicio, la validación de producción,
+`collectstatic`, la paridad OpenAPI/Flutter, las pruebas E2E con Chromium y
+`flutter analyze` + `flutter test` + build Web en cada push y pull request.
 
 Las capturas reales del manual se regeneran con la demo activa:
 
@@ -383,6 +416,20 @@ EScam-UNP/
   manual de la interfaz, roles, capturas reales y guion de exposición.
 - [`DOCUMENTOS/CHECKLIST-PRODUCCION.md`](DOCUMENTOS/CHECKLIST-PRODUCCION.md):
   evidencia histórica, seguridad, despliegue, respaldo y criterios de aceptación.
+- [`DOCUMENTOS/CHECKLIST-ENTREGA-FLUTTER.md`](DOCUMENTOS/CHECKLIST-ENTREGA-FLUTTER.md):
+  fases 0–9, resultados verificados y pendientes externos.
+- [`DOCUMENTOS/MANUAL-USUARIO-FLUTTER.md`](DOCUMENTOS/MANUAL-USUARIO-FLUTTER.md):
+  uso por rol, sesión, sincronización, escáner y errores.
+- [`DOCUMENTOS/GUIA-INSTALACION-DISTRIBUCION.md`](DOCUMENTOS/GUIA-INSTALACION-DISTRIBUCION.md):
+  compilación Web/Android/Windows, firma, backend y distribución.
+- [`DOCUMENTOS/GUIA-RED-PERMISOS.md`](DOCUMENTOS/GUIA-RED-PERMISOS.md):
+  red, CORS/TLS, permisos y diagnóstico.
+- [`DOCUMENTOS/INVENTARIO-ENTREGA.md`](DOCUMENTOS/INVENTARIO-ENTREGA.md),
+  [`ACTA-ACEPTACION.md`](DOCUMENTOS/ACTA-ACEPTACION.md) y
+  [`PLAN-SOPORTE-REVERSION.md`](DOCUMENTOS/PLAN-SOPORTE-REVERSION.md):
+  custodios, aceptación, respaldo y reversión.
+- [`DOCUMENTOS/LICENCIAS-DEPENDENCIAS.md`](DOCUMENTOS/LICENCIAS-DEPENDENCIAS.md):
+  licencias directas, avisos y pendientes de distribución.
 - [`PLAN-MEJORAS.md`](PLAN-MEJORAS.md): diagnóstico y fases históricas; no usar
   sus modelos de áreas/empleados como diseño vigente.
 
@@ -402,11 +449,11 @@ python manage.py createsuperuser
 python manage.py shell -c "from apps.usuarios.models import Usuario; Usuario.objects.filter(is_superuser=True).update(rol='ADMIN')"
 ```
 
-4. Verificar HTTPS, login, `/health/` y `/api/docs/`.
+4. Verificar HTTPS, login, `/health/`, cabeceras y que `/api/docs/` permanezca oculto salvo habilitación explícita.
 
 No ejecutar `seed_demo` en producción; `check_production` bloquea las
-contraseñas académicas. El plan gratuito de Render puede suspenderse y su base
-tiene vigencia limitada.
+contraseñas `admin123`, `tec123` y `sol123`. El plan gratuito de Render puede
+suspenderse y su base tiene vigencia limitada.
 
 ## 10. Respaldo y restauración
 
@@ -421,16 +468,26 @@ python scripts/backup_restore.py verify
 El respaldo queda en `backups/` (ignorado por Git) con SHA-256. La verificación
 lo restaura en una base temporal y compara filas de las tablas de aplicación,
 migraciones, tablas, restricciones e índices. La evidencia del 26/10/2026 que
-menciona áreas y empleados es histórica y no valida el esquema refactorizado;
-ejecutar una nueva verificación en un entorno aislado con PostgreSQL disponible.
-Programar `backup` a diario y `verify` semanalmente.
+menciona áreas y empleados es histórica y no valida el esquema refactorizado.
+El esquema actual se verificó el 29/11/2026 (dump de 72,2 KiB, SHA-256
+`cbbf85641de1b3f7c7df8f6f1dac4fc1e70fb5e053b718f592e80b1b43fee6bc`) y se
+repitió el 30/11/2026 (72,1 KiB, SHA-256
+`01439b55ed6d4fc4d126a1d720455681b8355a70d89bc2782e1220c39da67573`), con
+conteos y estructura coincidentes. Programar `backup` a diario y `verify`
+semanalmente en el entorno productivo.
 
-## 11. Estado de la versión 2.0
+## 11. Estado de las versiones 2.0 y 3.0.0+3
 
-La funcionalidad, las etiquetas, el escaneo extendido, la automatización
-E2E/CI y la configuración de producción están implementados. El refactor de
-responsables eliminó los modelos `Empleado`/`Area` y sus endpoints; las
-asignaciones nuevas usan la cuenta del solicitante y las antiguas conservan
-`responsable_nombre`. La publicación en Render, la verificación actual de
-pruebas y respaldo, la regeneración de capturas y de los dumps SQL aislados
-siguen pendientes.
+La funcionalidad Web/backend, las etiquetas, el escaneo extendido, la
+automatización E2E/CI y la configuración de producción están implementados. El
+refactor de responsables eliminó los modelos `Empleado`/`Area` y sus endpoints;
+las asignaciones nuevas usan la cuenta del solicitante y las antiguas conservan
+`responsable_nombre`. El cliente Flutter 3.0.0+3 cubre los flujos de los tres
+roles, sincronización de 10 segundos y configuración de release.
+
+El respaldo/restauración del esquema actual se verificó localmente en bases
+temporales y las capturas de aceptación Flutter se regeneraron con la suite E2E.
+La publicación en Render, la compilación/firma Android y Windows, el respaldo
+productivo, las pruebas físicas, la URL HTTPS y la aceptación formal siguen
+pendientes. El build Web local es una evidencia de compilación, no de
+despliegue productivo.

@@ -4,16 +4,18 @@
 
 **Fecha de verificación histórica:** 26/10/2026 (Fase 4) · 16/11/2026 (Fase 5: roles y pantalla única)
 
-**Actualización del checklist:** 28/11/2026 (refactor de responsables y tres roles)
+**Actualización del checklist:** 28/11/2026 (refactor de responsables y tres roles) · 29/11/2026 (Fases 7–9, seguridad y preparación de entrega) · 30/11/2026 (respaldo del esquema actual y mantenimiento) · 02/12/2026 (aceptación E2E de Flutter Web y paridad OpenAPI)
 
 **Entorno histórico:** Windows 11 · Docker Desktop · PostgreSQL 16 · Python 3.13 en contenedor · Edge headless para E2E local; Chromium 1.64.1 en CI.
 
-> **Estado:** la configuración de producción y el respaldo se verificaron en la
-> base anterior al refactor. La versión 2.0 elimina áreas/empleados y apunta las
-> asignaciones directamente a usuarios `SOLICITANTE`. La evidencia de respaldo,
-> pruebas y capturas que aparece abajo es histórica y debe repetirse antes de
-> desplegar. La publicación HTTPS en Render sigue pendiente de conectar el
-> repositorio a una cuenta externa; no se declara una URL sin comprobarla.
+> **Estado:** la configuración de producción y el respaldo se verificaron
+> localmente en el esquema actual, con PostgreSQL temporal y sin tocar las bases
+> reales o la demo persistente. La versión 2.0 elimina áreas/empleados y apunta
+> las asignaciones directamente a usuarios `SOLICITANTE`. El cliente Flutter
+> 3.0.0+3 y las Fases 0–7 están implementados y verificados localmente, con
+> build Web y 11 recorridos E2E aprobados. Las pruebas físicas, el respaldo
+> productivo y la publicación HTTPS siguen pendientes; no se declara una URL
+> sin comprobarla.
 
 ---
 
@@ -38,6 +40,26 @@
 | Escáner extendido | E2E con cámara sintética | ZXing se activa sin `BarcodeDetector` |
 | Roles (Fase 5) | E2E con dos sesiones en la pantalla única | El técnico no ve Asignaciones/Usuarios ni puede forzarlas por URL; solo ve sus mantenimientos; admin gestiona usuarios |
 | Capturas del manual | `npm run capture:manual` | 10 PNG en `DOCUMENTOS/capturas/` |
+
+### Evidencia local posterior (29/11–02/12/2026)
+
+| Verificación | Resultado |
+|---|---|
+| `python manage.py test` | **171 pruebas OK** en base de prueba aislada (02/12/2026) |
+| CORS de Flutter Web | **3 pruebas OK**: origen explícito, localhost en cualquier puerto y rechazo de origen no autorizado |
+| `flutter analyze` | Sin incidencias |
+| `flutter test` | **52 pruebas OK** |
+| `npm run test:e2e:isolated` | **10 pruebas OK** en SQLite temporal/puerto 8123 |
+| `python ticontrol/scripts/run_flutter_e2e.py` | **11 pruebas OK** con Flutter Web, Edge y SQLite temporal; API 8124 y build 8130 |
+| `flutter build web --release` con `API_BASE_URL` aislada | Build Web correcto; URL embebida verificada en `main.dart.js` |
+| OpenAPI y paridad Flutter | Esquema válido; **37 métodos/rutas** de Flutter presentes en OpenAPI |
+| Capturas de aceptación Flutter | **31 PNG** en `DOCUMENTOS/capturas/flutter/` |
+| Respaldo/restauración del esquema actual | Correcto en PostgreSQL temporal; dumps de 72,2 KiB y 72,1 KiB con hashes verificados (ver §2) |
+| `flutter build windows --release` | Bloqueado: falta workload C++ de Visual Studio y Modo de desarrollador |
+| Compilación Android | Bloqueada: Android SDK no configurado |
+
+Estos resultados validan código local; no sustituyen respaldo productivo,
+despliegue HTTPS, pruebas físicas ni aceptación formal.
 
 **Respaldo histórico verificado:** correspondiente al esquema anterior, con
 áreas y empleados. No es válido como evidencia del esquema actual:
@@ -71,14 +93,25 @@ está en `ticontrol/backups/` y no se versiona.
 - [x] `collectstatic` forma parte del build de Render.
 - [x] `/health/` comprueba la conexión a PostgreSQL.
 - [x] Migraciones, `check --deploy` y `check_production` antes de Gunicorn.
-- [x] `check_production` bloquea contraseñas `admin123`/`tec123` en producción.
+- [x] `check_production` bloquea contraseñas `admin123`/`tec123`/`sol123` en producción.
 - [x] `seed_demo` no se ejecuta en producción; el administrador se crea por
       Render Shell con contraseña única.
 - [x] Respaldo y restauración local verificados con hash y comparación de
       estructura en la base anterior al refactor (evidencia histórica).
-- [ ] Repetir `backup` y `verify` con el esquema v2.0 y comprobar las tablas
-      actuales: `facultades`, `usuarios`, `usuarios_facultades`, `intentos_login`,
-      `equipos`, `asignaciones`, `mantenimientos` y `solicitudes_mantenimiento`.
+- [x] `backup` y `verify` repetidos con el esquema actual en una base PostgreSQL
+      temporal creada con migraciones y `seed_demo`. Evidencia del 29/11/2026:
+      dump de 72,2 KiB, SHA-256
+      `cbbf85641de1b3f7c7df8f6f1dac4fc1e70fb5e053b718f592e80b1b43fee6bc`.
+      Repetición aislada del 30/11/2026: dump de 72,1 KiB, SHA-256
+      `01439b55ed6d4fc4d126a1d720455681b8355a70d89bc2782e1220c39da67573`.
+      Ambas restauraciones verificaron `facultades=14`, `usuarios=9`,
+      `usuarios_facultades=16`, `intentos_login=0`, `equipos=140`,
+      `asignaciones=5`, `mantenimientos=6`, `solicitudes_mantenimiento=1`,
+      `tablas=19`, `restricciones=65`, `índices=67`. Las bases y contenedores
+      temporales se eliminaron al finalizar.
+- [x] `flushexpiredtokens` preparado en el arranque de `render.yaml`. El cron
+      diario es opcional mediante [`render.cron.example.yaml`](../render.cron.example.yaml),
+      requiere plan de pago de Render y no se activa sin aprobación de costo.
 - [x] Secretos fuera de Git (`.env` y variables de Render).
 - [ ] URL HTTPS pública verificada. **Pendiente de cuenta Render/repositorio remoto.**
 - [ ] Separar el rol de migración (DDL) del rol de ejecución (DML) para una
@@ -110,11 +143,12 @@ python manage.py shell -c "from apps.usuarios.models import Usuario; Usuario.obj
 ```text
 https://<servicio>.onrender.com/health/     -> 200 {"status":"ok"}
 https://<servicio>.onrender.com/            -> login
-https://<servicio>.onrender.com/api/docs/   -> Swagger UI
+https://<servicio>.onrender.com/api/docs/   -> 404 en producción (salvo habilitación explícita)
 ```
 
 7. Registrar la URL verificada en `README.md`, `PLAN-MEJORAS.md` y este
-   checklist.
+   checklist. La documentación OpenAPI debe responder `404` en producción
+   salvo que se habilite expresamente para un caso autorizado.
 
 **Nota Render free:** el servicio puede suspenderse por inactividad y la base
 gratuita tiene vencimiento. Para la exposición, verificar el estado el mismo
@@ -130,13 +164,14 @@ día o usar la demo local con Docker.
 | Técnico recibe `403` al crear equipo por API | Cumple; comprobado en navegador y API. |
 | Código duplicado devuelve `400` | Cumple; mensaje dentro del modal. |
 | Escáner devuelve `404` para código inexistente | Cumple; alerta controlada. |
-| Asignación, devolución y mantenimiento actualizan PostgreSQL | Cumplía en la suite anterior; repetir con responsable directo. |
-| Una asignación nueva exige solicitante activo de la misma facultad | Pendiente de verificación post-refactor. |
-| Asignación histórica sin cuenta conserva nombre y `responsableId: null` | Pendiente de verificación post-refactor. |
+| Asignación, devolución y mantenimiento actualizan la API | Cumple en E2E Flutter 02/03; verificación productiva con PostgreSQL pendiente. |
+| Una asignación nueva exige solicitante activo de la misma facultad | Cumple; prueba automatizada de API con rechazo `400`. |
+| Asignación histórica sin cuenta conserva nombre y `responsableId: null` | Cumple; prueba automatizada de API y listado. |
 | Etiqueta Code128 imprimible y legible | Cumple; ZXing decodifica el SVG generado. |
-| Cámara con `BarcodeDetector`/ZXing sin romper USB/manual | Cumple; E2E con cámara sintética. |
+| Cámara con `BarcodeDetector`/ZXing sin romper USB/manual | Cumple en la interfaz web; escáner manual Flutter cubierto por E2E 04. |
 | Sin dependencias CDN para la interfaz | Cumple; assets vendorizados. |
-| Documentación OpenAPI | Cumple; esquema validado. |
+| Documentación OpenAPI | Cumple; esquema validado y paridad de 37 rutas Flutter. |
+| Aceptación E2E Flutter Web | Cumple; 11 recorridos aprobados con capturas en `DOCUMENTOS/capturas/flutter/`. |
 | CI con PostgreSQL y Playwright | Cumple en el workflow; ejecución remota pendiente de push. |
 | Respaldo restaurado en entorno de prueba | Cumple localmente. |
 | Manual actualizado con capturas reales y guion | Cumple. |
@@ -161,13 +196,17 @@ día o usar la demo local con Docker.
 
 | Elemento | Estado |
 |---|---|
-| Fases 0–3 | Completadas y verificadas. |
+| Fases 0–7 | Completadas y verificadas localmente, con aceptación E2E de Flutter Web. |
 | Implementación Fase 4 | Completada y verificada localmente en el esquema anterior. |
-| Refactor v2.0 | Implementado; verificación y respaldo actuales pendientes. |
+| Refactor v2.0 | Implementado y verificado localmente con el esquema actual. |
 | Publicación HTTPS | Pendiente de credenciales externas. |
-| Manual y capturas | Documentación actualizada el 28/11/2026; capturas por regenerar. |
+| Manual y capturas | Documentación actualizada el 02/12/2026; 31 capturas E2E en `DOCUMENTOS/capturas/flutter/`. |
+| Aprobación formal | Pendiente de firma del acta por los responsables. |
 
-**Siguiente acción:** repetir las pruebas y el respaldo con el esquema v2.0 en
-un entorno aislado; después conectar el repositorio a GitHub y ejecutar el
-Blueprint de Render. Registrar la URL pública solo tras comprobar `/health/`,
-login, `/api/docs/` y cabeceras HTTPS.
+**Siguiente acción:** completar SDK/Modo de desarrollador y firma, repetir las
+pruebas físicas y el respaldo en el entorno productivo; después conectar el
+repositorio a GitHub y ejecutar el Blueprint de Render. Registrar la URL
+pública solo tras comprobar `/health/`, login, cabeceras HTTPS y que la
+documentación API esté oculta según la decisión de producción. Los manuales,
+formatos de aceptación y el plan de soporte/reversión están en
+[CHECKLIST-ENTREGA-FLUTTER.md](CHECKLIST-ENTREGA-FLUTTER.md).

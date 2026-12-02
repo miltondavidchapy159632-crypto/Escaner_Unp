@@ -14,7 +14,7 @@ abstract interface class TokenStorage {
 /// iOS/macOS Keychain y Web WebCrypto + localStorage.
 class SecureTokenStorage implements TokenStorage {
   SecureTokenStorage({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage();
 
   final FlutterSecureStorage _storage;
 
@@ -44,9 +44,7 @@ class SecureTokenStorage implements TokenStorage {
 
 /// Implementación en memoria para pruebas y previsualizaciones sin disco.
 class MemoryTokenStorage implements TokenStorage {
-  MemoryTokenStorage({String? access, String? refresh})
-      : _access = access,
-        _refresh = refresh;
+  MemoryTokenStorage([this._access, this._refresh]);
 
   String? _access;
   String? _refresh;

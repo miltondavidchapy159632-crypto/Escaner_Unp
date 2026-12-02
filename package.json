@@ -5,6 +5,8 @@
   "description": "Pruebas E2E Playwright del Sistema de Control TI",
   "scripts": {
     "test:e2e": "playwright test",
+    "test:e2e:isolated": "python ticontrol/scripts/run_e2e_isolated.py",
+    "test:flutter:isolated": "python ticontrol/scripts/run_flutter_integration_isolated.py",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:report": "playwright show-report",
     "capture:manual": "node tests/screenshots/capture.cjs"

@@ -6,10 +6,14 @@ Uso (desde `ticontrol/`, con el servicio `db` activo):
     python scripts/backup_restore.py backup
     python scripts/backup_restore.py verify
     python scripts/backup_restore.py verify backups/ticontrol-....dump
+    python scripts/backup_restore.py backup --database ticontrol_ensayo
+    python scripts/backup_restore.py verify --database ticontrol_ensayo
 
 `backup` crea un archivo custom de `pg_dump`, su SHA-256 y un nombre fechado.
 `verify` restaura el respaldo en una base temporal, compara filas y estructura,
-y elimina la base temporal al terminar. No imprime contraseñas.
+y elimina la base temporal al terminar. `--database` permite ensayar con una
+base distinta de `POSTGRES_DB`; la verificación compara contra esa misma base.
+No imprime contraseñas.
 """
 from __future__ import annotations
 
@@ -80,14 +84,19 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def create_backup(output: Path | None = None) -> Path:
+def create_backup(
+    output: Path | None = None,
+    database: str | None = None,
+) -> Path:
     BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
     target = output or BACKUPS_DIR / f"ticontrol-{utc_stamp()}.dump"
     target = target.resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
 
+    source_database = database or current_database()
+    safe_source = shlex.quote(source_database)
     dump = run_compose(
-        'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" '
+        f'pg_dump -U "$POSTGRES_USER" -d {safe_source} '
         "--format=custom --compress=9 --no-owner --no-privileges"
     ).stdout
     if not dump:
@@ -98,9 +107,13 @@ def create_backup(output: Path | None = None) -> Path:
     checksum_path = target.with_name(f"{target.name}.sha256")
     checksum_path.write_text(f"{digest}  {target.name}\n", encoding="utf-8")
 
+    print(f"Base de origen: {source_database}")
     print(f"Respaldo creado: {target} ({len(dump) / 1024:.1f} KiB)")
     print(f"SHA-256: {digest}")
-    print(f"Verificación: python scripts/backup_restore.py verify {target}")
+    print(
+        "Verificación: python scripts/backup_restore.py verify "
+        f"{target} --database {source_database}"
+    )
     return target
 
 
@@ -171,7 +184,7 @@ def metrics(database: str) -> dict[str, str]:
     return result
 
 
-def verify_backup(backup: Path) -> None:
+def verify_backup(backup: Path, database: str | None = None) -> None:
     backup = backup.resolve()
     if not backup.is_file():
         raise SystemExit(f"No existe el respaldo: {backup}")
@@ -182,8 +195,9 @@ def verify_backup(backup: Path) -> None:
 
     print(f"Respaldo: {backup} ({backup.stat().st_size / 1024:.1f} KiB)")
     print(f"SHA-256 verificado: {digest}")
+    source_database = database or current_database()
+    print(f"Base de origen: {source_database}")
     print("Comparando métricas de origen y restauración ...")
-    source_database = current_database()
     source_metrics = metrics(source_database)
 
     create_sql = f'CREATE DATABASE "{temp_database}"'
@@ -246,6 +260,10 @@ def main() -> None:
         type=Path,
         help="Ruta del respaldo (por defecto backups/ticontrol-<fecha>.dump)",
     )
+    backup_parser.add_argument(
+        "--database",
+        help="Base a respaldar (por defecto POSTGRES_DB del contenedor)",
+    )
 
     verify_parser = subparsers.add_parser(
         "verify", help="Restaurar en una base temporal y comparar"
@@ -256,12 +274,16 @@ def main() -> None:
         type=Path,
         help="Respaldo a verificar (por defecto el más reciente)",
     )
+    verify_parser.add_argument(
+        "--database",
+        help="Base de origen para comparar (por defecto POSTGRES_DB)",
+    )
 
     args = parser.parse_args()
     if args.command == "backup":
-        create_backup(args.output)
+        create_backup(args.output, args.database)
     else:
-        verify_backup(args.backup or latest_backup())
+        verify_backup(args.backup or latest_backup(), args.database)
 
 
 if __name__ == "__main__":

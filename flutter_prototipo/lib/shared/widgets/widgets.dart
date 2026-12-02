@@ -3,14 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ticontrol_flutter/core/theme/theme.dart';
 import 'package:ticontrol_flutter/shared/models/models.dart';
 
+export 'auto_refresh.dart';
+export 'pagination_bar.dart';
+
 /// Pill translúcido estilo "estado" (igual que la web).
 class Pill extends StatelessWidget {
-  const Pill({
-    super.key,
-    required this.texto,
-    required this.color,
-    this.fondo,
-  });
+  const Pill({super.key, required this.texto, required this.color, this.fondo});
 
   final String texto;
   final Color color;

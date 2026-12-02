@@ -90,7 +90,7 @@ async function rowByText(page, table, text) {
   return row;
 }
 
-test('dashboard e inventario mantienen jerarquía, filtros y lectura móvil', async ({ browser }) => {
+test('dashboard compacto distribuye el resumen de facultades y conserva la lectura móvil', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
   const errors = watch(page, 'rediseño');
@@ -99,18 +99,48 @@ test('dashboard e inventario mantienen jerarquía, filtros y lectura móvil', as
   await expect(page.locator('#dashboardCards .dash-focus')).toBeVisible();
   await expect(page.locator('#dashboardCards .kpi-card')).toHaveCount(4);
   await expect(page.locator('#dashboardCards .summary-hero')).toHaveCount(0);
-  const resumenFacultades = page.locator('.faculty-overview');
-  await expect(resumenFacultades.getByRole('heading', { name: 'Resumen de facultades' })).toBeVisible();
-  await expect(resumenFacultades.locator('[data-faculty-card]')).toHaveCount(14);
-  await expect(resumenFacultades.locator('.faculty-overview-metric')).toHaveCount(4);
-  await expect(resumenFacultades.locator('.faculty-global-bar')).toBeVisible();
-  await expect(resumenFacultades).not.toContainText('Equipos por facultad');
-  await expect(page.locator('#dashboardCards')).toContainText('Ciencias');
+  const resumenPanel = page.locator('#dashboardCards .faculty-overview');
+  await expect(resumenPanel.getByRole('heading', { name: 'Resumen de facultades' })).toBeVisible();
+  await expect(resumenPanel.locator('[data-faculty-card]')).toHaveCount(0);
+  await expect(resumenPanel.locator('.faculty-overview-metric')).toHaveCount(4);
+  await expect(resumenPanel.locator('.faculty-global-bar')).toBeVisible();
+  await expect(resumenPanel).not.toContainText('Equipos por facultad');
+  await expect(resumenPanel).not.toContainText('Ciencias');
+  await expect(resumenPanel.getByRole('button', { name: 'Ver resumen completo' })).toBeVisible();
   await page.click('#dashboardCards [data-ir-seccion]');
   await page.waitForURL('**/panel.html?seccion=asignaciones');
 
-  await irSeccion(page, 'equipos');
-  await page.locator('#eqTabla tbody tr').first().waitFor();
+  await irSeccion(page, 'dashboard');
+  await resumenPanel.getByRole('button', { name: 'Ver resumen completo' }).click();
+  await page.waitForURL(/\/panel\.html\?seccion=facultades&vista=resumen$/);
+  await expect(page.locator('#facResumen')).toBeVisible();
+  await expect(page.locator('#facCatalogo')).toBeHidden();
+  await expect(page.locator('#facVistaResumen')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#facBtnNuevo')).toBeHidden();
+  await expect(page.locator('#globalSearch')).toBeDisabled();
+  await expect(page.locator('#facResumen [data-faculty-card]')).toHaveCount(14);
+
+  await page.click('#facVistaCatalogo');
+  await page.waitForURL(/\/panel\.html\?seccion=facultades$/);
+  await expect(page.locator('#facCatalogo')).toBeVisible();
+  await expect(page.locator('#facResumen')).toBeHidden();
+  await expect(page.locator('#facVistaCatalogo')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#facBtnNuevo')).toBeVisible();
+  await expect(page.locator('#globalSearch')).toBeEnabled();
+  await page.locator('#facTabla tbody tr').first().waitFor();
+
+  await page.click('#facVistaResumen');
+  await page.waitForURL(/\/panel\.html\?seccion=facultades&vista=resumen$/);
+  const resumenCompleto = page.locator('#facResumenContenido');
+  await expect(resumenCompleto.locator('[data-faculty-card]')).toHaveCount(14);
+  const cardCiencias = resumenCompleto.locator('[data-faculty-card]').filter({
+    has: page.getByRole('heading', { name: 'Ciencias', exact: true }),
+  });
+  await cardCiencias.locator('.faculty-action').click();
+  await page.waitForURL(/\/panel\.html\?seccion=equipos&facultad=\d+/);
+  await expect(page.locator('#eqFiltroFacultad option:checked')).toContainText('Ciencias');
+  await expect(page.locator('#eqTabla tbody tr')).toHaveCount(10);
+
   await page.selectOption('#eqFiltroEstado', 'En reparación');
   await expect(page.locator('#eqTabla tbody tr').first()).toContainText('En mantenimiento');
   await page.fill('#eqBuscar', 'NO-EXISTE-REDESIGN');
@@ -120,15 +150,6 @@ test('dashboard e inventario mantienen jerarquía, filtros y lectura móvil', as
   await expect(page.locator('#eqBuscar')).toHaveValue('');
   await expect(page.locator('#eqFiltroEstado')).toHaveValue('');
   await expect(page.locator('#eqTabla tbody tr').first()).toBeVisible();
-
-  await irSeccion(page, 'dashboard');
-  const cardCiencias = page.locator('[data-faculty-card]').filter({
-    has: page.getByRole('heading', { name: 'Ciencias', exact: true }),
-  });
-  await cardCiencias.locator('.faculty-action').click();
-  await page.waitForURL(/\/panel\.html\?seccion=equipos&facultad=\d+/);
-  await expect(page.locator('#eqFiltroFacultad option:checked')).toContainText('Ciencias');
-  await expect(page.locator('#eqTabla tbody tr')).toHaveCount(10);
 
   const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const mobile = await mobileContext.newPage();
@@ -144,17 +165,34 @@ test('dashboard e inventario mantienen jerarquía, filtros y lectura móvil', as
   expect(widths.page).toBeLessThanOrEqual(widths.viewport);
 
   await mobile.goto('/panel.html?seccion=dashboard');
-  await expect(mobile.locator('.faculty-overview [data-faculty-card]')).toHaveCount(14);
+  const resumenMobile = mobile.locator('#dashboardCards .faculty-overview');
+  await expect(resumenMobile.getByRole('button', { name: 'Ver resumen completo' })).toBeVisible();
+  await expect(resumenMobile.locator('[data-faculty-card]')).toHaveCount(0);
   const dashboardWidths = await mobile.evaluate(() => ({
     viewport: window.innerWidth,
     page: document.documentElement.scrollWidth,
   }));
   expect(dashboardWidths.page).toBeLessThanOrEqual(dashboardWidths.viewport);
 
+  await resumenMobile.getByRole('button', { name: 'Ver resumen completo' }).click();
+  await mobile.waitForURL(/\/panel\.html\?seccion=facultades&vista=resumen$/);
+  await expect(mobile.locator('#facResumen [data-faculty-card]')).toHaveCount(14);
+  const resumenWidths = await mobile.evaluate(() => ({
+    viewport: window.innerWidth,
+    page: document.documentElement.scrollWidth,
+  }));
+  expect(resumenWidths.page).toBeLessThanOrEqual(resumenWidths.viewport);
+  await mobile.reload();
+  await expect(mobile.locator('#facResumen [data-faculty-card]')).toHaveCount(14);
+
   expect(errors.pageErrors).toEqual([]);
   expect(errors.consoleErrors).toEqual([]);
+  expect(errors.failedRequests).toEqual([]);
+  expect(errors.httpErrors).toEqual([]);
   expect(mobileErrors.pageErrors).toEqual([]);
   expect(mobileErrors.consoleErrors).toEqual([]);
+  expect(mobileErrors.failedRequests).toEqual([]);
+  expect(mobileErrors.httpErrors).toEqual([]);
   await mobileContext.close();
   await context.close();
 });

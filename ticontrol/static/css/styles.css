@@ -3078,6 +3078,81 @@ html:has(.login-page) {
   border-radius: 2px;
 }
 
+.faculty-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+}
+
+.faculty-view-tabs {
+  display: inline-flex;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--ct-borde);
+  border-radius: 10px;
+  background: var(--ct-pista);
+}
+
+.faculty-view-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0.4rem 0.7rem;
+  border: 0;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ct-texto-suave);
+  background: transparent;
+}
+
+.faculty-view-tabs button:hover {
+  color: var(--ct-acento-texto);
+  background: var(--ct-hover);
+}
+
+.faculty-view-tabs button[aria-selected="true"] {
+  color: var(--ct-acento-texto);
+  background: var(--ct-tarjeta);
+  box-shadow: 0 1px 4px var(--ct-velo);
+}
+
+.faculty-view-tabs button:focus-visible {
+  outline: 2px solid var(--ct-turquesa);
+  outline-offset: 2px;
+}
+
+.faculty-overview--compact .faculty-overview-metrics {
+  margin-bottom: 0.75rem;
+}
+
+.faculty-overview--compact .faculty-global-status {
+  margin-bottom: 0.85rem;
+}
+
+.faculty-overview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--ct-borde);
+}
+
+.faculty-overview-foot p {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--ct-texto-mudo);
+}
+
+.faculty-overview-foot .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .faculty-scope {
   display: inline-flex;
   align-items: center;
@@ -3380,6 +3455,11 @@ html:has(.login-page) {
 }
 
 @media (max-width: 767.98px) {
+  .faculty-header-actions {
+    justify-content: space-between;
+    width: 100%;
+  }
+
   .faculty-overview-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3390,6 +3470,11 @@ html:has(.login-page) {
 
   .faculty-overview .chart-head {
     flex-wrap: wrap;
+  }
+
+  .faculty-overview-foot {
+    align-items: stretch;
+    flex-direction: column;
   }
 }
 

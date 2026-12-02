@@ -29,6 +29,11 @@ test-results/
 playwright-report/
 blob-report/
 
+# Android / firma
+android/key.properties
+*.jks
+*.keystore
+
 # Editores y sistema operativo
 .vscode/
 .idea/

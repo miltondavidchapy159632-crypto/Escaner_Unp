@@ -11,20 +11,20 @@ class AuthState {
   });
 
   const AuthState.unknown()
-      : status = AuthStatus.unknown,
-        user = null,
-        error = null,
-        submitting = false;
+    : status = AuthStatus.unknown,
+      user = null,
+      error = null,
+      submitting = false;
 
   const AuthState.unauthenticated({this.error, this.submitting = false})
-      : status = AuthStatus.unauthenticated,
-        user = null;
+    : status = AuthStatus.unauthenticated,
+      user = null;
 
   const AuthState.authenticated(UsuarioApp usuario)
-      : status = AuthStatus.authenticated,
-        user = usuario,
-        error = null,
-        submitting = false;
+    : status = AuthStatus.authenticated,
+      user = usuario,
+      error = null,
+      submitting = false;
 
   final AuthStatus status;
   final UsuarioApp? user;
@@ -34,10 +34,6 @@ class AuthState {
   bool get autenticado => status == AuthStatus.authenticated;
   bool get esAdmin => user?.rol == RolUsuario.admin;
 
-  AuthState conEnvio(bool enviando) => AuthState(
-        status: status,
-        user: user,
-        error: null,
-        submitting: enviando,
-      );
+  AuthState conEnvio(bool enviando) =>
+      AuthState(status: status, user: user, error: null, submitting: enviando);
 }

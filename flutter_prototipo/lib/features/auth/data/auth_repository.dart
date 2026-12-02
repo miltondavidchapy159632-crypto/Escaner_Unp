@@ -11,9 +11,7 @@ import 'package:ticontrol_flutter/shared/models/models.dart';
 /// La sesión web del backend usa cookies/CSRF; este repositorio usa
 /// exclusivamente `/api/auth/token/` y no altera esa sesión.
 class AuthRepository implements AuthGateway {
-  AuthRepository({required ApiClient api, required TokenStorage storage})
-      : _api = api,
-        _storage = storage;
+  AuthRepository(this._api, this._storage);
 
   final ApiClient _api;
   final TokenStorage _storage;
@@ -33,7 +31,7 @@ class AuthRepository implements AuthGateway {
     try {
       final response = await _api.dio.post<dynamic>(
         'auth/token/',
-        data: {'username': username, 'password': password},
+        data: {'username': username.trim(), 'password': password},
       );
       final data = _mapa(response.data);
       final access = data['access'] as String?;

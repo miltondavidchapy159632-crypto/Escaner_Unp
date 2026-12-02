@@ -1764,12 +1764,26 @@ def perfil_api(request):
     responses={200: OpenApiTypes.OBJECT},
     tags=["Auditoría"],
     operation_id="auditoria_list",
+    parameters=[
+        listados.PAGE_PARAM,
+        listados.PAGE_SIZE_PARAM,
+        OpenApiParameter("tipo", OpenApiTypes.STR, description="Módulo del evento (alias de modulo)."),
+        OpenApiParameter("modulo", OpenApiTypes.STR, description="Módulo del evento."),
+        OpenApiParameter("usuario", OpenApiTypes.STR, description="Responsable o usuario relacionado."),
+        OpenApiParameter("accion", OpenApiTypes.STR, description="Acción o resultado del evento."),
+        OpenApiParameter("desde", OpenApiTypes.STR, description="Fecha inicial YYYY-MM-DD."),
+        OpenApiParameter("hasta", OpenApiTypes.STR, description="Fecha final YYYY-MM-DD."),
+    ],
 )
 @api_view(["GET"])
 @permission_classes([EsAdministrador])
 def auditoria_api(request):
     """Consolida la bitácora de trazabilidad del sistema para el administrador."""
-    tipo_filtro = str(request.query_params.get("tipo") or "").strip().lower()
+    tipo_filtro = str(
+        request.query_params.get("modulo") or request.query_params.get("tipo") or ""
+    ).strip().lower()
+    usuario_filtro = str(request.query_params.get("usuario") or "").strip().lower()
+    accion_filtro = str(request.query_params.get("accion") or "").strip().lower()
     desde = str(request.query_params.get("desde") or "").strip()
     hasta = str(request.query_params.get("hasta") or "").strip()
 
@@ -1780,6 +1794,7 @@ def auditoria_api(request):
             {
                 "fecha": eq.actualizado_en.isoformat(),
                 "modulo": "equipo",
+                "accion": "actualizar",
                 "moduloLabel": "Equipo",
                 "referencia": eq.codigo_identificacion,
                 "detalle": f"{eq.get_tipo_display()} {eq.marca} {eq.modelo}".strip(),
@@ -1796,6 +1811,7 @@ def auditoria_api(request):
             {
                 "fecha": asg.creado_en.isoformat(),
                 "modulo": "asignacion",
+                "accion": "asignar",
                 "moduloLabel": "Asignación",
                 "referencia": asg.equipo.codigo_identificacion,
                 "detalle": (
@@ -1816,6 +1832,7 @@ def auditoria_api(request):
                 {
                     "fecha": asg.actualizado_en.isoformat(),
                     "modulo": "devolucion",
+                    "accion": "devolver",
                     "moduloLabel": "Devolución",
                     "referencia": asg.equipo.codigo_identificacion,
                     "detalle": (
@@ -1843,6 +1860,7 @@ def auditoria_api(request):
             {
                 "fecha": mant.creado_en.isoformat(),
                 "modulo": "mantenimiento",
+                "accion": "registrar",
                 "moduloLabel": "Mantenimiento",
                 "referencia": mant.equipo.codigo_identificacion,
                 "detalle": f"{mant.get_tipo_display()}: {mant.descripcion[:80]}",
@@ -1863,6 +1881,7 @@ def auditoria_api(request):
             {
                 "fecha": sol.creado_en.isoformat(),
                 "modulo": "solicitud",
+                "accion": "solicitar",
                 "moduloLabel": "Solicitud",
                 "referencia": f"#{sol.pk} · {sol.equipo.codigo_identificacion}",
                 "detalle": sol.descripcion[:80],
@@ -1881,6 +1900,7 @@ def auditoria_api(request):
             {
                 "fecha": usr.actualizado_en.isoformat(),
                 "modulo": "usuario",
+                "accion": "actualizar",
                 "moduloLabel": "Usuario",
                 "referencia": usr.username,
                 "detalle": f"{usr.nombre_completo} ({usr.get_rol_display()})",
@@ -1891,6 +1911,20 @@ def auditoria_api(request):
 
     if tipo_filtro:
         eventos = [e for e in eventos if e["modulo"] == tipo_filtro]
+    if usuario_filtro:
+        eventos = [
+            e
+            for e in eventos
+            if usuario_filtro in e.get("responsable", "").lower()
+            or usuario_filtro in e.get("referencia", "").lower()
+        ]
+    if accion_filtro:
+        eventos = [
+            e
+            for e in eventos
+            if accion_filtro in e.get("accion", "").lower()
+            or accion_filtro in e.get("resultado", "").lower()
+        ]
     if desde:
         eventos = [e for e in eventos if e["fecha"][:10] >= desde]
     if hasta:
@@ -1914,4 +1948,9 @@ def auditoria_api(request):
         "usuariosInactivos": Usuario.objects.filter(is_active=False).count(),
     }
 
-    return Response({"resumen": resumen, "eventos": eventos})
+    payload = {"resumen": resumen, "eventos": eventos}
+    if "page" in request.query_params or "pageSize" in request.query_params:
+        paginador = listados.PaginadorOpcional()
+        pagina = paginador.paginate_queryset(eventos, request)
+        payload.update(paginador.get_paginated_response(pagina).data)
+    return Response(payload)

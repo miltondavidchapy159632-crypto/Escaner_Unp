@@ -29,10 +29,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final auth = ref.read(authControllerProvider);
     if (auth.submitting) return;
 
-    ref.read(authControllerProvider.notifier).ingresar(
-          usuario: _usuarioCtrl.text,
-          clave: _claveCtrl.text,
-        );
+    ref
+        .read(authControllerProvider.notifier)
+        .ingresar(usuario: _usuarioCtrl.text, clave: _claveCtrl.text);
   }
 
   @override
@@ -51,7 +50,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   radius: 1.2,
                   colors: [
                     ctTurquesa.withValues(alpha: 0.14),
-                    Colors.transparent
+                    Colors.transparent,
                   ],
                 ),
               ),
@@ -65,7 +64,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   radius: 1.3,
                   colors: [
                     ctEsmeralda.withValues(alpha: 0.16),
-                    Colors.transparent
+                    Colors.transparent,
                   ],
                 ),
               ),
@@ -84,9 +83,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     border: Border.all(color: ctBorde),
                     boxShadow: const [
                       BoxShadow(
-                          color: Colors.black45,
-                          blurRadius: 30,
-                          offset: Offset(0, 10)),
+                        color: Colors.black45,
+                        blurRadius: 30,
+                        offset: Offset(0, 10),
+                      ),
                     ],
                   ),
                   child: Column(
@@ -100,14 +100,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           gradient: ctGradiente,
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: const Icon(Icons.dns_rounded,
-                            color: Color(0xFF04241F), size: 28),
+                        child: const Icon(
+                          Icons.dns_rounded,
+                          color: Color(0xFF04241F),
+                          size: 28,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       const Text(
                         'Control TI',
                         style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w800),
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       const Text(
                         'SISTEMA DE EQUIPOS',
@@ -122,7 +127,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const Text(
                         'Iniciar sesión',
                         style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w700),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       const Text(
@@ -139,12 +146,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             color: ctPeligro.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                                color: ctPeligro.withValues(alpha: 0.4)),
+                              color: ctPeligro.withValues(alpha: 0.4),
+                            ),
                           ),
                           child: Text(
                             auth.error!,
                             style: const TextStyle(
-                                color: ctPeligro, fontSize: 12.5),
+                              color: ctPeligro,
+                              fontSize: 12.5,
+                            ),
                           ),
                         ),
                       TextField(
@@ -154,8 +164,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         decoration: const InputDecoration(
                           labelText: 'Usuario o correo',
                           hintText: 'ej. admin',
-                          prefixIcon:
-                              Icon(Icons.person_outline, color: ctTextoMudo),
+                          prefixIcon: Icon(
+                            Icons.person_outline,
+                            color: ctTextoMudo,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -167,8 +179,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         decoration: InputDecoration(
                           labelText: 'Contraseña',
                           hintText: '••••••••',
-                          prefixIcon: const Icon(Icons.lock_outline,
-                              color: ctTextoMudo),
+                          prefixIcon: const Icon(
+                            Icons.lock_outline,
+                            color: ctTextoMudo,
+                          ),
                           suffixIcon: IconButton(
                             icon: Icon(
                               _ocultarClave

@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:ticontrol_flutter/core/providers.dart';
 import 'package:ticontrol_flutter/core/theme/theme.dart';
+import 'package:ticontrol_flutter/features/auth/data/auth_repository.dart';
 import 'package:ticontrol_flutter/features/equipos/data/equipos_repository.dart';
 import 'package:ticontrol_flutter/features/equipos/domain/ficha_equipo.dart';
+import 'package:ticontrol_flutter/features/equipos/presentation/equipo_form_screen.dart';
 import 'package:ticontrol_flutter/shared/models/models.dart';
 import 'package:ticontrol_flutter/shared/widgets/widgets.dart';
 
@@ -16,11 +19,19 @@ class EquipoDetalleScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fichaAsync = ref.watch(fichaEquipoProvider(codigo));
+    final detalleAsync = ref.watch(equipoDetalleProvider(codigo));
+    final esAdmin = ref.watch(authControllerProvider).user?.esAdmin == true;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(codigo),
         actions: [
+          if (esAdmin && detalleAsync.valueOrNull != null)
+            IconButton(
+              tooltip: 'Editar equipo',
+              icon: const Icon(Icons.edit_outlined, color: ctTextoSuave),
+              onPressed: () => _editar(context, ref, detalleAsync.value!),
+            ),
           IconButton(
             tooltip: 'Imprimir etiqueta',
             icon: const Icon(Icons.print_rounded, color: ctTextoSuave),
@@ -33,12 +44,27 @@ class EquipoDetalleScreen extends ConsumerWidget {
       body: fichaAsync.when(
         loading: () => const CargandoVista(),
         error: (error, _) => ErrorVista(
-          mensaje: error.toString(),
+          mensaje: mensajeDeError(error),
           onReintentar: () => ref.invalidate(fichaEquipoProvider(codigo)),
         ),
         data: (ficha) => _contenido(context, ref, ficha),
       ),
     );
+  }
+
+  Future<void> _editar(
+    BuildContext context,
+    WidgetRef ref,
+    Equipo equipo,
+  ) async {
+    final guardado = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EquipoFormScreen(equipo: equipo)),
+    );
+    if (guardado == true) {
+      ref.invalidate(equipoDetalleProvider(codigo));
+      ref.invalidate(fichaEquipoProvider(codigo));
+      ref.invalidate(equiposProvider);
+    }
   }
 
   Widget _contenido(BuildContext context, WidgetRef ref, FichaEquipo ficha) {
@@ -244,7 +270,7 @@ class EquipoDetalleScreen extends ConsumerWidget {
                     Icon(Icons.qr_code_rounded, color: Colors.black, size: 28),
                     SizedBox(width: 8),
                     Text(
-                      'CÓDIGO DE BARRAS (demo)',
+                      'VISTA PREVIA · SIN IMPRESIÓN',
                       style: TextStyle(color: Colors.black54, fontSize: 10),
                     ),
                   ],

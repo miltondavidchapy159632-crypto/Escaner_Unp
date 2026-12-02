@@ -99,6 +99,34 @@ void main() {
       expect(usuario.facultadId, 1);
       expect(usuario.facultades.single.id, 1);
     });
+
+    test('un rol desconocido se rechaza en lugar de asumir técnico', () {
+      expect(
+        () => UsuarioApp.fromJson({
+          'username': 'cuenta-invalida',
+          'nombre': 'Cuenta inválida',
+          'rol': 'SUPERVISOR',
+        }),
+        throwsFormatException,
+      );
+    });
+
+    test('el mantenimiento separa técnico y registrador', () {
+      final mantenimiento = Mantenimiento.fromJson({
+        'equipoCodigo': 'TI-001',
+        'tecnico': 'tecnico',
+        'tecnicoNombre': 'Técnico responsable',
+        'registradoPor': 'admin',
+        'registradoPorNombre': 'Administrador',
+        'tipoCodigo': 'REVISION',
+        'resultadoCodigo': 'OPERATIVO',
+        'fecha': '2026-01-01',
+        'descripcion': 'Revisión preventiva',
+      });
+
+      expect(mantenimiento.tecnicoNombre, 'Técnico responsable');
+      expect(mantenimiento.registradoPorNombre, 'Administrador');
+    });
   });
 
   group('responsables de asignaciones', () {
@@ -154,6 +182,46 @@ void main() {
       expect(solicitantePuedeResponsabilizar(otraFacultad, equipo), isFalse);
     });
 
+    test('no sustituye la facultad directa por coberturas o nombres', () {
+      final sinFacultadDirecta = UsuarioApp(
+        id: 8,
+        username: 'sin-facultad',
+        nombre: 'Sin facultad directa',
+        rol: RolUsuario.solicitante,
+        facultadNombre: equipo.facultadNombre,
+        facultades: [FacultadResumen(id: 1, nombre: equipo.facultadNombre)],
+      );
+      final equipoSinId = Equipo(
+        codigo: 'TI-002',
+        tipo: 'Laptop',
+        marca: 'Lenovo',
+        modelo: 'ThinkPad',
+        serie: '',
+        fechaAdquisicion: '2026-01-01',
+        estado: EstadoEquipo.operativo,
+        ubicacion: 'Laboratorio 1',
+        facultadNombre: equipo.facultadNombre,
+      );
+
+      expect(
+        solicitantePuedeResponsabilizar(sinFacultadDirecta, equipo),
+        isFalse,
+      );
+      expect(
+        solicitantePuedeResponsabilizar(
+          UsuarioApp(
+            id: 9,
+            username: 'aperez',
+            nombre: 'Ana Pérez',
+            rol: RolUsuario.solicitante,
+            facultadId: 1,
+          ),
+          equipoSinId,
+        ),
+        isFalse,
+      );
+    });
+
     test(
       'el proveedor de solicitantes excluye inactivos y otros roles',
       () async {
@@ -177,7 +245,9 @@ void main() {
           ),
         ];
         final container = ProviderContainer(
-          overrides: [usuariosProvider.overrideWith((ref) async => usuarios)],
+          overrides: [
+            solicitantesProvider.overrideWith((ref) async => usuarios),
+          ],
         );
         addTearDown(container.dispose);
 

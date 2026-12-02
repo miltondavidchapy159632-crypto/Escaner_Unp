@@ -67,6 +67,9 @@ class AuthInterceptor extends Interceptor {
       final response = await retryDio.fetch<dynamic>(options);
       handler.resolve(response);
     } on DioException catch (retryError) {
+      if (retryError.response?.statusCode == 401) {
+        await _expirarSesion();
+      }
       handler.next(retryError);
     }
   }

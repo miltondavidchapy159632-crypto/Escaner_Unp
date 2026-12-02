@@ -16,7 +16,7 @@ services:
     region: oregon
     rootDir: ticontrol
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
-    startCommand: python manage.py migrate --noinput && python manage.py check --deploy --fail-level WARNING && python manage.py check_production && gunicorn --config gunicorn.conf.py config.wsgi:application
+    startCommand: python manage.py migrate --noinput && python manage.py check --deploy --fail-level WARNING && python manage.py check_production && python manage.py flushexpiredtokens && gunicorn --config gunicorn.conf.py config.wsgi:application
     healthCheckPath: /health/
     envVars:
       - key: DJANGO_DEBUG
@@ -33,3 +33,5 @@ services:
         value: "2"
       - key: DJANGO_LOG_LEVEL
         value: INFO
+      - key: DJANGO_SERVE_API_DOCS
+        value: "False"

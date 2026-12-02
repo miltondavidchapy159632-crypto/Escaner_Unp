@@ -39,11 +39,18 @@ presenta como **En mantenimiento**.
 
 **Verificación histórica:** la fase de facultades registró 154 pruebas Django,
 10 pruebas E2E y OpenAPI válido el 28/11/2026. Esos totales son previos al
-refactor de responsables y no certifican el estado actual; deben volver a
-medirse antes de desplegar. La clasificación de la base real, las capturas
-nuevas, staging y el despliegue siguen pendientes. Se conservan autenticación
-por sesión, CSRF, etiquetas Code128, escáner ZXing, respaldos y configuración de
-producción documentada en versiones anteriores.
+refactor de responsables y no certifican el estado actual. En ese corte, la
+clasificación de la base real, las capturas nuevas, staging y el despliegue
+seguían pendientes. Se conservan autenticación por sesión, CSRF, etiquetas
+Code128, escáner ZXing, respaldos y configuración de producción documentada en
+versiones anteriores.
+
+**Corte actual (02/12/2026):** 171 pruebas Django, 52 pruebas Flutter, 10 E2E
+web y 11 E2E de Flutter Web aprobadas; OpenAPI válido y 37 métodos/rutas de
+Flutter verificados. Las capturas de aceptación están en
+`DOCUMENTOS/capturas/flutter/` y el respaldo/restauración del esquema actual se
+validó en bases temporales. Staging, publicación HTTPS, pruebas físicas y
+aprobación formal siguen pendientes.
 
 **Estado de la publicación:** el repositorio está preparado para Render y la
 configuración se validó localmente con Gunicorn/WhiteNoise. La URL HTTPS pública
