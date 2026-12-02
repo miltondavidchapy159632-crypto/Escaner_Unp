@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: "URL de la API para el APK (ej. http://192.168.1.50:8000/api/)"
+        description: "URL de la API para el APK; vacío usa la variable DEMO_API_BASE_URL o 10.0.2.2:8000"
         required: false
-        default: "http://10.0.2.2:8000/api/"
+        default: ""
         type: string
 
 concurrency:
