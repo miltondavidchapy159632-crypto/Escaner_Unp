@@ -113,11 +113,15 @@ class BotonGradiente extends StatelessWidget {
                     Icon(icono, size: 18, color: const Color(0xFF04241F)),
                     const SizedBox(width: 8),
                   ],
-                  Text(
-                    texto,
-                    style: const TextStyle(
-                      color: Color(0xFF04241F),
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Text(
+                      texto,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF04241F),
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],

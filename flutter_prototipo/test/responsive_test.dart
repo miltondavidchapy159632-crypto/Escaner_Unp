@@ -16,7 +16,7 @@ import 'package:ticontrol_flutter/shared/widgets/server_config_dialog.dart';
 
 void main() {
   testWidgets('login no desborda en telefono con texto grande', (tester) async {
-    tester.view.physicalSize = const Size(360, 640);
+    tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -45,7 +45,7 @@ void main() {
   });
 
   testWidgets('dialogo de servidor no desborda en telefono', (tester) async {
-    tester.view.physicalSize = const Size(360, 640);
+    tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -82,7 +82,7 @@ void main() {
   testWidgets('dashboard no desborda en telefono con texto grande', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(360, 640);
+    tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -95,7 +95,7 @@ void main() {
               AuthState.authenticated(
                 UsuarioApp(
                   username: 'admin',
-                  nombre: 'Administrador de TecnologÃ­as de InformaciÃ³n',
+                  nombre: 'Administrador de TecnologÃƒÂ­as de InformaciÃƒÂ³n',
                   rol: RolUsuario.admin,
                 ),
               ),
@@ -131,7 +131,7 @@ void main() {
   testWidgets('home shell no desborda en telefono con texto grande', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(360, 640);
+    tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -156,7 +156,7 @@ void main() {
               AuthState.authenticated(
                 UsuarioApp(
                   username: 'admin',
-                  nombre: 'Administrador de TecnologÃ­as de InformaciÃ³n',
+                  nombre: 'Administrador de TecnologÃƒÂ­as de InformaciÃƒÂ³n',
                   rol: RolUsuario.admin,
                 ),
               ),
