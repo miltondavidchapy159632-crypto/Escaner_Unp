@@ -179,12 +179,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           const SizedBox(height: 4),
           const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.circle, size: 8, color: ctTurquesa),
+              Padding(
+                padding: EdgeInsets.only(top: 4),
+                child: Icon(Icons.circle, size: 8, color: ctTurquesa),
+              ),
               SizedBox(width: 6),
-              Text(
-                'Sistema operativo · actualización cada 10 segundos',
-                style: TextStyle(color: ctTextoMudo, fontSize: 11.5),
+              Expanded(
+                child: Text(
+                  'Sistema operativo · actualización cada 10 segundos',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ctTextoMudo, fontSize: 11.5),
+                ),
               ),
             ],
           ),

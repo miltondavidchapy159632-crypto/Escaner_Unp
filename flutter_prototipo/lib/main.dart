@@ -52,6 +52,12 @@ class TicontrolApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTemaOscuro(),
       routerConfig: ref.watch(routerProvider),
+      // La interfaz usa tarjetas y filas compactas. Limitamos la escala
+      // extrema del texto del sistema para que no desborde en teléfonos.
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

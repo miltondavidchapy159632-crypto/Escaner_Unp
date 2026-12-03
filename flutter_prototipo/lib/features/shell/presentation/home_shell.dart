@@ -131,22 +131,29 @@ class HomeShell extends ConsumerWidget {
 
     return Scaffold(
       drawer: _buildDrawer(context, ref, usuario, visibles, actual),
-      body: Row(
-        children: [
-          // Sidebar fijo en pantallas anchas (equivalente al sidebar web).
-          if (MediaQuery.of(context).size.width >= 992)
-            _buildSidebar(context, ref, usuario, visibles, actual),
-          Expanded(
-            child: Column(
-              children: [
-                _buildTopBar(context, ref, usuario, _secciones[actual].titulo),
-                Expanded(
-                  child: KeyedSubtree(key: ValueKey(ruta), child: child),
-                ),
-              ],
+      body: SafeArea(
+        child: Row(
+          children: [
+            // Sidebar fijo en pantallas anchas (equivalente al sidebar web).
+            if (MediaQuery.of(context).size.width >= 992)
+              _buildSidebar(context, ref, usuario, visibles, actual),
+            Expanded(
+              child: Column(
+                children: [
+                  _buildTopBar(
+                    context,
+                    ref,
+                    usuario,
+                    _secciones[actual].titulo,
+                  ),
+                  Expanded(
+                    child: KeyedSubtree(key: ValueKey(ruta), child: child),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -157,12 +164,15 @@ class HomeShell extends ConsumerWidget {
     UsuarioApp usuario,
     String titulo,
   ) {
+    final ancho = MediaQuery.sizeOf(context).width;
+    final compacto = ancho < 700;
+
     return Container(
       color: ctFondo2,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
-          if (MediaQuery.of(context).size.width < 992)
+          if (ancho < 992)
             Builder(
               builder: (context) => IconButton(
                 tooltip: 'Abrir menú',
@@ -170,34 +180,47 @@ class HomeShell extends ConsumerWidget {
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
             ),
-          if (MediaQuery.of(context).size.width < 992) const SizedBox(width: 4),
+          if (ancho < 992) const SizedBox(width: 4),
           Expanded(
             child: Text(
               titulo,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(width: 8),
-          Avatar(iniciales: usuario.iniciales),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                usuario.nombre,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                usuario.rol.etiqueta,
-                style: const TextStyle(fontSize: 10.5, color: ctTextoMudo),
-              ),
-            ],
+          Tooltip(
+            message: '${usuario.nombre}\n${usuario.rol.etiqueta}',
+            child: Avatar(iniciales: usuario.iniciales),
           ),
+          if (!compacto) ...[
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    usuario.nombre,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    usuario.rol.etiqueta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10.5, color: ctTextoMudo),
+                  ),
+                ],
+              ),
+            ),
+          ],
           IconButton(
             icon: const Icon(
               Icons.logout_rounded,
