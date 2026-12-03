@@ -106,6 +106,12 @@ solo sirve para el emulador Android y no para un dispositivo físico. El artefac
 descarga desde la ejecución del workflow en GitHub Actions y es un APK de
 depuración: no sustituye la firma release ni las pruebas físicas.
 
+Configurar la variable no recompila el APK por sí solo: después de guardarla hay
+que ejecutar el workflow o hacer un push a `main`. Descargue el artefacto de la
+ejecución nueva, no el de una ejecución anterior. Si Android rechaza la
+instalación por diferencia de firma, desinstale primero la app de depuración
+anterior e instale el APK nuevo.
+
 ### Demo en la misma Wi-Fi
 
 Para probar un teléfono físico sin depender de un servidor público:
