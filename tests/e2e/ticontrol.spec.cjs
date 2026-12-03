@@ -1,7 +1,10 @@
 const { test, expect } = require('@playwright/test');
 
 const UNKNOWN = 'NO-EXISTE-E2E';
-const TODAY = localDate();
+// La API valida contra America/Bogota. En un runner UTC, durante la madrugada
+// la fecha local del runner ya puede ser el día siguiente y se rechazaría como
+// futura; usar ayer mantiene las fechas válidas en cualquier zona horaria.
+const TODAY = addDays(localDate(), -1);
 const NEXT_MONTH = addDays(TODAY, 30);
 
 function localDate() {
