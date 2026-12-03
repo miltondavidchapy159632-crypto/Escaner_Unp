@@ -105,7 +105,7 @@ Future<void> _prepararVentana(WidgetTester tester) async {
 }
 
 Future<void> _abrirAplicacion(WidgetTester tester) async {
-  app.main();
+  await app.main();
   await tester.pumpAndSettle();
   expect(find.text('Iniciar sesión'), findsOneWidget);
 }

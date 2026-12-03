@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ticontrol_flutter/core/config/env.dart';
+import 'package:ticontrol_flutter/core/config/server_config.dart';
 import 'package:ticontrol_flutter/core/router/app_router.dart';
 import 'package:ticontrol_flutter/core/theme/theme.dart';
 
 /// Sistema de Control TI — cliente Flutter (Android, Windows y Web).
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
   if (kIsWeb && !Env.webEsSeguro) {
     runApp(
       MaterialApp(
@@ -27,7 +30,16 @@ void main() {
     );
     return;
   }
-  runApp(const ProviderScope(child: TicontrolApp()));
+
+  final container = ProviderContainer();
+  await container.read(serverConfigProvider.notifier).load();
+  await container.read(serverConfigProvider.notifier).autoDiscoverIfNeeded();
+  runApp(
+    UncontrolledProviderScope(
+      container: container,
+      child: const TicontrolApp(),
+    ),
+  );
 }
 
 class TicontrolApp extends ConsumerWidget {

@@ -97,7 +97,7 @@ compila `app-debug.apk` en un runner de GitHub cuando se hace push a `main` o
 se ejecuta manualmente con `workflow_dispatch`. Para que el APK pueda acceder a
 la API desde un teléfono, configure la variable de repositorio
 `DEMO_API_BASE_URL` con una URL alcanzable y terminada en `/api/`, por ejemplo
-`https://<servidor-aprobado>/api/` o `http://192.168.18.27:8010/api/`.
+`https://<servidor-aprobado>/api/` o `http://192.168.100.10:8010/api/`.
 También puede ejecutarse manualmente con el input `api_base_url` para usar una
 URL distinta sin editar el repositorio.
 
@@ -112,6 +112,15 @@ ejecución nueva, no el de una ejecución anterior. Si Android rechaza la
 instalación por diferencia de firma, desinstale primero la app de depuración
 anterior e instale el APK nuevo.
 
+La URL compilada es solo el valor inicial. Desde esta versión, el APK conserva
+la dirección del servidor en el dispositivo y permite cambiarla desde la
+pantalla de acceso con el botón **Servidor: … → Cambiar**. Al arrancar, si la
+dirección local guardada no responde, la app busca automáticamente el servidor
+en la red privada; el diálogo también incluye **Buscar automáticamente**. La
+búsqueda explora el puerto 8010 y consulta únicamente `/health/`. Por eso,
+después de instalar esta versión, un cambio de red o de IP no exige recompilar:
+basta con abrir la app y dejar que detecte la nueva dirección.
+
 ### Demo en la misma Wi-Fi
 
 Para probar un teléfono físico sin depender de un servidor público:
@@ -124,14 +133,19 @@ Para probar un teléfono físico sin depender de un servidor público:
    permita Python en el firewall de Windows para la red actual y confirme que
    ambos equipos están en la misma Wi-Fi.
 3. Compile el APK con `http://<IP-del-PC>:8010/api/` (con `/api/` final),
-   usando `DEMO_API_BASE_URL` o el input `api_base_url`. La IP puede cambiar;
-   consulte la IPv4 actual con `ipconfig`.
-4. Instale el nuevo APK. La URL queda embebida en la compilación; si cambia la
-   IP del PC, debe recompilar.
+   usando `DEMO_API_BASE_URL` o el input `api_base_url`, solo para dejar esa
+   dirección como valor inicial. La IP puede cambiar; consulte la IPv4 actual
+   con `ipconfig`.
+4. Instale el APK. Si la conexión falla porque cambió la IP, al abrir la app
+   se buscará automáticamente el servidor en la red local; si no lo encuentra,
+   abra **Cambiar** junto a **Servidor** y use **Buscar automáticamente** o
+   escriba la nueva dirección. La elección queda guardada para los próximos
+   arranques.
 
 No es necesario abrir el puerto 8010 en el router; basta con que el teléfono y
 el PC estén en la misma red local. El APK que se haya descargado con la URL por
-defecto apunta a `10.0.2.2:8000`, que solo funciona en el emulador.
+defecto apunta a `10.0.2.2:8000`, que solo funciona en el emulador; en ese caso
+configure la dirección una vez desde la app.
 
 ### Preparación de firma
 

@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:ticontrol_flutter/core/config/env.dart';
+import 'package:ticontrol_flutter/core/config/server_config.dart';
 import 'package:ticontrol_flutter/core/network/api_client.dart';
 import 'package:ticontrol_flutter/core/storage/token_storage.dart';
 import 'package:ticontrol_flutter/features/auth/data/auth_repository.dart';
@@ -14,8 +14,11 @@ final tokenStorageProvider = Provider<TokenStorage>((ref) {
 });
 
 final apiClientProvider = Provider<ApiClient>((ref) {
+  final baseUrl = ref.watch(
+    serverConfigProvider.select((config) => config.baseUrl),
+  );
   final client = ApiClient(
-    baseUrl: Env.apiBaseUrl,
+    baseUrl: baseUrl,
     tokenStorage: ref.watch(tokenStorageProvider),
   );
   ref.onDispose(client.close);

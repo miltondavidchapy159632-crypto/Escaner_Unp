@@ -593,6 +593,7 @@ Entregar el sistema con instrucciones, aceptación y soporte.
 - [x] Router por rol.
 - [x] Modelos y repositorios principales.
 - [x] Login, restauración y logout.
+- [x] URL de API configurable en la app y detección del servidor en la red local; un cambio de IP no obliga a recompilar.
 - [x] Panel, inventario y ficha.
 - [x] “Mis equipos”.
 - [x] Listado, creación, detalle y devolución de asignaciones.
@@ -613,8 +614,9 @@ Entregar el sistema con instrucciones, aceptación y soporte.
 ## Verificación local del corte (02/12/2026)
 
 - `flutter analyze`: sin incidencias.
-- `flutter test`: 52 pruebas aprobadas.
+- `flutter test`: 60 pruebas aprobadas.
 - `flutter build web --release` con `APP_ENV=demo` y `API_BASE_URL=http://127.0.0.1:8124/api/`: correcto. El runner comprueba que la URL quede embebida en `main.dart.js`.
+- Detección local verificada desde el PC: `ServerDiscovery` encontró `http://192.168.100.10:8010/api/`, confirmó `/health/` de la IP actual y descartó la IP anterior.
 - `python manage.py test`: 171 pruebas aprobadas; base de prueba aislada y sin cambios en datos reales.
 - `python manage.py makemigrations --check --dry-run`: sin cambios.
 - `python manage.py check`: sin incidencias.
@@ -628,7 +630,7 @@ Entregar el sistema con instrucciones, aceptación y soporte.
 - `git diff --check`: sin errores de espacios o conflictos de marcado.
 - `flutter build apk --debug`: bloqueado por ausencia de Android SDK. La compilación Android y la prueba de cámara física quedan pendientes.
 - `flutter build windows --release`: bloqueado por ausencia del workload C++ de Visual Studio y porque Windows exige el Modo de desarrollador para crear enlaces simbólicos. No se modificó esa configuración del sistema.
-- No se ejecutaron commits ni pushes.
+- El APK con la URL configurable y la detección local se compila en GitHub Actions al publicar `main`.
 
 ## Documentación de entrega
 

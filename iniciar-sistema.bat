@@ -61,6 +61,7 @@ if errorlevel 1 (
 if /I "%MODO%"=="wifi" (
     echo [4/4] Demo accesible en la red local: http://!IP!:%PUERTO%/
     echo       Desde el celular abra exactamente esa URL.
+    echo       En la app: toque Servidor ^> Buscar automaticamente.
     echo       Use solo una red de confianza: la demo tiene credenciales conocidas.
     echo       Si no conecta, permita Python en el firewall para la red actual.
 ) else (

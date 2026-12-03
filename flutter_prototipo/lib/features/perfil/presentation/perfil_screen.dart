@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:ticontrol_flutter/core/config/server_config.dart';
 import 'package:ticontrol_flutter/core/providers.dart';
 import 'package:ticontrol_flutter/core/theme/theme.dart';
 import 'package:ticontrol_flutter/features/auth/data/auth_repository.dart';
 import 'package:ticontrol_flutter/features/perfil/data/perfil_repository.dart';
 import 'package:ticontrol_flutter/features/perfil/presentation/perfil_form_dialog.dart';
 import 'package:ticontrol_flutter/shared/models/models.dart';
+import 'package:ticontrol_flutter/shared/widgets/server_config_dialog.dart';
 import 'package:ticontrol_flutter/shared/widgets/widgets.dart';
 
 class PerfilScreen extends ConsumerStatefulWidget {
@@ -67,9 +69,17 @@ class _PerfilScreenState extends ConsumerState<PerfilScreen> {
     await ref.read(authControllerProvider.notifier).cerrarSesion();
   }
 
+  Future<void> _configurarServidor() async {
+    setState(() => _dialogoAbierto = true);
+    await showServerConfigDialog(context);
+    if (!mounted) return;
+    setState(() => _dialogoAbierto = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(perfilProvider);
+    final config = ref.watch(serverConfigProvider);
     return AutoRefresh(
       enabled: !_dialogoAbierto,
       onRefresh: _refrescar,
@@ -149,6 +159,18 @@ class _PerfilScreenState extends ConsumerState<PerfilScreen> {
                         label: const Text('Cambiar contraseña'),
                       ),
                     ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.dns_outlined, color: ctTurquesa),
+                  title: const Text('Servidor de la API'),
+                  subtitle: Text(visibleServer(config.baseUrl)),
+                  trailing: TextButton(
+                    onPressed: _configurarServidor,
+                    child: const Text('Cambiar'),
                   ),
                 ),
               ),

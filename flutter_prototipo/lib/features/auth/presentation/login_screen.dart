@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:ticontrol_flutter/core/config/server_config.dart';
 import 'package:ticontrol_flutter/core/providers.dart';
 import 'package:ticontrol_flutter/core/theme/theme.dart';
+import 'package:ticontrol_flutter/shared/widgets/server_config_dialog.dart';
 import 'package:ticontrol_flutter/shared/widgets/widgets.dart';
 
 /// Pantalla de acceso: tarjeta centrada sobre fondo oscuro con resplandores.
@@ -34,9 +36,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         .ingresar(usuario: _usuarioCtrl.text, clave: _claveCtrl.text);
   }
 
+  Future<void> _configurarServidor() async {
+    await showServerConfigDialog(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    final config = ref.watch(serverConfigProvider);
 
     return Scaffold(
       body: Stack(
@@ -136,7 +143,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         'Gestión de equipos informáticos · UNP',
                         style: TextStyle(fontSize: 12, color: ctTextoMudo),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 6),
+                      Tooltip(
+                        message: config.baseUrl,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.dns_outlined,
+                              size: 14,
+                              color: ctTextoMudo,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Servidor: ${visibleServer(config.baseUrl)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: ctTextoMudo,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: auth.submitting
+                                  ? null
+                                  : _configurarServidor,
+                              style: TextButton.styleFrom(
+                                foregroundColor: ctTurquesa,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                minimumSize: const Size(0, 32),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                'Cambiar',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       if (auth.error != null)
                         Container(
                           width: double.infinity,
