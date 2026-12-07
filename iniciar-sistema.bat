@@ -4,30 +4,45 @@ title Control TI - Servidor
 setlocal EnableDelayedExpansion
 
 REM ================================================================
-REM  Sistema de Control TI - arranque local (Django + base demo)
-REM  Uso:    iniciar-sistema.bat [puerto] [wifi]
-REM  Ej.:    iniciar-sistema.bat 8010 wifi
+REM  Sistema de Control TI - arranque local y Wi-Fi (Django + demo)
+REM  Uso:    iniciar-sistema.bat [puerto] [wifi|local]
+REM  Ej.:    iniciar-sistema.bat              (puerto 8010 en modo wifi)
+REM          iniciar-sistema.bat 8010 local   (solo en esta PC)
 REM  Modo Docker: ver ticontrol/README.md (docker compose up)
 REM ================================================================
 
-if "%~1"=="" (set PUERTO=8010) else (set PUERTO=%~1)
+set PUERTO=8010
+set MODO=wifi
 
-set MODO=local
+if /I "%~1"=="local" (
+    set MODO=local
+) else if /I "%~1"=="wifi" (
+    set MODO=wifi
+) else if /I "%~1"=="lan" (
+    set MODO=wifi
+) else if not "%~1"=="" (
+    set PUERTO=%~1
+    if /I "%~2"=="local" set MODO=local
+    if /I "%~2"=="wifi" set MODO=wifi
+    if /I "%~2"=="lan" set MODO=wifi
+)
+
 set BIND=127.0.0.1
 set IP=127.0.0.1
-if /I "%~2"=="wifi" goto :detectar_wifi
-if /I "%~2"=="lan" goto :detectar_wifi
-goto :config_listo
+if /I "%MODO%"=="local" goto :config_listo
 
 :detectar_wifi
+set IP=
+for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "$ip=(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'Wi-Fi*' -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1 -ExpandProperty IPAddress); if(-not $ip){$ip=(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike '*Virtual*' -and $_.InterfaceAlias -notlike '*vEthernet*' -and $_.InterfaceAlias -notlike '*WSL*' -and $_.InterfaceAlias -notlike '*Loopback*' } | Select-Object -First 1 -ExpandProperty IPAddress)}; $ip"`) do set IP=%%i
+if "!IP!"=="" (
+    echo [AVISO] No se detecto una IP Wi-Fi/LAN. Se iniciara solo en modo local.
+    set MODO=local
+    set BIND=127.0.0.1
+    set IP=127.0.0.1
+    goto :config_listo
+)
 set MODO=wifi
 set BIND=0.0.0.0
-for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "$ip=(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias 'Wi-Fi' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty IPAddress); if(-not $ip){$ip=(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notlike '*Virtual*' } | Select-Object -First 1 -ExpandProperty IPAddress)}; $ip"`) do set IP=%%i
-if "!IP!"=="" (
-    echo No se pudo detectar una IP Wi-Fi.
-    pause
-    exit /b 1
-)
 set DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,!IP!
 
 :config_listo
@@ -40,6 +55,7 @@ set DATABASE_URL=sqlite:///demo.sqlite3
 REM Usa el entorno virtual si existe; si no, el Python del sistema.
 set PY=python
 if exist ".venv\Scripts\python.exe" set PY=.venv\Scripts\python.exe
+if exist "..\.venv\Scripts\python.exe" set PY=..\.venv\Scripts\python.exe
 
 echo ================================================================
 echo  Sistema de Control TI
