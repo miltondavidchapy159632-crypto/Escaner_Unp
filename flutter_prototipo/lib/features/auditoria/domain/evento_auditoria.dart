@@ -9,6 +9,11 @@ class EventoAuditoria {
     required this.responsable,
     required this.resultado,
     required this.facultad,
+    this.accionLabel = '',
+    this.resultadoLabel = '',
+    this.ip = '',
+    this.dispositivo = '',
+    this.sesionId,
   });
 
   final String fecha;
@@ -20,6 +25,11 @@ class EventoAuditoria {
   final String responsable;
   final String resultado;
   final String facultad;
+  final String accionLabel;
+  final String resultadoLabel;
+  final String ip;
+  final String dispositivo;
+  final int? sesionId;
 
   factory EventoAuditoria.fromJson(Map<String, dynamic> json) {
     final fecha = '${json['fecha'] ?? ''}';
@@ -35,6 +45,13 @@ class EventoAuditoria {
       responsable: '${json['responsable'] ?? ''}',
       resultado: '${json['resultado'] ?? ''}',
       facultad: '${json['facultad'] ?? ''}',
+      accionLabel: '${json['accionLabel'] ?? json['accion'] ?? ''}',
+      resultadoLabel: '${json['resultadoLabel'] ?? json['resultado'] ?? ''}',
+      ip: '${json['ip'] ?? ''}',
+      dispositivo: '${json['dispositivo'] ?? ''}',
+      sesionId: json['sesionId'] is int
+          ? json['sesionId'] as int
+          : int.tryParse('${json['sesionId'] ?? ''}'),
     );
   }
 }

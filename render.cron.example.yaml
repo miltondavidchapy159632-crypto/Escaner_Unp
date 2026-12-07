@@ -34,16 +34,20 @@ services:
         value: INFO
       - key: DJANGO_SERVE_API_DOCS
         value: "False"
+      - key: AUDITORIA_RETENCION_DIAS
+        value: "180"
+      - key: TRUST_X_FORWARDED_FOR
+        value: "True"
 
   - type: cron
-    name: ticontrol-flush-tokens
+    name: ticontrol-mantenimiento-diario
     runtime: python
     plan: 0.5c-512mb
     region: oregon
     rootDir: ticontrol
     schedule: "15 3 * * *"
     buildCommand: pip install -r requirements.txt
-    startCommand: python manage.py flushexpiredtokens
+    startCommand: python manage.py flushexpiredtokens && python manage.py cerrar_sesiones_expiradas && python manage.py limpiar_auditoria
     envVars:
       - key: DJANGO_DEBUG
         value: "False"

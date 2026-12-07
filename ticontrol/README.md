@@ -117,6 +117,10 @@ docker compose exec web python manage.py makemigrations --check --dry-run
 python scripts/backup_restore.py backup
 python scripts/backup_restore.py verify
 
+# Cerrar sesiones expiradas y aplicar la retención de auditoría
+python manage.py cerrar_sesiones_expiradas
+python manage.py limpiar_auditoria --dry-run
+
 # Consola de Django
 docker compose run --rm web python manage.py shell
 
@@ -129,6 +133,11 @@ registros. Crea 9 usuarios, 14 facultades y 140 equipos sintéticos, 10 por
 facultad, todos operativos o en reparación; también conserva 5 asignaciones,
 6 mantenimientos y 1 solicitud para probar los flujos. `--reset` elimina
 **todos** los datos de las tablas de la aplicación, no solo los de la demo.
+
+La bitácora de sesiones y actividad se conserva 180 días por defecto
+(`AUDITORIA_RETENCION_DIAS`). Programe a diario
+`cerrar_sesiones_expiradas` y `limpiar_auditoria`; el segundo admite
+`--dry-run` y `--dias`.
 
 ## 4. Autenticación web, JWT, sesión y CSRF
 
@@ -213,6 +222,10 @@ La API está documentada y validada con `drf-spectacular`:
 | `GET` | `/api/estadisticas/` | Métricas del panel según rol |
 | `GET` | `/api/estadisticas/facultades/` | Conteos de equipos por facultad (solo admin) |
 | `GET` | `/api/auditoria/` | Eventos de auditoría (solo admin) |
+| `GET` | `/api/auditoria/usuarios/` | Usuarios con accesos, IP, dispositivo y acciones (solo admin) |
+| `GET` | `/api/auditoria/usuarios/<username>/` | Detalle de usuario y resumen de auditoría (solo admin) |
+| `GET` | `/api/auditoria/usuarios/<username>/sesiones/` | Sesiones paginadas con filtros de estado y fecha (solo admin) |
+| `GET` | `/api/auditoria/usuarios/<username>/actividad/` | Actividad paginada por módulo, acción y resultado (solo admin) |
 | `GET/POST` | `/api/usuarios/` | Listar o crear usuarios (solo admin) |
 | `GET/PATCH` | `/api/usuarios/<username>/` | Editar rol, facultad/cobertura, estado y contraseña (solo admin) |
 
@@ -244,6 +257,7 @@ ticontrol/
 │   ├── core/                 # timestamps, seed_demo y check_production
 │   ├── usuarios/             # Usuario personalizado (ADMIN/TECNICO/SOLICITANTE)
 │   ├── inventario/           # Facultad y Equipo
+│   ├── auditoria/            # Sesiones, actividad, retención y endpoints admin
 │   ├── asignaciones/         # Asignacion.responsable e historial
 │   └── mantenimiento/        # Mantenimiento y solicitudes por facultad
 ├── templates/                # index.html (login) y panel.html (pantalla única)

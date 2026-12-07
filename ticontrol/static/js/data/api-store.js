@@ -169,6 +169,32 @@
       return api.get(`/auditoria/${query ? `?${query}` : ''}`);
     },
 
+    getAuditoriaUsuarios(params) {
+      return api.get(conQuery('/auditoria/usuarios/', params));
+    },
+
+    getAuditoriaUsuario(username) {
+      return api.get(`/auditoria/usuarios/${encodeURIComponent(username)}/`);
+    },
+
+    getAuditoriaSesiones(username, params) {
+      return api.get(
+        conQuery(
+          `/auditoria/usuarios/${encodeURIComponent(username)}/sesiones/`,
+          params
+        )
+      );
+    },
+
+    getAuditoriaActividad(username, params) {
+      return api.get(
+        conQuery(
+          `/auditoria/usuarios/${encodeURIComponent(username)}/actividad/`,
+          params
+        )
+      );
+    },
+
     // ---------- Utilidades de presentación ----------
     nombreUsuario(username) {
       return username || '—';

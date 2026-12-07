@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../storage/token_storage.dart';
 import 'auth_interceptor.dart';
+import 'client_info.dart';
 import 'token_refresher.dart';
 
 /// Cliente HTTP compartido por todos los repositorios.
@@ -16,7 +17,7 @@ class ApiClient {
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 30),
       sendTimeout: const Duration(seconds: 15),
-      headers: const {'Accept': 'application/json'},
+      headers: {'Accept': 'application/json', ...ClientInfo.headers},
       contentType: Headers.jsonContentType,
     );
 

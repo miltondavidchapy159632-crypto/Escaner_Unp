@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ticontrol_flutter/features/catalogos/presentation/facultades_screen.dart';
 import 'package:ticontrol_flutter/core/providers.dart';
 import 'package:ticontrol_flutter/features/auditoria/presentation/auditoria_screen.dart';
+import 'package:ticontrol_flutter/features/auditoria/presentation/usuario_auditoria_detalle_screen.dart';
 import 'package:ticontrol_flutter/core/theme/theme.dart';
 import 'package:ticontrol_flutter/features/asignaciones/presentation/asignacion_detalle_screen.dart';
 import 'package:ticontrol_flutter/features/asignaciones/presentation/asignaciones_screen.dart';
@@ -107,6 +108,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/panel/auditoria',
             builder: (context, state) => const AuditoriaScreen(),
+            routes: [
+              GoRoute(
+                path: 'usuarios/:username',
+                builder: (context, state) => UsuarioAuditoriaDetalleScreen(
+                  username: state.pathParameters['username'] ?? '',
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: '/panel/estadisticas',

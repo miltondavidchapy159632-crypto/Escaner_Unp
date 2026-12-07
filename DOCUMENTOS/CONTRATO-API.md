@@ -48,6 +48,7 @@
 | `/estadisticas/` | Global, con filtro `facultad` | Inventario de sus facultades | Inventario de su facultad |
 | `/estadisticas/facultades/` | Sí | `403` | `403` |
 | `/auditoria/` | Bitácora consolidada y filtros | `403` | `403` |
+| `/auditoria/usuarios/` y detalle/sesiones/actividad | Sí | `403` | `403` |
 | `/usuarios/` | Sí | `403` | `403` |
 
 > **Notas implementadas:** “propios/asignados” significa `tecnico == usuario` **o** `registrado_por == usuario`. Las solicitudes pendientes visibles para un técnico se limitan a sus facultades; una solicitud ya asignada sigue visible aunque se retire su cobertura. Solo el administrador puede confirmar `Dado de baja`. Una asignación nueva exige que equipo y responsable sean de la misma facultad activa y que el responsable sea un usuario activo con rol `SOLICITANTE`. “Mis equipos” filtra por `responsable == request.user`. Los equipos sin facultad solo son visibles para el administrador.
@@ -83,6 +84,11 @@ Reglas implementadas:
 - `access` dura 20 minutos; `refresh`, 7 días.
 - Los refresh rotan en cada uso y el anterior queda en la lista negra. El
   logout de Flutter debe llamar a `blacklist/` y luego borrar los tokens locales.
+- Ambos tokens incluyen el claim `sid` con el ID de la sesión auditada. El
+  backend lo usa para cerrar la sesión en el logout y relacionar cada evento.
+- Flutter envía `X-Client: flutter`, `X-Client-Platform`, `X-Client-Version`,
+  `X-Device-Name` y `X-Device-Os` para completar el origen y el dispositivo de
+  la sesión. La web se identifica con el `User-Agent` y la cookie de sesión.
 - `/auth/token/` comparte con el login web el bloqueo persistente por cuenta e
   IP y agrega throttling de 10 peticiones por minuto.
 - Un cambio de contraseña invalida los access y refresh tokens emitidos antes.
@@ -366,6 +372,45 @@ El modelo Flutter debe discriminarse por `alcance` y tolerar campos ausentes.
 
 Las respuestas incluyen `facultadId`, `facultadNombre` y `facultades: [{id, codigo, nombre, activo}]`. La escritura usa `facultadId` solo para solicitantes y `facultadesIds: [1, 2]` solo para técnicos. Un técnico debe conservar al menos una facultad activa; `facultadesIds: []` se rechaza. Un solicitante requiere facultad directa. Al cambiar a administrador o solicitante se eliminan las coberturas; al abandonar el rol solicitante se limpia `facultadId`. Una facultad inactiva ya asignada se conserva si no se modifica. No existe `empleadoId`.
 
+### 8.1 Auditoría de actividad (solo administrador)
+
+| Método | Ruta | Notas |
+|---|---|---|
+| `GET` | `/api/auditoria/usuarios/` | Usuarios con último acceso, IP, dispositivo, sesiones activas y acciones. Filtros `search`, `rol`, `activo`, `desde`, `hasta`, `page`, `pageSize`. |
+| `GET` | `/api/auditoria/usuarios/<username>/` | Detalle del usuario y resumen de sesiones/actividad. Registra un evento `CONSULTAR`. |
+| `GET` | `/api/auditoria/usuarios/<username>/sesiones/` | Sesiones paginadas. Filtros `estado` (`ACTIVA`, `CERRADA`, `EXPIRADA`), `origen`, `desde`, `hasta`. |
+| `GET` | `/api/auditoria/usuarios/<username>/actividad/` | Actividad paginada. Filtros `modulo`, `accion`, `resultado`, `desde`, `hasta`. |
+
+El listado responde `{count, next, previous, results, resumen}`; `resumen`
+incluye `totalUsuarios`, `conSesionActiva` y `accionesPeriodo`. Cada usuario
+incluye `username`, `nombre`, `email`, `rol`, `rolLabel`, `facultad`, `activo`,
+`ultimoAcceso`, `ultimaActividad`, `ultimaIp`, `ultimoDispositivo`,
+`sesionesActivas`, `acciones`, `ultimaAccion` y `fechaRegistro` en el detalle.
+
+Las sesiones exponen `id`, `iniciadaEn`, `ultimaActividad`, `cerradaEn`,
+`duracionSegundos`, `ip`, `origen`, `origenLabel`, `dispositivo`, `navegador`,
+`sistemaOperativo`, `appVersion`, `estado`, `motivoCierre` y
+`motivoCierreLabel`. Los eventos exponen `fecha`, `modulo`, `moduloLabel`,
+`accion`, `accionLabel`, `referencia`, `detalle`, `resultado`,
+`resultadoLabel`, `ip`, `dispositivo`, `sesionId` y `duracionMs`.
+
+Reglas:
+- Solo el administrador accede; otro rol recibe `403`. Un `username`
+  desconocido recibe `404`; la búsqueda no distingue mayúsculas.
+- Se auditan inicios de sesión web y JWT, fallos y bloqueos de login, logout,
+  cambio de contraseña, edición de perfil y las mutaciones de equipos,
+  asignaciones, devoluciones, mantenimientos, solicitudes, usuarios y
+  facultades. La consulta del detalle de auditoría también deja evidencia.
+- La retención es de 180 días por defecto
+  (`AUDITORIA_RETENCION_DIAS`). El comando
+  `python manage.py limpiar_auditoria` elimina eventos y sesiones cerradas
+  antiguas; `python manage.py cerrar_sesiones_expiradas` cierra sesiones
+  vencidas.
+- Un cambio de contraseña cierra las demás sesiones del usuario. El logout JWT
+  usa `blacklist/` y cierra la sesión asociada al claim `sid`.
+- Cada sesión web guarda su expiración de servidor. Un nuevo inicio de sesión
+  en el mismo navegador cierra la sesión anterior con motivo `REEMPLAZADA`.
+
 ---
 
 ## 9. Solicitudes
@@ -413,6 +458,9 @@ opt-in para Flutter:
   - Mantenimientos: `search`, `tipo`, `resultado`, `tecnico`, `facultad`.
   - Solicitudes: `search`, `estado`, `prioridad`, `tecnico`, `facultad`.
   - Usuarios: `search`, `rol`, `facultad` (facultad directa del solicitante o cobertura del técnico).
+  - Auditoría de usuarios: `search`, `rol`, `activo`, `desde`, `hasta`.
+  - Sesiones auditadas: `estado`, `origen`, `desde`, `hasta`.
+  - Actividad auditada: `modulo`, `accion`, `resultado`, `desde`, `hasta`.
   - Facultades: `search`, `activo`.
   - Técnicos: `search`, `facultad` (cobertura del técnico).
   - “Mis equipos”: `search`.
@@ -441,7 +489,7 @@ opt-in para Flutter:
   facultad que el equipo.
 - Cambios aditivos permitidos (nuevos campos opcionales). Otros cambios
   incompatibles requieren adaptación simultánea de web, Flutter y pruebas.
-- El esquema OpenAPI ya documenta JWT (`SessionAuth` + `jwtAuth`), paginación y filtros; debe regenerarse y validarse en cada cambio del contrato. `python ticontrol/scripts/check_flutter_api_parity.py` comprueba que las 37 rutas usadas por Flutter sigan documentadas.
+- El esquema OpenAPI ya documenta JWT (`SessionAuth` + `jwtAuth`), paginación y filtros; debe regenerarse y validarse en cada cambio del contrato. `python ticontrol/scripts/check_flutter_api_parity.py` comprueba que las rutas usadas por Flutter sigan documentadas.
 - Definir si `/api/docs/`, `/api/redoc/` y `/api/schema/` serán públicos o restringidos en producción.
 
 ---

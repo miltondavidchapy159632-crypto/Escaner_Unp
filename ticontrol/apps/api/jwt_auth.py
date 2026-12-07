@@ -1,6 +1,10 @@
 """Autenticación JWT para los clientes móviles y de escritorio."""
 
+import logging
+from datetime import datetime, timezone as dt_timezone
+
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import serializers
@@ -13,6 +17,7 @@ from rest_framework_simplejwt.serializers import (
     TokenRefreshSerializer as SimpleJWTTokenRefreshSerializer,
 )
 from rest_framework_simplejwt.settings import api_settings as simplejwt_settings
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from rest_framework_simplejwt.utils import get_md5_hash_password
 from rest_framework_simplejwt.views import (
     TokenBlacklistView as SimpleJWTTokenBlacklistView,
@@ -20,6 +25,13 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView as SimpleJWTTokenRefreshView,
 )
 
+from apps.auditoria.models import EventoActividad, SesionUsuario
+from apps.auditoria.services import (
+    actualizar_actividad,
+    cerrar_sesion,
+    crear_sesion,
+    registrar_evento,
+)
 from apps.usuarios.models import IntentoLogin
 
 from .login_security import (
@@ -31,6 +43,41 @@ from .login_security import (
     registrar_fallo_login,
     resolver_usuario,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _expiracion_refresh(refresh: RefreshToken):
+    exp = refresh.payload.get("exp")
+    if not exp:
+        return None
+    return datetime.fromtimestamp(exp, tz=dt_timezone.utc)
+
+
+def _agregar_sid(data: dict, sesion: SesionUsuario) -> None:
+    """Conserva el identificador de sesión en ambos tokens."""
+    for clave, clase in (("access", AccessToken), ("refresh", RefreshToken)):
+        valor = data.get(clave)
+        if not valor:
+            continue
+        try:
+            token = clase(valor)
+            token["sid"] = sesion.pk
+            data[clave] = str(token)
+        except Exception:
+            logger.exception("No fue posible añadir el claim sid al token %s.", clave)
+
+
+def _sesion_de_token(token: RefreshToken) -> SesionUsuario | None:
+    sid = token.payload.get("sid")
+    if sid:
+        sesion = SesionUsuario.objects.filter(pk=sid).first()
+        if sesion is not None:
+            return sesion
+    jti = token.payload.get("jti")
+    if jti:
+        return SesionUsuario.objects.filter(jwt_jti=jti).first()
+    return None
 
 
 def _rechazar_si_bloqueado(request, identificador, usuario) -> None:
@@ -63,7 +110,19 @@ class TokenObtainPairSerializer(SimpleJWTTokenObtainPairSerializer):
         usuario = resolver_usuario(identificador)
 
         if request is not None:
-            _rechazar_si_bloqueado(request, identificador, usuario)
+            try:
+                _rechazar_si_bloqueado(request, identificador, usuario)
+            except Throttled:
+                registrar_evento(
+                    request,
+                    modulo=EventoActividad.Modulo.AUTH,
+                    accion=EventoActividad.Accion.LOGIN_BLOQUEADO,
+                    resultado=EventoActividad.Resultado.BLOQUEADO,
+                    usuario=usuario,
+                    referencia=identificador,
+                    detalle="Intento de inicio de sesión durante un bloqueo.",
+                )
+                raise
 
         if usuario is not None:
             attrs[self.username_field] = usuario.username
@@ -73,12 +132,43 @@ class TokenObtainPairSerializer(SimpleJWTTokenObtainPairSerializer):
         except AuthenticationFailed as exc:
             if request is not None:
                 registrar_fallo_login(identificador, request, usuario)
+                registrar_evento(
+                    request,
+                    modulo=EventoActividad.Modulo.AUTH,
+                    accion=EventoActividad.Accion.LOGIN_FALLIDO,
+                    resultado=EventoActividad.Resultado.FALLO,
+                    usuario=usuario,
+                    referencia=identificador,
+                    detalle="Credenciales incorrectas.",
+                )
             raise AuthenticationFailed(
                 "Usuario o contraseña incorrectos."
             ) from exc
 
         if request is not None:
             limpiar_intentos_login(self.user, request)
+            try:
+                refresh = RefreshToken(data["refresh"])
+                sesion = crear_sesion(
+                    request,
+                    self.user,
+                    jwt_jti=refresh.payload.get("jti", ""),
+                    expira_en=_expiracion_refresh(refresh),
+                )
+                if sesion is not None:
+                    _agregar_sid(data, sesion)
+                registrar_evento(
+                    request,
+                    modulo=EventoActividad.Modulo.AUTH,
+                    accion=EventoActividad.Accion.LOGIN,
+                    usuario=self.user,
+                    sesion=sesion,
+                    referencia=self.user.username,
+                    detalle="Inició sesión desde la aplicación.",
+                )
+            except Exception:
+                # La auditoría nunca debe impedir que el usuario reciba tokens.
+                logger.exception("No fue posible auditar el login JWT.")
         return data
 
 
@@ -103,7 +193,29 @@ class TokenRefreshSerializer(SimpleJWTTokenRefreshSerializer):
                     "La contraseña cambió. Inicie sesión nuevamente.",
                     code="password_changed",
                 )
-        return super().validate(attrs)
+
+        data = super().validate(attrs)
+        try:
+            sesion = _sesion_de_token(refresh)
+            if sesion is not None and sesion.activa:
+                sid = sesion.pk
+                expira = None
+                if data.get("refresh"):
+                    nuevo_refresh = RefreshToken(data["refresh"])
+                    nuevo_refresh["sid"] = sid
+                    data["refresh"] = str(nuevo_refresh)
+                    expira = _expiracion_refresh(nuevo_refresh)
+                if data.get("access"):
+                    nuevo_access = AccessToken(data["access"])
+                    nuevo_access["sid"] = sid
+                    data["access"] = str(nuevo_access)
+                if expira is not None:
+                    SesionUsuario.objects.filter(pk=sid).update(expira_en=expira)
+                    sesion.expira_en = expira
+                actualizar_actividad(sesion)
+        except Exception:
+            logger.exception("No fue posible conservar la sesión JWT al renovar.")
+        return data
 
 
 class TokenPairResponseSerializer(serializers.Serializer):
@@ -192,3 +304,55 @@ class TokenBlacklistView(SimpleJWTTokenBlacklistView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth_token_blacklist"
+
+    def post(self, request, *args, **kwargs):
+        sesion = None
+        usuario = None
+        raw = request.data.get("refresh") if hasattr(request, "data") else None
+        if raw:
+            try:
+                token = RefreshToken(raw)
+                user_id = token.payload.get(simplejwt_settings.USER_ID_CLAIM)
+                if user_id:
+                    usuario = (
+                        get_user_model()
+                        .objects.filter(
+                            **{simplejwt_settings.USER_ID_FIELD: user_id}
+                        )
+                        .first()
+                    )
+                sesion = _sesion_de_token(token)
+            except Exception:
+                # El serializer responderá con el error de token apropiado.
+                pass
+
+        response = super().post(request, *args, **kwargs)
+        if response.status_code < 400:
+            if sesion is not None:
+                registrar_evento(
+                    request,
+                    modulo=EventoActividad.Modulo.AUTH,
+                    accion=EventoActividad.Accion.LOGOUT,
+                    usuario=usuario or sesion.usuario,
+                    sesion=sesion,
+                    referencia=(
+                        usuario.username
+                        if usuario is not None
+                        else sesion.usuario_username
+                    ),
+                    detalle="Cerró sesión desde la aplicación.",
+                )
+                cerrar_sesion(
+                    sesion,
+                    motivo=SesionUsuario.MotivoCierre.LOGOUT,
+                )
+            elif usuario is not None:
+                registrar_evento(
+                    request,
+                    modulo=EventoActividad.Modulo.AUTH,
+                    accion=EventoActividad.Accion.LOGOUT,
+                    usuario=usuario,
+                    referencia=usuario.username,
+                    detalle="Cerró sesión desde la aplicación.",
+                )
+        return response

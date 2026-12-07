@@ -4,10 +4,10 @@ import hashlib
 import math
 from datetime import timedelta
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from apps.auditoria.device import ip_cliente
 from apps.usuarios.models import IntentoLogin, Usuario
 
 MAX_INTENTOS_FALLIDOS = 3
@@ -39,13 +39,7 @@ def clave_cuenta(usuario: Usuario | None, identificador: str) -> str:
 
 
 def clave_ip(request) -> str:
-    ip = str(request.META.get("REMOTE_ADDR") or "desconocida").strip()
-    if settings.RENDER_EXTERNAL_HOSTNAME:
-        # Render conserva la IP del cliente en X-Forwarded-For.
-        reenviadas = request.META.get("HTTP_X_FORWARDED_FOR", "")
-        if reenviadas:
-            ip = reenviadas.split(",", 1)[0].strip()
-    return _digest(f"ip:{ip or 'desconocida'}")
+    return _digest(f"ip:{ip_cliente(request) or 'desconocida'}")
 
 
 def bloqueo_activo(tipo: str, clave: str) -> IntentoLogin | None:

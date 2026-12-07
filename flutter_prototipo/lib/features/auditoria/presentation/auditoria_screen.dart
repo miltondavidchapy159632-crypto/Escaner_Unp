@@ -5,6 +5,7 @@ import 'package:ticontrol_flutter/core/theme/theme.dart';
 import 'package:ticontrol_flutter/features/auditoria/data/auditoria_repository.dart';
 import 'package:ticontrol_flutter/features/auditoria/domain/auditoria_datos.dart';
 import 'package:ticontrol_flutter/features/auditoria/domain/evento_auditoria.dart';
+import 'package:ticontrol_flutter/features/auditoria/presentation/usuarios_auditoria_screen.dart';
 import 'package:ticontrol_flutter/features/auth/data/auth_repository.dart';
 import 'package:ticontrol_flutter/shared/models/models.dart';
 import 'package:ticontrol_flutter/shared/widgets/widgets.dart';
@@ -90,6 +91,37 @@ class _AuditoriaScreenState extends ConsumerState<AuditoriaScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(auditoriaProvider(_consulta));
     final datos = async.valueOrNull;
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: [
+          const TabBar(
+            tabs: [
+              Tab(icon: Icon(Icons.history_rounded, size: 19), text: 'Eventos'),
+              Tab(
+                icon: Icon(Icons.people_alt_rounded, size: 19),
+                text: 'Usuarios y actividad',
+              ),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _eventosTab(context, async, datos),
+                const UsuariosAuditoriaScreen(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _eventosTab(
+    BuildContext context,
+    AsyncValue<AuditoriaDatos> async,
+    AuditoriaDatos? datos,
+  ) {
     return Column(
       children: [
         Padding(

@@ -188,6 +188,24 @@ test('dashboard compacto distribuye el resumen de facultades y conserva la lectu
   await mobile.reload();
   await expect(mobile.locator('#facResumen [data-faculty-card]')).toHaveCount(14);
 
+  await mobile.goto('/panel.html?seccion=auditoria');
+  await mobile.click('#audUsuariosTab');
+  await mobile.locator('#audUsuariosTabla tbody tr').first().waitFor();
+  const auditWidths = await mobile.evaluate(() => ({
+    viewport: window.innerWidth,
+    page: document.documentElement.scrollWidth,
+  }));
+  expect(auditWidths.page).toBeLessThanOrEqual(auditWidths.viewport);
+  await mobile.locator('#audUsuariosTabla tbody button[data-aud-ver]').first().click();
+  await expect(mobile.locator('#audUsuarioModal')).toBeVisible();
+  await expect(mobile.locator('#audUsuarioSesionesTabla tbody tr').first()).toBeVisible();
+  const modalWidths = await mobile.evaluate(() => ({
+    viewport: window.innerWidth,
+    page: document.documentElement.scrollWidth,
+  }));
+  expect(modalWidths.page).toBeLessThanOrEqual(modalWidths.viewport);
+  await mobile.locator('#audUsuarioModal .btn-close').click();
+
   expect(errors.pageErrors).toEqual([]);
   expect(errors.consoleErrors).toEqual([]);
   expect(errors.failedRequests).toEqual([]);
@@ -746,6 +764,18 @@ test('una pantalla única con accesos según el rol: administrador y técnico', 
   await expect(pageA.locator('#audTabla thead th')).toHaveCount(7);
   await expect(pageA.locator('#audTabla thead')).toContainText('Facultad');
   await expect(pageA.locator('#audTabla tbody')).toContainText('Ciencias');
+
+  await pageA.click('#audUsuariosTab');
+  await pageA.locator('#audUsuariosTabla tbody tr').first().waitFor();
+  await expect(pageA.locator('#audUsuariosTabla thead')).toContainText('Dispositivo');
+  await expect(pageA.locator('#audUsuariosTabla tbody tr').first()).toBeVisible();
+  await pageA.locator('#audUsuariosTabla tbody button[data-aud-ver]').first().click();
+  await expect(pageA.locator('#audUsuarioModal')).toBeVisible();
+  await expect(pageA.locator('#audUsuarioSesionesTabla tbody tr').first()).toBeVisible();
+  await pageA.click('#audUsuarioActividadTab');
+  await expect(pageA.locator('#audUsuarioActividadTabla tbody tr').first()).toBeVisible();
+  await pageA.locator('#audUsuarioModal .btn-close').click();
+  await expect(pageA.locator('#audUsuarioModal')).toBeHidden();
 
   // Logout real desde el menú de usuario y guardia del servidor.
   await pageA.click('#userMenuBtn');

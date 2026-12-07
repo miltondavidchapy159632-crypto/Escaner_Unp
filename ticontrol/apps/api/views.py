@@ -28,6 +28,15 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.asignaciones.models import Asignacion
+from apps.auditoria.models import EventoActividad, SesionUsuario
+from apps.auditoria.services import (
+    cerrar_sesion,
+    cerrar_sesiones_usuario,
+    registrar_evento,
+    registrar_login,
+    registrar_logout,
+    sesion_actual,
+)
 from apps.inventario.models import Equipo, Facultad
 from apps.mantenimiento.models import Mantenimiento, SolicitudMantenimiento
 from apps.usuarios.models import IntentoLogin, Usuario
@@ -69,8 +78,35 @@ from .scopes import (
 # ---------------------------------------------------------------------------
 # Autenticación
 # ---------------------------------------------------------------------------
-def _respuesta_login_bloqueado(intento: IntentoLogin) -> Response:
+def _campos_modificados(request) -> list[str]:
+    """Nombres de campos enviados, sin guardar sus valores sensibles."""
+    return sorted(
+        {
+            str(clave)[:40]
+            for clave in getattr(request, "data", {}).keys()
+            if str(clave).strip()
+        }
+    )[:20]
+
+
+def _respuesta_login_bloqueado(
+    intento: IntentoLogin,
+    *,
+    request=None,
+    identificador: str = "",
+    usuario=None,
+) -> Response:
     retry_after, mensaje = datos_bloqueo(intento)
+    if request is not None:
+        registrar_evento(
+            request,
+            modulo=EventoActividad.Modulo.AUTH,
+            accion=EventoActividad.Accion.LOGIN_BLOQUEADO,
+            resultado=EventoActividad.Resultado.BLOQUEADO,
+            usuario=usuario,
+            referencia=identificador,
+            detalle="Intento de inicio de sesión durante un bloqueo.",
+        )
     response = Response(
         {"detail": mensaje},
         status=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -108,26 +144,76 @@ def login_api(request):
 
     bloqueo = bloqueo_activo(IntentoLogin.Tipo.IP, ip_clave)
     if bloqueo:
-        return _respuesta_login_bloqueado(bloqueo)
+        return _respuesta_login_bloqueado(
+            bloqueo,
+            request=request,
+            identificador=identificador,
+        )
 
     usuario = resolver_usuario(identificador)
     cuenta_clave = clave_cuenta(usuario, identificador)
     bloqueo = bloqueo_activo(IntentoLogin.Tipo.CUENTA, cuenta_clave)
     if bloqueo:
-        return _respuesta_login_bloqueado(bloqueo)
+        return _respuesta_login_bloqueado(
+            bloqueo,
+            request=request,
+            identificador=identificador,
+            usuario=usuario,
+        )
 
     if usuario is None or not usuario.is_active:
         registrar_fallo_login(identificador, request, usuario)
+        registrar_evento(
+            request,
+            modulo=EventoActividad.Modulo.AUTH,
+            accion=EventoActividad.Accion.LOGIN_FALLIDO,
+            resultado=EventoActividad.Resultado.FALLO,
+            usuario=usuario,
+            referencia=identificador,
+            detalle="Credenciales incorrectas.",
+        )
         raise AuthenticationFailed("Usuario o contraseña incorrectos.")
 
     user = authenticate(request, username=usuario.username, password=password)
     if user is None or not user.is_active:
         registrar_fallo_login(identificador, request, usuario)
+        registrar_evento(
+            request,
+            modulo=EventoActividad.Modulo.AUTH,
+            accion=EventoActividad.Accion.LOGIN_FALLIDO,
+            resultado=EventoActividad.Resultado.FALLO,
+            usuario=usuario,
+            referencia=identificador,
+            detalle="Credenciales incorrectas.",
+        )
         raise AuthenticationFailed("Usuario o contraseña incorrectos.")
 
     limpiar_intentos_login(user, request)
+    clave_sesion_previa = request.session.session_key
     login(request, user)
     request.session.set_expiry(60 * 60 * 24 * 30 if remember else 0)
+    claves_previas = {
+        clave
+        for clave in (clave_sesion_previa, request.session.session_key)
+        if clave
+    }
+    if claves_previas:
+        for sesion_previa in SesionUsuario.objects.filter(
+            session_key__in=claves_previas,
+            activa=True,
+        ):
+            cerrar_sesion(
+                sesion_previa,
+                motivo=SesionUsuario.MotivoCierre.REEMPLAZADA,
+            )
+    registrar_login(
+        request,
+        user,
+        origen=SesionUsuario.Origen.WEB,
+        session_key=request.session.session_key or "",
+        expira_en=request.session.get_expiry_date(),
+        detalle="Inició sesión desde la web.",
+    )
     return Response({"user": UsuarioResumenSerializer(user).data})
 
 
@@ -166,6 +252,12 @@ def me_api(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def logout_api(request):
+    registrar_logout(
+        request,
+        request.user,
+        sesion=sesion_actual(request),
+        detalle="Cerró sesión desde la web.",
+    )
     logout(request)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -189,6 +281,19 @@ def cambiar_password_api(request):
     request.user.set_password(serializer.validated_data["passwordNueva"])
     request.user.save(update_fields=["password", "actualizado_en"])
     update_session_auth_hash(request, request.user)
+    cerrar_sesiones_usuario(
+        request.user,
+        excepto=sesion_actual(request),
+        motivo=SesionUsuario.MotivoCierre.CAMBIO_PASSWORD,
+    )
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.AUTH,
+        accion=EventoActividad.Accion.CAMBIO_PASSWORD,
+        usuario=request.user,
+        referencia=request.user.username,
+        detalle="Cambió su contraseña.",
+    )
     return Response({"detail": "Contraseña actualizada correctamente."})
 
 
@@ -235,7 +340,16 @@ def facultades_api(request):
 
     serializer = FacultadSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    serializer.save()
+    facultad = serializer.save()
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.FACULTAD,
+        accion=EventoActividad.Accion.CREAR,
+        referencia=facultad.codigo or facultad.nombre,
+        detalle="Creó una facultad.",
+        objeto=facultad,
+        metadata={"campos": _campos_modificados(request)},
+    )
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -272,7 +386,16 @@ def facultad_detalle_api(request, pk):
         partial=request.method == "PATCH",
     )
     serializer.is_valid(raise_exception=True)
-    serializer.save()
+    facultad = serializer.save()
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.FACULTAD,
+        accion=EventoActividad.Accion.ACTUALIZAR,
+        referencia=facultad.codigo or facultad.nombre,
+        detalle="Actualizó una facultad.",
+        objeto=facultad,
+        metadata={"campos_modificados": _campos_modificados(request)},
+    )
     return Response(serializer.data)
 
 
@@ -360,7 +483,7 @@ def equipos_api(request):
     )
     serializer.is_valid(raise_exception=True)
     try:
-        serializer.save()
+        equipo = serializer.save()
     except IntegrityError:
         return Response(
             {
@@ -371,6 +494,15 @@ def equipos_api(request):
             },
             status=status.HTTP_409_CONFLICT,
         )
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.EQUIPO,
+        accion=EventoActividad.Accion.CREAR,
+        referencia=equipo.codigo_identificacion,
+        detalle="Registró un equipo en el inventario.",
+        objeto=equipo,
+        metadata={"campos": _campos_modificados(request)},
+    )
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -456,7 +588,7 @@ def equipo_detalle_api(request, codigo):
     )
     serializer.is_valid(raise_exception=True)
     try:
-        serializer.save()
+        equipo = serializer.save()
     except IntegrityError:
         return Response(
             {
@@ -467,6 +599,15 @@ def equipo_detalle_api(request, codigo):
             },
             status=status.HTTP_409_CONFLICT,
         )
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.EQUIPO,
+        accion=EventoActividad.Accion.ACTUALIZAR,
+        referencia=equipo.codigo_identificacion,
+        detalle="Actualizó datos de un equipo.",
+        objeto=equipo,
+        metadata={"campos_modificados": _campos_modificados(request)},
+    )
     return Response(serializer.data)
 
 
@@ -584,7 +725,7 @@ def asignaciones_api(request):
     )
     serializer.is_valid(raise_exception=True)
     try:
-        serializer.save()
+        asignacion = serializer.save()
     except IntegrityError:
         return Response(
             {
@@ -595,6 +736,15 @@ def asignaciones_api(request):
             },
             status=status.HTTP_409_CONFLICT,
         )
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.ASIGNACION,
+        accion=EventoActividad.Accion.CREAR,
+        referencia=asignacion.equipo.codigo_identificacion,
+        detalle="Registró una asignación de equipo.",
+        objeto=asignacion,
+        metadata={"campos": _campos_modificados(request)},
+    )
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -670,6 +820,15 @@ def devolver_asignacion_api(request, pk):
             {"detail": "No fue posible registrar la devolución."},
             status=status.HTTP_409_CONFLICT,
         )
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.ASIGNACION,
+        accion=EventoActividad.Accion.DEVOLVER,
+        referencia=asignacion.equipo.codigo_identificacion,
+        detalle="Registró la devolución de un equipo.",
+        objeto=asignacion,
+        metadata={"campos": _campos_modificados(request)},
+    )
     return Response(AsignacionSerializer(asignacion).data)
 
 
@@ -758,12 +917,21 @@ def mantenimientos_api(request):
     )
     serializer.is_valid(raise_exception=True)
     try:
-        serializer.save()
+        mantenimiento = serializer.save()
     except IntegrityError:
         return Response(
             {"detail": "No fue posible registrar la intervención."},
             status=status.HTTP_409_CONFLICT,
         )
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.MANTENIMIENTO,
+        accion=EventoActividad.Accion.REGISTRAR,
+        referencia=mantenimiento.equipo.codigo_identificacion,
+        detalle="Registró una intervención de mantenimiento.",
+        objeto=mantenimiento,
+        metadata={"campos": _campos_modificados(request)},
+    )
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -1249,7 +1417,16 @@ def usuarios_api(request):
         context={"request": request},
     )
     serializer.is_valid(raise_exception=True)
-    serializer.save()
+    usuario = serializer.save()
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.USUARIO,
+        accion=EventoActividad.Accion.CREAR,
+        referencia=usuario.username,
+        detalle="Creó una cuenta de usuario.",
+        objeto=usuario,
+        metadata={"campos": _campos_modificados(request)},
+    )
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -1281,7 +1458,16 @@ def usuario_detalle_api(request, username):
         context={"request": request},
     )
     serializer.is_valid(raise_exception=True)
-    serializer.save()
+    usuario = serializer.save()
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.USUARIO,
+        accion=EventoActividad.Accion.ACTUALIZAR,
+        referencia=usuario.username,
+        detalle="Actualizó una cuenta de usuario.",
+        objeto=usuario,
+        metadata={"campos_modificados": _campos_modificados(request)},
+    )
     return Response(serializer.data)
 
 
@@ -1407,7 +1593,16 @@ def solicitudes_api(request):
         context={"request": request},
     )
     serializer.is_valid(raise_exception=True)
-    serializer.save()
+    solicitud = serializer.save()
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.SOLICITUD,
+        accion=EventoActividad.Accion.CREAR,
+        referencia=f"#{solicitud.pk}",
+        detalle="Registró una solicitud de mantenimiento.",
+        objeto=solicitud,
+        metadata={"campos": _campos_modificados(request)},
+    )
     return Response(serializer.data, status=status.HTTP_201_CREATED)
 
 
@@ -1441,7 +1636,16 @@ def solicitud_detalle_api(request, pk):
         context={"request": request},
     )
     serializer.is_valid(raise_exception=True)
-    serializer.save()
+    solicitud = serializer.save()
+    registrar_evento(
+        request,
+        modulo=EventoActividad.Modulo.SOLICITUD,
+        accion=EventoActividad.Accion.ACTUALIZAR,
+        referencia=f"#{solicitud.pk}",
+        detalle="Actualizó una solicitud de mantenimiento.",
+        objeto=solicitud,
+        metadata={"campos_modificados": _campos_modificados(request)},
+    )
     return Response(serializer.data)
 
 
@@ -1754,6 +1958,15 @@ def perfil_api(request):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        registrar_evento(
+            request,
+            modulo=EventoActividad.Modulo.PERFIL,
+            accion=EventoActividad.Accion.ACTUALIZAR,
+            usuario=request.user,
+            referencia=request.user.username,
+            detalle="Actualizó sus datos de perfil.",
+            metadata={"campos_modificados": _campos_modificados(request)},
+        )
     return Response(_perfil_completo(request.user))
 
 

@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
+from corsheaders.defaults import default_headers
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -59,6 +60,22 @@ if "*" in CORS_ALLOWED_ORIGINS:
     )
 CORS_ALLOW_CREDENTIALS = False
 CORS_URLS_REGEX = r"^/api/.*$"
+CORS_ALLOW_HEADERS = (
+    *default_headers,
+    "x-client",
+    "x-client-platform",
+    "x-client-version",
+    "x-device-name",
+    "x-device-os",
+)
+
+# Solo se confía en X-Forwarded-For cuando el despliegue lo indica. En Render
+# la variable RENDER_EXTERNAL_HOSTNAME ya activa esta confianza.
+TRUST_X_FORWARDED_FOR = env_bool(
+    "TRUST_X_FORWARDED_FOR", bool(RENDER_EXTERNAL_HOSTNAME)
+)
+AUDITORIA_RETENCION_DIAS = env_int("AUDITORIA_RETENCION_DIAS", 180)
+AUDITORIA_REGISTRAR_LECTURAS = env_bool("AUDITORIA_REGISTRAR_LECTURAS", False)
 
 if not DEBUG:
     if (
@@ -102,6 +119,7 @@ INSTALLED_APPS = [
     "drf_spectacular_sidecar",
     "apps.core",
     "apps.usuarios",
+    "apps.auditoria",
     "apps.inventario",
     "apps.asignaciones",
     "apps.mantenimiento",
@@ -115,6 +133,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.auditoria.middleware.AuditoriaContextMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -147,7 +166,7 @@ ASGI_APPLICATION = "config.asgi.application"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.api.authentication.SessionAuthentication401",
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.auditoria.authentication.AuditoriaJWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",

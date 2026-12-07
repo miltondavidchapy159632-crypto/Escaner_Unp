@@ -274,26 +274,6 @@ class _EscanerScreenState extends ConsumerState<EscanerScreen>
     if (mounted) _codigoFocus.requestFocus();
   }
 
-  Future<void> _mostrarImpresionNoDisponible(String codigo) async {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Impresión no disponible'),
-        content: Text(
-          'La impresión de etiquetas no está implementada en esta versión. '
-          'No se envió ningún trabajo a una impresora.\n\n'
-          'Código Code128: $codigo',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Entendido'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -617,19 +597,6 @@ class _EscanerScreenState extends ConsumerState<EscanerScreen>
               _linea('Usuario', '@${asignacion!.responsableUsername}'),
             if (asignacion != null && asignacion.responsableId == null)
               _linea('Cuenta', 'Histórica (sin usuario asociado)'),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: BotonGradiente(
-                    texto: 'Imprimir etiqueta',
-                    icono: Icons.print_rounded,
-                    onPressed: () =>
-                        _mostrarImpresionNoDisponible(equipo.codigo),
-                  ),
-                ),
-              ],
-            ),
           ],
         ),
       ),

@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from . import views
 from .jwt_auth import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
@@ -74,5 +74,6 @@ urlpatterns = [
     ),
     path("estadisticas/", views.estadisticas_api, name="estadisticas"),
     path("perfil/", views.perfil_api, name="perfil"),
+    path("auditoria/", include("apps.auditoria.urls")),
     path("auditoria/", views.auditoria_api, name="auditoria"),
 ]
