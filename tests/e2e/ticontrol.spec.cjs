@@ -1073,3 +1073,85 @@ test('el perfil recordado conserva el correo registrado', async ({ browser }) =>
 
   await context.close();
 });
+
+test('el técnico cierra una solicitud web con la intervención final', async ({ browser, page }) => {
+  const equipo = 'TI-LAP-001';
+  const descripcion = 'Solicitud E2E de reparación y cierre';
+  const contextoAdmin = await browser.newContext();
+  const admin = await contextoAdmin.newPage();
+  await login(admin, 'solicitudes', 'admin', 'admin123');
+  const solicitud = await admin.evaluate(({ equipo, descripcion }) => TI.data.createSolicitud({
+    equipoCodigo: equipo,
+    prioridad: 'Media',
+    descripcion,
+  }), { equipo, descripcion });
+  await contextoAdmin.close();
+
+  await login(page, 'solicitudes', 'psanchez', 'tec123');
+  await page.evaluate(async ({ equipo, fecha, solicitudId }) => {
+    const intervencion = { equipoCodigo: equipo, fecha, tipo: 'Revisión' };
+    await TI.data.createMantenimiento({
+      ...intervencion,
+      descripcion: 'Revisión anterior al ingreso',
+      resultado: 'Operativo',
+    });
+    await TI.data.createMantenimiento({
+      ...intervencion,
+      descripcion: 'Ingreso del equipo a mantenimiento',
+      resultado: 'En reparación',
+      solicitudId,
+    });
+  }, { equipo, fecha: TODAY, solicitudId: solicitud.id });
+  await page.reload();
+
+  const fila = page.locator('#solTabla tbody tr', { hasText: descripcion });
+  const gestion = page.locator('#solModalGestion');
+  const selector = gestion.getByLabel('Intervención final');
+  const guardar = gestion.getByRole('button', { name: 'Guardar cambios' });
+
+  await expect(fila).toContainText('En proceso');
+  await fila.getByTitle('Gestionar solicitud').click();
+  await gestion.getByLabel('Estado').selectOption('Resuelta');
+  await expect(gestion.getByRole('status')).toContainText('Registre la intervención final');
+  await expect(selector).toBeDisabled();
+  await guardar.click();
+  await expect(gestion.getByRole('alert')).toContainText('Seleccione una intervención final');
+  await gestion.getByRole('button', { name: 'Cancelar', exact: true }).click();
+
+  await irSeccion(page, 'mantenimiento');
+  await page.locator('#manBtnNuevo').click();
+  const mantenimiento = page.locator('#manModal');
+  await mantenimiento.locator('#manEquipo').selectOption(equipo);
+  await mantenimiento.locator('#manFecha').fill(TODAY);
+  await mantenimiento.locator('#manTipo').selectOption('Reparación');
+  await mantenimiento.locator('#manDescripcion').fill('Equipo reparado y probado');
+  await mantenimiento.locator('#manResultado').selectOption('Operativo');
+  const registro = page.waitForResponse((response) =>
+    response.url().endsWith('/api/mantenimientos/') && response.request().method() === 'POST'
+  );
+  await mantenimiento.locator('button[type="submit"]').click();
+  const respuestaIntervencion = await registro;
+  expect(respuestaIntervencion.status()).toBe(201);
+  const intervencionFinal = await respuestaIntervencion.json();
+  await expect(mantenimiento).toBeHidden();
+
+  await irSeccion(page, 'solicitudes');
+  await fila.getByTitle('Gestionar solicitud').click();
+  await gestion.getByLabel('Estado').selectOption('Resuelta');
+  await expect(selector.locator('option')).toHaveCount(2);
+  await selector.selectOption(String(intervencionFinal.id));
+  const cierre = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/solicitudes/${solicitud.id}/`) && response.request().method() === 'PATCH'
+  );
+  await guardar.click();
+  const respuestaCierre = await cierre;
+  expect(respuestaCierre.status()).toBe(200);
+  expect(await respuestaCierre.json()).toMatchObject({
+    estadoCodigo: 'RESUELTA',
+    mantenimientoId: intervencionFinal.id,
+  });
+  await expect(gestion).toBeHidden();
+  await expect(fila).toContainText('Resuelta');
+  const equipoActualizado = await page.evaluate((codigo) => TI.data.getEquipo(codigo), equipo);
+  expect(equipoActualizado.estadoCodigo).toBe('OPERATIVO');
+});
