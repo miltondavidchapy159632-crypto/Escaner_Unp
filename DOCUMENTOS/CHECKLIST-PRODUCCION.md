@@ -94,8 +94,8 @@ está en `ticontrol/backups/` y no se versiona.
 - [x] `/health/` comprueba la conexión a PostgreSQL.
 - [x] Migraciones, `check --deploy` y `check_production` antes de Gunicorn.
 - [x] `check_production` bloquea contraseñas `admin123`/`tec123`/`sol123` en producción.
-- [x] `seed_demo` no se ejecuta en producción; el administrador se crea por
-      Render Shell con contraseña única.
+- [x] El Blueprint conserva la base privada y ejecuta `bootstrap_admin` con
+      variables de Render. `seed_demo` queda reservado para la demo local.
 - [x] Respaldo y restauración local verificados con hash y comparación de
       estructura en la base anterior al refactor (evidencia histórica).
 - [x] `backup` y `verify` repetidos con el esquema actual en una base PostgreSQL
@@ -124,35 +124,14 @@ está en `ticontrol/backups/` y no se versiona.
 
 ## 3. Procedimiento de publicación en Render
 
-1. Subir el repositorio a GitHub. Actualmente el repositorio local no tiene
-   remoto configurado, por lo que este paso requiere una cuenta externa.
-2. En Render, **New → Blueprint**, conectar el repositorio y aplicar
-   [`render.yaml`](../render.yaml).
-3. Confirmar que el servicio crea `ticontrol-db`, genera `DJANGO_SECRET_KEY` y
-   arranca con Gunicorn.
-4. Abrir **Shell** y ejecutar:
+- [ ] Aplicar el Blueprint a la rama con CI en verde, cargar el secreto de
+      Django y crear el administrador con las variables del primer arranque.
+- [ ] Verificar HTTPS, `/health/`, login, permisos, estáticos y `404` en las
+      rutas públicas de documentación API.
+- [ ] Registrar la revisión y la URL comprobada en el
+      [inventario](INVENTARIO-ENTREGA.md) y completar el [acta](ACTA-ACEPTACION.md).
 
-```bash
-python manage.py createsuperuser
-python manage.py shell -c "from apps.usuarios.models import Usuario; Usuario.objects.filter(is_superuser=True).update(rol='ADMIN')"
-```
-
-5. No ejecutar `seed_demo` ni cargar credenciales académicas.
-6. Verificar:
-
-```text
-https://<servicio>.onrender.com/health/     -> 200 {"status":"ok"}
-https://<servicio>.onrender.com/            -> login
-https://<servicio>.onrender.com/api/docs/   -> 404 en producción (salvo habilitación explícita)
-```
-
-7. Registrar la URL verificada en `README.md`, `PLAN-MEJORAS.md` y este
-   checklist. La documentación OpenAPI debe responder `404` en producción
-   salvo que se habilite expresamente para un caso autorizado.
-
-**Nota Render free:** el servicio puede suspenderse por inactividad y la base
-gratuita tiene vencimiento. Para la exposición, verificar el estado el mismo
-día o usar la demo local con Docker.
+[Pasos de publicación y comprobación pública](GUIA-INSTALACION-DISTRIBUCION.md#6-backend)
 
 ---
 
@@ -160,7 +139,7 @@ día o usar la demo local con Docker.
 
 | Criterio | Resultado |
 |---|---|
-| Login real, logout y sesión compartida entre navegadores | Cumple; E2E con dos contextos. |
+| Login, logout y datos compartidos entre sesiones independientes | Cumple en E2E. Una nueva sesión web de la misma cuenta reemplaza la anterior. |
 | Técnico recibe `403` al crear equipo por API | Cumple; comprobado en navegador y API. |
 | Código duplicado devuelve `400` | Cumple; mensaje dentro del modal. |
 | Escáner devuelve `404` para código inexistente | Cumple; alerta controlada. |
@@ -170,9 +149,10 @@ día o usar la demo local con Docker.
 | Etiqueta Code128 imprimible y legible | Cumple; ZXing decodifica el SVG generado. |
 | Cámara con `BarcodeDetector`/ZXing sin romper USB/manual | Cumple en la interfaz web; escáner manual Flutter cubierto por E2E 04. |
 | Sin dependencias CDN para la interfaz | Cumple; assets vendorizados. |
-| Documentación OpenAPI | Cumple; esquema validado y paridad de 37 rutas Flutter. |
+| Documentación OpenAPI | El esquema y las rutas consumidas por Flutter se validan en CI. |
 | Aceptación E2E Flutter Web | Cumple; 11 recorridos aprobados con capturas en `DOCUMENTOS/capturas/flutter/`. |
-| CI con PostgreSQL y Playwright | Cumple en el workflow; ejecución remota pendiente de push. |
+| CI con PostgreSQL y Playwright | GitHub Actions ejecuta la suite Django y los recorridos Web. Registrar la ejecución de la revisión que se publique. |
+| SQL de entrega vigente | Restauración aislada verificada. CI aplica los tres SQL en PostgreSQL 16 y compara el esquema con el generado por las migraciones. |
 | Respaldo restaurado en entorno de prueba | Cumple localmente. |
 | Manual actualizado con capturas reales y guion | Cumple. |
 | URL HTTPS pública | **Pendiente externa.** |
@@ -185,9 +165,9 @@ día o usar la demo local con Docker.
 |---|---|
 | Render free suspendido o base vencida | Verificar el día anterior; tener demo local con Docker. |
 | Chromium descargado bloqueado por Application Control en Windows | Usar Edge local (`npm run test:e2e`) y Chromium en Ubuntu/CI. |
-| Sin remoto Git configurado | Crear repositorio GitHub y hacer push antes del Blueprint. |
-| Base de producción vacía | Crear superusuario único por Render Shell; no usar `seed_demo`. |
-| Respaldo solo local | Programar `backup_restore.py backup` a diario y `verify` semanal; o activar backups del proveedor. |
+| Revisión pendiente de publicar | Vincular el Blueprint a la rama base con los cambios revisados y CI en verde. |
+| Base publicada vacía | Cargar las variables de `bootstrap_admin` y verificar el primer inicio de sesión. |
+| Respaldo pendiente del entorno publicado | Elegir un respaldo administrado o programar `pg_dump` desde un entorno aprobado. Ensayar la restauración antes de cargar datos reales. |
 | Migración destructiva | Ensayar con `backup`/`verify` y aplicar en ventana de mantenimiento. |
 
 ---
@@ -203,10 +183,9 @@ día o usar la demo local con Docker.
 | Manual y capturas | Documentación actualizada el 02/12/2026; 31 capturas E2E en `DOCUMENTOS/capturas/flutter/`. |
 | Aprobación formal | Pendiente de firma del acta por los responsables. |
 
-**Siguiente acción:** completar SDK/Modo de desarrollador y firma, repetir las
-pruebas físicas y el respaldo en el entorno productivo; después conectar el
-repositorio a GitHub y ejecutar el Blueprint de Render. Registrar la URL
-pública solo tras comprobar `/health/`, login, cabeceras HTTPS y que la
-documentación API esté oculta según la decisión de producción. Los manuales,
+Publicar la revisión aprobada mediante el Blueprint. Registrar la URL tras
+comprobar `/health/`, login, cabeceras HTTPS y el acceso a la documentación
+API según la configuración. Completar las pruebas físicas, la firma y el
+ensayo de restauración del entorno publicado. Los manuales,
 formatos de aceptación y el plan de soporte/reversión están en
 [CHECKLIST-ENTREGA-FLUTTER.md](CHECKLIST-ENTREGA-FLUTTER.md).

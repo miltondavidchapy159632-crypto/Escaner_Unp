@@ -234,21 +234,63 @@ La compilación local quedó bloqueada por la falta de Modo de desarrollador; no
 
 ## 6. Backend
 
-El blueprint [`render.yaml`](../render.yaml) crea PostgreSQL y el servicio Web. El proceso ejecuta migraciones, validación de despliegue, `check_production`, limpieza de tokens vencidos y Gunicorn. La documentación interactiva de API queda oculta en ese blueprint.
+El Blueprint [`render.yaml`](../render.yaml) prepara una demo pública con
+PostgreSQL 16 en la misma región que Django. La API y el panel web salen por
+HTTPS. El servicio se conecta a PostgreSQL por la red privada de Render.
 
-Orden seguro:
+### Primer despliegue en Render
 
-1. Confirmar variables, dominio HTTPS, CORS, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, cookies seguras y HSTS.
-2. Respaldar la base actual y ensayar la restauración en un entorno aislado.
-3. Revisar compatibilidad de migraciones y clientes.
-4. Desplegar backend y ejecutar migraciones.
-5. Ejecutar `makemigrations --check --dry-run`, `check --deploy --fail-level WARNING` y `check_production`.
-6. Validar OpenAPI en un entorno donde esté habilitada y ejecutar `python ticontrol/scripts/check_flutter_api_parity.py`; no habilitar documentación pública en producción sin decisión expresa.
-7. Crear el administrador real con contraseña única. No usar credenciales demo ni `seed_demo`.
-8. Publicar el cliente compatible.
-9. Verificar salud, login, permisos y operaciones de los tres roles.
+1. Confirmar que la revisión a publicar pasó CI. En la cuenta de Render del
+   equipo, elegir **New → Blueprint**, conectar el repositorio y seleccionar
+   la rama base con los cambios aprobados.
+2. Generar un secreto para Django en PowerShell con
+   `python -c "import secrets; print(secrets.token_urlsafe(64))"`. Pegar el
+   valor de al menos 50 caracteres en `DJANGO_SECRET_KEY` en el panel de
+   Render. Conservar ese valor para los siguientes despliegues.
+3. Completar `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL` y
+   `DJANGO_SUPERUSER_PASSWORD` en Render con la cuenta del responsable y una
+   contraseña única. Render solicita esos valores al crear el Blueprint. Para
+   un servicio existente, cargarlos desde **Environment**. [Variables del Blueprint](https://render.com/docs/blueprint-spec#prompting-for-secret-values)
+4. Aplicar el Blueprint y revisar el log. El build reúne los estáticos. El
+   inicio aplica migraciones, verifica producción y ejecuta `bootstrap_admin`
+   antes de Gunicorn. En una base vacía, el comando crea el administrador. Si
+   ya existen cuentas, el comando termina sin escribir en la base.
+5. Verificar la URL pública y entrar al panel con el administrador. Después
+   del primer acceso, retirar las tres variables `DJANGO_SUPERUSER_*` del
+   servicio. Mantener `DJANGO_SECRET_KEY` y el enlace `DATABASE_URL`.
+6. Registrar la URL, la revisión desplegada y la evidencia en el
+   [inventario](INVENTARIO-ENTREGA.md) y el [acta](ACTA-ACEPTACION.md).
 
-La URL pública, credenciales y recursos Render siguen pendientes. Este documento no afirma que el sistema esté desplegado.
+En el nivel gratuito, el servicio puede suspenderse por inactividad y
+PostgreSQL vence a los 30 días. Para el uso institucional, acordar con los
+responsables la retención de datos y los respaldos antes de cargar el inventario
+real. [Límites de Render Free](https://render.com/docs/free)
+
+### Comprobación pública
+
+Desde PowerShell, reemplazar el dominio por el que muestre el servicio.
+
+```powershell
+$base = 'https://<servicio>.onrender.com'
+Invoke-RestMethod "$base/health/"
+curl.exe -I "$base/"
+curl.exe -I "$base/api/docs/"
+```
+
+`/health/` debe devolver `status=ok` y `database=ok`. La página de inicio debe
+responder por HTTPS y servir el CSS local. `/api/docs/`, `/api/schema/` y
+`/api/redoc/` deben responder `404` con el Blueprint actual. Probar en el panel
+el inicio y cierre de sesión, permisos por rol, una operación de inventario y
+una de mantenimiento. Reservar `seed_demo` y los SQL de ejemplo para las pruebas
+aisladas.
+
+Si se publica Flutter Web por separado, compilar apuntando al backend HTTPS
+verificado y agregar el origen exacto del cliente a CORS. Usar las instrucciones
+de [configuración de la API](#2-configuración-de-la-api).
+
+Para actualizar una base con datos, verificar antes la compatibilidad de las
+migraciones con los clientes, tomar un respaldo y ensayar la restauración.
+[Procedimiento de recuperación](PLAN-SOPORTE-REVERSION.md)
 
 ### Mantenimiento y monitoreo
 

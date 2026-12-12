@@ -77,6 +77,9 @@ jobs:
           DJANGO_SECRET_KEY: ci-production-check-secret-key-0123456789abcdefghijklmnopqrstuvwxyz
           DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,testserver
           DJANGO_CSRF_TRUSTED_ORIGINS: https://ticontrol-ci.onrender.com
+          DJANGO_SUPERUSER_USERNAME: admin-ci
+          DJANGO_SUPERUSER_EMAIL: admin-ci@example.com
+          DJANGO_SUPERUSER_PASSWORD: Ensayo-aislado-de-arranque-420
         run: |
           python manage.py check --deploy --fail-level WARNING
           python manage.py collectstatic --noinput
@@ -84,6 +87,30 @@ jobs:
           test -f staticfiles/css/styles.css.gz
           python manage.py migrate --noinput
           python manage.py check_production
+          python manage.py bootstrap_admin
+          python manage.py bootstrap_admin
+
+      - name: Restaurar y comprobar los SQL de entrega
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_CONTAINER" createdb -U ticontrol ticontrol_entrega
+          for archivo in schema seed queries; do
+            docker exec -i "$POSTGRES_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 \
+              -U ticontrol -d ticontrol_entrega < "ticontrol/database/$archivo.sql" > /dev/null
+          done
+          for base in ticontrol ticontrol_entrega; do
+            docker exec "$POSTGRES_CONTAINER" pg_dump --schema-only --no-owner --no-privileges \
+              -U ticontrol -d "$base" | sed -E '/^\\(un)?restrict /d' > "$RUNNER_TEMP/$base.sql"
+          done
+          diff -u "$RUNNER_TEMP/ticontrol.sql" "$RUNNER_TEMP/ticontrol_entrega.sql"
+          conteos=$(docker exec "$POSTGRES_CONTAINER" psql -X -At -v ON_ERROR_STOP=1 \
+            -U ticontrol -d ticontrol_entrega -c '
+              SELECT (SELECT count(*) FROM facultades), (SELECT count(*) FROM equipos),
+                     (SELECT count(*) FROM usuarios), (SELECT count(*) FROM asignaciones),
+                     (SELECT count(*) FROM mantenimientos),
+                     (SELECT count(*) FROM solicitudes_mantenimiento)')
+          test "$conteos" = '14|140|9|5|6|1'
 
       - name: Pruebas de API y reglas de negocio
         working-directory: ticontrol

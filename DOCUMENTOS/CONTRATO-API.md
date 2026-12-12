@@ -490,7 +490,9 @@ opt-in para Flutter:
 - Cambios aditivos permitidos (nuevos campos opcionales). Otros cambios
   incompatibles requieren adaptación simultánea de web, Flutter y pruebas.
 - El esquema OpenAPI ya documenta JWT (`SessionAuth` + `jwtAuth`), paginación y filtros; debe regenerarse y validarse en cada cambio del contrato. `python ticontrol/scripts/check_flutter_api_parity.py` comprueba que las rutas usadas por Flutter sigan documentadas.
-- Definir si `/api/docs/`, `/api/redoc/` y `/api/schema/` serán públicos o restringidos en producción.
+- En Render, `DJANGO_SERVE_API_DOCS=False` hace que `/api/docs/`,
+  `/api/redoc/` y `/api/schema/` respondan `404`. Generar y validar el esquema
+  en CI o en un entorno de desarrollo.
 
 ---
 

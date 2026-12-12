@@ -91,7 +91,9 @@ La restauración exige autorización porque sobrescribe datos.
 10. Registrar hora de recuperación, pérdida efectiva e incidencias; habilitar escrituras.
 11. Programar revisión posterior y actualizar el plan si falló algún paso.
 
-No restaurar `ticontrol/database/schema.sql` o `seed.sql`: son volcados históricos previos al refactor. La fuente vigente son las migraciones Django.
+Para recuperar una base operativa se usa su respaldo completo. Los SQL de
+entrega reproducen el esquema vigente con los datos sintéticos de la demo en
+una base de revisión. [SQL de entrega](../ticontrol/database/README.md)
 
 ## 4. Reversión de software
 

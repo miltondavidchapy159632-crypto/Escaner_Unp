@@ -2,12 +2,12 @@
 """Exporta `database/schema.sql` y `database/seed.sql` desde PostgreSQL.
 
 La fuente de verdad del esquema son las migraciones de Django. Estos archivos
-son una fotografía de la base para revisión, entrega académica y respaldo.
-Requiere que el servicio `db` de Docker Compose esté activo y que se haya
-ejecutado `seed_demo` si se quiere incluir datos de demostración.
+sirven para revisión académica. El servicio `db` de Compose debe estar activo
+y la base de origen debe contener únicamente datos sintéticos de `seed_demo`.
 """
 from __future__ import annotations
 
+import argparse
 import shlex
 import subprocess
 import sys
@@ -15,6 +15,10 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DATABASE_DIR = BASE_DIR / "database"
+REVIEW_NOTE = (
+    b"-- Control TI UNP: artefacto para revision academica.\n"
+    b"-- Fuente: migraciones de Django y datos sinteticos de seed_demo.\n\n"
+)
 APP_TABLES = (
     "facultades",
     "usuarios",
@@ -43,12 +47,12 @@ def clean_dump(data: bytes) -> bytes:
     return filtered.rstrip() + b"\n"
 
 
-def run_pg_dump(extra_args: list[str]) -> bytes:
+def run_pg_dump(extra_args: list[str], database: str | None = None) -> bytes:
     """Ejecuta pg_dump dentro del contenedor y devuelve los bytes crudos."""
     pg_args = [
         "pg_dump",
         '-U "$POSTGRES_USER"',
-        '-d "$POSTGRES_DB"',
+        f"-d {shlex.quote(database)}" if database else '-d "$POSTGRES_DB"',
         "--no-owner",
         "--no-privileges",
     ]
@@ -80,18 +84,22 @@ def run_pg_dump(extra_args: list[str]) -> bytes:
 
 
 def main() -> None:
-    DATABASE_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--database", help="Nombre de la base PostgreSQL aislada.")
+    options = parser.parse_args()
 
     print("Exportando schema.sql ...")
-    schema = clean_dump(run_pg_dump(["--schema-only"]))
-    (DATABASE_DIR / "schema.sql").write_bytes(schema)
+    schema = REVIEW_NOTE + clean_dump(run_pg_dump(["--schema-only"], options.database))
 
     print("Exportando seed.sql (solo tablas de la aplicación) ...")
     # INSERT con nombres de columna: más legible para revisión que COPY y
     # evita tabs finales cuando un campo de texto está vacío.
     data_args = ["--data-only", "--column-inserts"]
     data_args.extend(f"--table=public.{table}" for table in APP_TABLES)
-    seed = clean_dump(run_pg_dump(data_args))
+    seed = REVIEW_NOTE + clean_dump(run_pg_dump(data_args, options.database))
+
+    DATABASE_DIR.mkdir(parents=True, exist_ok=True)
+    (DATABASE_DIR / "schema.sql").write_bytes(schema)
     (DATABASE_DIR / "seed.sql").write_bytes(seed)
 
     print(

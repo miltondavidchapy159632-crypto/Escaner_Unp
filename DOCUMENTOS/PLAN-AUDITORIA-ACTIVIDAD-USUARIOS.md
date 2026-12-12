@@ -2,7 +2,11 @@
 
 # Plan: auditoría de actividad y detalle de usuarios
 
-> **Estado:** propuesta, pendiente de aprobación e implementación.  
+> **Estado vigente:** el administrador ya puede consultar el detalle de un
+> usuario, sus sesiones y sus acciones desde Auditoría. El diseño y los
+> criterios siguientes conservan el alcance de la propuesta. La aceptación
+> en dispositivos físicos se registra en el [acta](ACTA-ACEPTACION.md).
+>
 > **Fecha:** 2026-12-04.  
 > **Alcance:** backend Django, panel web y app Flutter.  
 > **Objetivo:** agregar un botón **Ver** en Auditoría para consultar, por usuario, sus datos, inicios/cierres de sesión, dispositivo/IP y acciones realizadas en el sistema.

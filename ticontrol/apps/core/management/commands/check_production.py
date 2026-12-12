@@ -49,8 +49,8 @@ class Command(BaseCommand):
         if not Usuario.objects.filter(is_active=True, is_superuser=True).exists():
             self.stdout.write(
                 self.style.WARNING(
-                    "No hay superusuario activo. Créalo con `createsuperuser` "
-                    "desde Render Shell antes de usar el admin."
+                    "Aún falta un superusuario activo. En una base vacía, "
+                    "usa `bootstrap_admin` para crearlo antes de iniciar."
                 )
             )
 

@@ -328,19 +328,9 @@ ticontrol/
 
 ## 8. Exportar los SQL
 
-Con `db` activo y los datos cargados:
-
-```powershell
-cd ticontrol
-python scripts/export_sql.py
-```
-
-Genera `database/schema.sql` y `database/seed.sql` en UTF-8 cuando se ejecuta
-contra una base PostgreSQL disponible. **Los dos archivos actualmente
-versionados son volcados históricos previos al refactor de facultades y
-responsables; no deben restaurarse ni usarse como esquema vigente.** La fuente
-de verdad actual son las migraciones Django. Ver
-[`database/README.md`](database/README.md) para regenerarlos de forma aislada.
+Los SQL versionados reproducen el esquema vigente y los datos sintéticos de
+`seed_demo`. Regénéralos a partir de una base nueva con todas las migraciones
+aplicadas y verifica su restauración con `queries.sql`. [Procedimiento SQL](database/README.md)
 
 ## 9. Persistencia
 
@@ -407,9 +397,9 @@ demo con `docker compose run --rm web python manage.py seed_demo --reset`.
 ## 11. Despliegue en Render y producción
 
 El Blueprint [`../render.yaml`](../render.yaml) crea el servicio web y la base
-PostgreSQL. El build instala dependencias y ejecuta `collectstatic`; el arranque
-ejecuta migraciones, `check --deploy`, `check_production` y Gunicorn con
-WhiteNoise.
+PostgreSQL 16 con conexión privada. El build instala dependencias y ejecuta
+`collectstatic`. El arranque aplica migraciones, valida producción, inicializa
+el primer administrador de una base vacía y ejecuta Gunicorn con WhiteNoise.
 
 ```bash
 # Comprobar la configuración de producción (dentro del contenedor)
@@ -422,8 +412,9 @@ Variables principales:
 | Variable | Uso |
 |---|---|
 | `DJANGO_DEBUG=False` | Desactiva el modo de desarrollo. |
-| `DJANGO_SECRET_KEY` | Secreto generado por Render; nunca en Git. |
+| `DJANGO_SECRET_KEY` | Secreto de Django de al menos 50 caracteres, cargado en el panel de Render. |
 | `DATABASE_URL` | Cadena PostgreSQL enlazada por Render. |
+| `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_EMAIL` y `DJANGO_SUPERUSER_PASSWORD` | Identidad y clave del primer administrador. El comando las usa al inicializar una base vacía. |
 | `RENDER_EXTERNAL_HOSTNAME` | Render la inyecta; el proyecto deriva hosts y CSRF. |
 | `DJANGO_SECURE_SSL_REDIRECT=True` | Redirección HTTPS por defecto en producción. |
 | `DJANGO_SECURE_COOKIES=True` | Cookies de sesión y CSRF `Secure`. |
@@ -434,11 +425,10 @@ El health check `/health/` queda exento de la redirección HTTPS para que Render
 pueda comprobarlo. La imagen Docker usa Gunicorn y un usuario sin privilegios;
 `runserver` queda solo para desarrollo local.
 
-Después de aplicar el Blueprint, crear el administrador desde Render Shell con
-`createsuperuser` y una contraseña única. **No** ejecutar `seed_demo` en
-producción: `check_production` bloquea `admin123` y `tec123`. Ver el
-[`CHECKLIST-PRODUCCION.md`](../DOCUMENTOS/CHECKLIST-PRODUCCION.md) para el
-procedimiento y la evidencia local.
+La inicialización de una demo publicada usa `bootstrap_admin`. Reserva
+`seed_demo` para bases locales de prueba. La guía indica cómo preparar los
+valores y comprobar el despliegue.
+[Guía de publicación](../DOCUMENTOS/GUIA-INSTALACION-DISTRIBUCION.md#6-backend)
 
 ## 12. Respaldo y restauración
 
