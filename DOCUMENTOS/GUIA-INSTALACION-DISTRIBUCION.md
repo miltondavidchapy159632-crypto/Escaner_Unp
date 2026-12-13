@@ -196,6 +196,15 @@ Configuración incluida:
 - Copias de seguridad automáticas de Android deshabilitadas.
 - Firma release condicionada a `key.properties`, sin fallback a la clave debug.
 
+### Descarga desde el inicio de sesión
+
+Para la demo en Render, genere el APK firmado con `--dart-define=APP_ENV=prod`
+y `--dart-define=API_BASE_URL=https://ticontrol.onrender.com/api/`. Publique
+el APK en una ubicación HTTPS de descarga directa, por ejemplo en una
+versión de GitHub Releases. Configure su URL en `DJANGO_ANDROID_APK_URL`
+en el servicio web de Render para mostrar **Descargar APK para Android**
+antes de iniciar sesión. Con la variable vacía, la opción queda oculta.
+
 ### Pruebas previas a distribución
 
 - [ ] Compilar con SDK y firma real.
@@ -206,7 +215,10 @@ Configuración incluida:
 - [ ] Registrar SHA-256 del AAB/APK y resultado.
 - [ ] Completar ficha de tienda, clasificación de contenido y política de privacidad si se publica.
 
-En este entorno no hay Android SDK configurado; no se declara compilación Android aprobada.
+El 13/12/2026 se verificó el APK 3.0.0 de demo con su firma y la URL de la API
+de Render. El SHA-256 del archivo `Control-TI-UNP-3.0.0-demo.apk` es
+`7c815c991c82ec399be3572de141685d66fd7031fb8520542ac64a3c90bfd381`.
+Quedan pendientes la instalación y la prueba de cámara en un teléfono.
 
 ## 5. Compilación Windows
 

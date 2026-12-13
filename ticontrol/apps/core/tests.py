@@ -15,6 +15,19 @@ from apps.usuarios.models import Usuario
 from .context_processors import ti_user
 
 
+class AndroidDownloadTests(SimpleTestCase):
+    @override_settings(ANDROID_APK_URL="https://downloads.example.com/ticontrol.apk")
+    def test_login_publica_el_enlace_de_descarga(self):
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Descargar APK para Android")
+        self.assertContains(response, 'href="https://downloads.example.com/ticontrol.apk"')
+
+    @override_settings(ANDROID_APK_URL="")
+    def test_login_oculta_la_descarga_sin_apk(self):
+        response = self.client.get(reverse("home"))
+        self.assertNotContains(response, "Descargar APK para Android")
+
+
 @override_settings(DEBUG=True)
 class SeedDemoTests(TestCase):
     def test_seed_demo_crea_datos_y_es_idempotente(self):

@@ -6,7 +6,8 @@ from pathlib import Path
 
 import dj_database_url
 from corsheaders.defaults import default_headers
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.validators import URLValidator
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -104,6 +105,14 @@ if not DEBUG:
         )
 
 SERVE_API_DOCS = env_bool("DJANGO_SERVE_API_DOCS", DEBUG)
+ANDROID_APK_URL = os.getenv("DJANGO_ANDROID_APK_URL", "").strip()
+if ANDROID_APK_URL:
+    try:
+        URLValidator(schemes=["https"])(ANDROID_APK_URL)
+    except ValidationError as exc:
+        raise ImproperlyConfigured(
+            "DJANGO_ANDROID_APK_URL debe ser una URL HTTPS válida."
+        ) from exc
 
 INSTALLED_APPS = [
     "django.contrib.admin",
