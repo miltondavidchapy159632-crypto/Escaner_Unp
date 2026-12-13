@@ -201,9 +201,10 @@ Configuración incluida:
 Para la demo en Render, genere el APK firmado con `--dart-define=APP_ENV=prod`
 y `--dart-define=API_BASE_URL=https://ticontrol.onrender.com/api/`. Publique
 el APK en una ubicación HTTPS de descarga directa, por ejemplo en una
-versión de GitHub Releases. Configure su URL en `DJANGO_ANDROID_APK_URL`
-en el servicio web de Render para mostrar **Descargar APK para Android**
-antes de iniciar sesión. Con la variable vacía, la opción queda oculta.
+versión de GitHub Releases. En `ticontrol.onrender.com`, el botón
+**Descargar APK para Android** usa el APK de demo publicado por defecto.
+Configure `DJANGO_ANDROID_APK_URL` para cambiar la URL o defina un valor
+vacío explícito para ocultar el botón.
 
 ### Pruebas previas a distribución
 
