@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import connection
 from django.http import JsonResponse
@@ -18,7 +19,7 @@ def login_page(request):
         ):
             return redirect(next_url)
         return redirect("panel-page")
-    return render(request, "index.html")
+    return render(request, "index.html", {"android_apk_url": settings.ANDROID_APK_URL})
 
 
 @login_required
