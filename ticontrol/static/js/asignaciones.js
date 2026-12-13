@@ -180,7 +180,11 @@
               return d ? TI.utils.formatDate(d) : '<span class="text-muted">—</span>';
             },
           },
-          { name: 'activa', data: 'activa', render: (d) => TI.ui.asignacionBadge(d) },
+          {
+            name: 'activa',
+            data: 'activa',
+            render: (activa, _type, asignacion) => TI.ui.asignacionBadge(activa, asignacion.vencida),
+          },
           {
             data: null,
             orderable: false,
@@ -382,7 +386,7 @@
           <dt class="col-5">Devolución</dt><dd class="col-7">${
             a.fechaDevolucion ? esc(TI.utils.formatDate(a.fechaDevolucion)) : '— (asignación activa)'
           }</dd>
-          <dt class="col-5">Estado</dt><dd class="col-7">${TI.ui.asignacionBadge(a.activa)}</dd>
+          <dt class="col-5">Estado</dt><dd class="col-7">${TI.ui.asignacionBadge(a.activa, a.vencida)}</dd>
           <dt class="col-5">Observaciones de entrega</dt><dd class="col-7">${esc(
             a.obsEntrega || '—'
           )}</dd>
