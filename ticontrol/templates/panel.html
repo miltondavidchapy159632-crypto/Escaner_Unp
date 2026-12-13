@@ -24,7 +24,7 @@
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet" />
   <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet" />
   <link href="{% static 'vendor/datatables/dataTables.bootstrap5.min.css' %}" rel="stylesheet" />
-  <link href="{% static 'css/styles.css' %}?v=20261128-4" rel="stylesheet" />
+  <link href="{% static 'css/styles.css' %}?v=20261212-1" rel="stylesheet" />
 </head>
 <body>
 
@@ -1321,7 +1321,7 @@
 
   <!-- ===== Modal nueva asignación ===== -->
   <div class="modal fade" id="asgModal" tabindex="-1" aria-labelledby="asgModalTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <form id="asgForm" novalidate>
           <div class="modal-header">
@@ -1369,7 +1369,7 @@
 
   <!-- ===== Modal devolución ===== -->
   <div class="modal fade" id="asgModalDevolucion" tabindex="-1" aria-labelledby="asgModalDevolucionTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <form id="asgFormDevolucion" novalidate>
           <div class="modal-header">
@@ -1400,7 +1400,7 @@
 
   <!-- ===== Modal detalle de asignación ===== -->
   <div class="modal fade" id="asgModalDetalle" tabindex="-1" aria-labelledby="asgModalDetalleTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">
           <h2 class="modal-title h5" id="asgModalDetalleTitulo">Detalle de asignación</h2>
@@ -1416,7 +1416,7 @@
 
   <!-- ===== Modal registro de mantenimiento ===== -->
   <div class="modal fade" id="manModal" tabindex="-1" aria-labelledby="manModalTitulo" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
       <div class="modal-content">
         <form id="manForm" novalidate>
           <div class="modal-header">
@@ -1494,7 +1494,7 @@
 
   <!-- ===== Modal detalle de mantenimiento ===== -->
   <div class="modal fade" id="manModalDetalle" tabindex="-1" aria-labelledby="manModalDetalleTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">
           <h2 class="modal-title h5" id="manModalDetalleTitulo">Detalle de intervención</h2>
@@ -1510,7 +1510,7 @@
 
   <!-- ===== Modal facultad (alta / edición) ===== -->
   <div class="modal fade" id="facModal" tabindex="-1" aria-labelledby="facModalTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <form id="facForm" novalidate>
           <div class="modal-header">
@@ -1548,7 +1548,7 @@
 
   <!-- ===== Modal usuario (alta / edición) ===== -->
   <div class="modal fade" id="usrModal" tabindex="-1" aria-labelledby="usrModalTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <form id="usrForm" novalidate>
           <div class="modal-header">
@@ -1625,7 +1625,7 @@
 
   <!-- ===== Modal nueva solicitud de soporte ===== -->
   <div class="modal fade" id="solModal" tabindex="-1" aria-labelledby="solModalTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <form id="solForm" novalidate>
           <div class="modal-header">
@@ -1665,7 +1665,7 @@
 
   <!-- ===== Modal gestionar solicitud (Admin / Técnico) ===== -->
   <div class="modal fade" id="solModalGestion" tabindex="-1" aria-labelledby="solModalGestionTitulo" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
         <form id="solGestionForm" novalidate>
           <div class="modal-header">
@@ -1705,7 +1705,7 @@
   <!-- ===== Modal edición del perfil ===== -->
   <div class="modal fade" id="perfilEditarModal" tabindex="-1"
        aria-labelledby="perfilEditarTitulo" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content">
         <form id="perfilEditarForm" novalidate>
           <div class="modal-header">
@@ -1752,7 +1752,7 @@
   <!-- ===== Modal Cambio de contraseña ===== -->
   <div class="modal fade" id="perfilPasswordModal" tabindex="-1"
        aria-labelledby="perfilPasswordTitulo" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content">
         <form id="perfilPasswordForm" novalidate>
           <div class="modal-header">

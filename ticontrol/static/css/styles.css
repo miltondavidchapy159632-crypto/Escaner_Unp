@@ -263,6 +263,12 @@ body {
   box-shadow: var(--ct-sombra);
 }
 
+.modal-dialog-scrollable .modal-content > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .modal-header,
 .modal-footer {
   border-color: var(--ct-borde);

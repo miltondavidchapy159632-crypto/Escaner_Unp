@@ -12,7 +12,7 @@
   <!-- Librerías locales: la demo funciona sin internet -->
   <link href="{% static 'vendor/bootstrap/bootstrap.min.css' %}" rel="stylesheet" />
   <link href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}" rel="stylesheet" />
-  <link href="{% static 'css/styles.css' %}?v=20261123" rel="stylesheet" />
+  <link href="{% static 'css/styles.css' %}?v=20261212-1" rel="stylesheet" />
 </head>
 <body class="login-page">
 
@@ -204,7 +204,7 @@
 
   <!-- ---------- Modal: crear cuenta ---------- -->
   <div class="modal fade" id="accountHelpModal" tabindex="-1" aria-labelledby="accountHelpTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header border-0 pb-0">
           <h2 class="modal-title" id="accountHelpTitle">Crear una cuenta</h2>
@@ -227,7 +227,7 @@
 
   <!-- ---------- Modal: recuperar contraseña ---------- -->
   <div class="modal fade" id="accessHelpModal" tabindex="-1" aria-labelledby="accessHelpTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header border-0 pb-0">
           <h2 class="modal-title" id="accessHelpTitle">¿Olvidó su contraseña?</h2>

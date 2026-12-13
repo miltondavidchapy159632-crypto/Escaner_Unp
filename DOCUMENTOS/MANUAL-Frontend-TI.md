@@ -155,6 +155,8 @@ un escaneo fuera del alcance responde `404` sin revelar el registro.
   modales ocupan el ancho disponible. En Inventario, las columnas secundarias se
   ocultan para priorizar equipo, estado y acciones; el detalle completo sigue en
   la ficha. La página no debe generar desplazamiento horizontal.
+- En ventanas de poca altura, desplaza los campos dentro del modal. El
+  encabezado y los botones de acción permanecen visibles.
 - **Login:** en escritorio, dos columnas (60 % collage / 40 % acceso); por
   debajo de 992 px el collage se oculta y el acceso pasa a una sola columna.
 - **Escáner:** contenedor mobile-first de máximo 640 px, con cámara, lector USB

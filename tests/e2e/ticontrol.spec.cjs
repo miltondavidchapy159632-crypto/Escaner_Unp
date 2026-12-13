@@ -271,6 +271,28 @@ test('el administrador registra, edita y desactiva facultades sin eliminarlas', 
   await context.close();
 });
 
+test('el formulario de equipos se desplaza y mantiene Guardar equipo visible', async ({ page }) => {
+  await login(page, 'equipos', 'admin', 'admin123');
+  const modal = page.getByRole('dialog', { name: 'Registrar nuevo equipo' });
+  const cuerpo = modal.locator('.modal-body');
+  const guardar = modal.getByRole('button', { name: 'Guardar equipo' });
+
+  for (const viewport of [{ width: 1050, height: 580 }, { width: 390, height: 600 }]) {
+    await page.setViewportSize(viewport);
+    await page.getByRole('button', { name: 'Nuevo equipo', exact: true }).click();
+    await expect(guardar).toBeInViewport({ ratio: 1 });
+
+    await cuerpo.hover();
+    await page.mouse.wheel(0, 1800);
+    await expect.poll(() => cuerpo.evaluate((elemento) => elemento.scrollTop)).toBeGreaterThan(0);
+    await expect(modal.getByLabel('Observaciones')).toBeInViewport({ ratio: 1 });
+    await expect(guardar).toBeInViewport({ ratio: 1 });
+
+    await modal.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(modal).toBeHidden();
+  }
+});
+
 test('el menú de perfil cambia el tema y recuerda la preferencia', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
