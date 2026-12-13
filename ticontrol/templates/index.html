@@ -190,6 +190,12 @@
         </div>
 
         <div class="access-bottom">
+          {% if android_apk_url %}
+            <a class="btn btn-ghost btn-pill w-100 mb-2" href="{{ android_apk_url }}">
+              <i class="bi bi-download" aria-hidden="true"></i>
+              Descargar APK para Android
+            </a>
+          {% endif %}
           <button type="button" class="btn btn-outline-soft btn-pill w-100"
                   data-bs-toggle="modal" data-bs-target="#accountHelpModal">
             <i class="bi bi-person-plus" aria-hidden="true"></i>
