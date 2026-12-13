@@ -93,7 +93,10 @@ Secuencia aplicable al esquema actual:
 5. `usuarios.0006_remove_usuario_empleado`: eliminación del vínculo laboral.
 6. `inventario.0004_remove_empleado_area_remove_empleado_facultad_and_more`: eliminación de `Empleado` y `Area`.
 
-Las migraciones son la fuente de verdad del esquema. Los archivos `ticontrol/database/schema.sql` y `seed.sql` comprometidos son dumps históricos anteriores al refactor y no deben restaurarse ni usarse como esquema actual. Su regeneración queda pendiente hasta disponer de PostgreSQL aislado.
+Las migraciones definen el esquema. Los artefactos SQL de la entrega se
+generaron en un PostgreSQL aislado con todas las migraciones y `seed_demo`.
+El procedimiento verifica que `queries.sql` funciona al restaurarlos.
+[SQL de entrega](ticontrol/database/README.md)
 
 ## 6. Trabajo pendiente
 
@@ -101,7 +104,7 @@ Las migraciones son la fuente de verdad del esquema. Los archivos `ticontrol/dat
 - [ ] Crear las facultades reales y asignar coberturas a los técnicos.
 - [ ] Revisar cuentas `SOLICITANTE` activas y su facultad directa.
 - [ ] Revisar asignaciones migradas con `responsable=NULL` y conservar su nombre histórico.
-- [ ] Regenerar `schema.sql` y `seed.sql` desde un PostgreSQL aislado.
+- [x] Regenerar `schema.sql` y `seed.sql` desde un PostgreSQL aislado.
 - [ ] Ejecutar y registrar la suite Django, OpenAPI y E2E post-refactor; no reutilizar totales históricos.
 - [ ] Aplicar migraciones en staging, regenerar capturas y desplegar.
 

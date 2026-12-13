@@ -24,6 +24,8 @@ seguro de tokens.
 > [notas de versión](DOCUMENTOS/NOTAS-VERSION-3.0.0.md) y
 > [checklist de producción](DOCUMENTOS/CHECKLIST-PRODUCCION.md).
 
+[Documentación vigente y resumen para el administrador](DOCUMENTOS/README.md)
+
 ---
 
 ## 1. Arquitectura
@@ -248,11 +250,9 @@ Los datos viven en PostgreSQL. Dos navegadores que inicien sesión contra el
 mismo servidor ven los mismos registros; los cambios de uno aparecen al
 recargar la pantalla del otro.
 
-> **Artefactos SQL:** `ticontrol/database/schema.sql` y `seed.sql` todavía son
-> volcados históricos previos al refactor y no deben restaurarse como esquema
-> vigente. No fue posible regenerarlos en un PostgreSQL aislado en este entorno;
-> consulta la advertencia y el procedimiento en
-> [`ticontrol/database/README.md`](ticontrol/database/README.md).
+`ticontrol/database/schema.sql` y `seed.sql` reproducen el esquema vigente y
+los datos sintéticos de la demo en una base vacía. CI comprueba su restauración
+con `queries.sql`. [Procedimiento SQL de entrega](ticontrol/database/README.md)
 
 ## 6. Pruebas y verificación
 
@@ -435,25 +435,16 @@ EScam-UNP/
 
 ## 9. Despliegue en Render
 
-El archivo [`render.yaml`](render.yaml) define el servicio web y PostgreSQL. El
-build ejecuta `collectstatic`; el arranque ejecuta migraciones, las
-verificaciones de producción y Gunicorn con WhiteNoise.
+[`render.yaml`](render.yaml) prepara una demo pública con Django, Gunicorn,
+WhiteNoise y PostgreSQL 16 por la red privada de Render. El primer arranque
+aplica migraciones y crea el administrador desde las variables del servicio
+en una base vacía. Los despliegues automáticos de la rama vinculada esperan
+los checks del repositorio.
 
-1. Subir el repositorio a GitHub.
-2. En Render, **New → Blueprint**, conectar el repositorio y aplicar
-   `render.yaml`.
-3. En Render Shell, crear un administrador con contraseña única:
-
-```bash
-python manage.py createsuperuser
-python manage.py shell -c "from apps.usuarios.models import Usuario; Usuario.objects.filter(is_superuser=True).update(rol='ADMIN')"
-```
-
-4. Verificar HTTPS, login, `/health/`, cabeceras y que `/api/docs/` permanezca oculto salvo habilitación explícita.
-
-No ejecutar `seed_demo` en producción; `check_production` bloquea las
-contraseñas `admin123`, `tec123` y `sol123`. El plan gratuito de Render puede
-suspenderse y su base tiene vigencia limitada.
+Usa la [guía de publicación](DOCUMENTOS/GUIA-INSTALACION-DISTRIBUCION.md#6-backend)
+para cargar los valores iniciales, verificar HTTPS y preparar el respaldo.
+Completa el [checklist](DOCUMENTOS/CHECKLIST-PRODUCCION.md) con la evidencia del
+despliegue.
 
 ## 10. Respaldo y restauración
 

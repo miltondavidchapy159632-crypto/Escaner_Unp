@@ -8,6 +8,22 @@
 > [`README.md`](README.md), [`PLAN-FACULTADES.md`](PLAN-FACULTADES.md) y
 > [`DOCUMENTOS/CONTRATO-API.md`](DOCUMENTOS/CONTRATO-API.md).
 
+## Estado de la entrega vigente (12/12/2026)
+
+Las migraciones y los SQL de entrega usan facultades y responsables vinculados
+a cuentas `SOLICITANTE`. La restauración aislada y las consultas se comprueban
+con los [SQL de entrega](ticontrol/database/README.md).
+
+| Mejora | Estado y alcance vigente |
+|---|---|
+| Búsqueda general | La barra superior filtra la sección activa. La búsqueda entre secciones queda pendiente y debe respetar el alcance de cada rol. |
+| Enviar un equipo a mantenimiento | El solicitante reporta la falla. El técnico autorizado registra una intervención con resultado **En reparación**. La selección de la intervención al cerrar una solicitud en el panel web corresponde al [PR #1](https://github.com/miltondavidchapy159632-crypto/Escaner_Unp/pull/1). |
+| Alta delegada de equipos | El administrador realiza el alta actualmente. La mejora pendiente es habilitar un rol con permiso para registrar equipos y validar ese alcance en la API y los clientes. |
+| Resumen para el administrador | El [resumen operativo](DOCUMENTOS/README.md#resumen-para-el-administrador) reúne los recorridos y documentos vigentes. La exportación general a PDF figura entre los extras del plan. |
+| Publicación por HTTPS | El Blueprint prepara la demo en Render con PostgreSQL 16 y el primer administrador. Quedan por validar la URL pública, las pruebas físicas, el respaldo del entorno publicado y el acta. [Guía de publicación](DOCUMENTOS/GUIA-INSTALACION-DISTRIBUCION.md#6-backend) |
+
+---
+
 > **Fecha:** 26/10/2026<br>
 > **Estado actual:** Fases 0–5 implementadas y verificadas localmente (16/11/2026). El frontend y el backend están unificados en `ticontrol/`: Django sirve el login y la pantalla única `panel.html` con secciones por rol, la API DRF usa autenticación por sesión y CSRF, y PostgreSQL es la fuente de verdad. La Fase 3 añade etiquetas Code128, respaldo ZXing y pruebas E2E con GitHub Actions. La Fase 4 añade Render/Gunicorn/WhiteNoise, HTTPS/HSTS, respaldo restaurado, capturas reales y checklist de producción. La Fase 5 separa por completo los roles (admin vs técnico) y consolida la interfaz en una sola pantalla con gestión de usuarios. La publicación HTTPS pública queda pendiente de conectar el repositorio a Render.<br>
 > **Objetivo:** convertir la maqueta en un sistema completo Django + PostgreSQL, defendible en la universidad y desplegable.

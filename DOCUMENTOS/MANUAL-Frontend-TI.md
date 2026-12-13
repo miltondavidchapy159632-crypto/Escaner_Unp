@@ -550,7 +550,7 @@ Tiempo estimado: 15 minutos. La demo debe ejecutarse desde
 - [ ] `docker compose ps` muestra `db` y `web` activos.
 - [ ] `/health/` responde `{"status": "ok", "database": "ok"}`.
 - [ ] `/api/docs/` abre Swagger UI con estilos locales.
-- [ ] La base tiene los datos de `seed_demo`: 2 facultades, 9 usuarios, 8 equipos,
+- [ ] La base de demo tiene 14 facultades, 9 usuarios, 140 equipos,
       5 asignaciones, 6 mantenimientos y 1 solicitud.
 - [ ] La base real, si es la que se expondrá, tiene respaldo y clasificación de
       facultades; el `seed_demo` solo se usa en entornos académicos aislados.
@@ -699,9 +699,8 @@ python scripts/backup_restore.py verify
 
 - [ ] Confirmar que el verificador reporta las mismas filas, restricciones e
       índices y elimina la base temporal.
-- [ ] Publicar con el Blueprint `render.yaml`, crear un superusuario único
-      desde Render Shell y comprobar la URL HTTPS y `/health/`. No ejecutar
-      `seed_demo` en producción.
+- [ ] Publicar con el Blueprint `render.yaml`, inicializar el administrador
+      con las variables del servicio y comprobar HTTPS y `/health/`.
 - [ ] Completar [`CHECKLIST-PRODUCCION.md`](CHECKLIST-PRODUCCION.md).
 
 Las capturas de este manual se regeneran con la demo activa:
@@ -887,31 +886,11 @@ las alertas o modales correspondientes.
 
 ### Anexo F — Despliegue en Render
 
-Requisitos: repositorio en GitHub y una cuenta gratuita de Render. El archivo
-[`render.yaml`](../render.yaml) define el servicio web y la base PostgreSQL.
-
-1. Subir el repositorio a GitHub.
-2. En Render, elegir **New → Blueprint**, conectar el repositorio y aplicar el
-   blueprint. Render crea `ticontrol-db`, genera `DJANGO_SECRET_KEY`, conecta
-   `DATABASE_URL` y publica el servicio.
-3. El comando de inicio ejecuta las migraciones, `check --deploy`,
-   `check_production` (bloquea contraseñas demo) y Gunicorn. El build ejecuta
-   `collectstatic`.
-4. Abrir **Shell** del servicio y crear el administrador:
-
-```bash
-python manage.py createsuperuser
-python manage.py shell -c "from apps.usuarios.models import Usuario; Usuario.objects.filter(is_superuser=True).update(rol='ADMIN')"
-```
-
-5. Verificar `https://<servicio>.onrender.com/health/`, el certificado HTTPS,
-   `/api/docs/` y el login con el administrador recién creado.
-
-**No ejecutar `seed_demo` en producción:** las credenciales académicas están
-bloqueadas por `check_production`. El plan gratuito de Render puede suspender
-el servicio por inactividad y la base gratuita tiene vigencia limitada; revisar
-el estado antes de la exposición. La URL pública solo debe registrarse después
-de comprobarla.
+El [Blueprint](../render.yaml) prepara Django y PostgreSQL 16. Para publicar,
+seguir los pasos de la [guía de publicación](GUIA-INSTALACION-DISTRIBUCION.md#6-backend).
+Comprobar `/health/` y el inicio de sesión con la cuenta creada durante el
+primer arranque. Registrar la URL y la revisión en el
+[inventario de entrega](INVENTARIO-ENTREGA.md).
 
 ### Anexo G — Respaldo y restauración verificable
 

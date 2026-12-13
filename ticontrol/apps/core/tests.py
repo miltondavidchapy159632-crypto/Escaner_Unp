@@ -1,4 +1,6 @@
+import os
 from io import StringIO
+from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -182,7 +184,54 @@ class ProductionSafetyTests(TestCase):
 
 
 @override_settings(SERVE_API_DOCS=False)
+@override_settings(DEBUG=False)
+class BootstrapAdminTests(TestCase):
+    credentials = {
+        "DJANGO_SUPERUSER_USERNAME": "responsable-ticontrol",
+        "DJANGO_SUPERUSER_EMAIL": "responsable@example.com",
+        "DJANGO_SUPERUSER_PASSWORD": "Clave-aislada-42-para-inicio",
+    }
+
+    def test_crea_administrador_y_el_reinicio_no_reemplaza_su_clave(self):
+        with patch.dict(os.environ, self.credentials):
+            call_command("bootstrap_admin", stdout=StringIO())
+        usuario = Usuario.objects.get()
+        self.assertEqual(usuario.rol, Usuario.Rol.ADMIN)
+        self.assertTrue(usuario.is_staff and usuario.is_superuser and usuario.is_active)
+        self.assertTrue(
+            usuario.check_password(self.credentials["DJANGO_SUPERUSER_PASSWORD"])
+        )
+
+        with patch.dict(
+            os.environ, {"DJANGO_SUPERUSER_PASSWORD": "otra-clave-para-el-reinicio"}
+        ):
+            call_command("bootstrap_admin", stdout=StringIO())
+        usuario.refresh_from_db()
+        self.assertEqual(Usuario.objects.count(), 1)
+        self.assertTrue(
+            usuario.check_password(self.credentials["DJANGO_SUPERUSER_PASSWORD"])
+        )
+
+    def test_rechaza_variables_vacias_y_clave_demo(self):
+        for password in ("", "admin123"):
+            with self.subTest(password=password), patch.dict(
+                os.environ, {**self.credentials, "DJANGO_SUPERUSER_PASSWORD": password}
+            ):
+                with self.assertRaises(CommandError):
+                    call_command("bootstrap_admin", stdout=StringIO())
+        self.assertFalse(Usuario.objects.exists())
+
+    def test_omite_inicializacion_si_la_base_ya_tiene_cuentas(self):
+        usuario = Usuario.objects.create_user(username="tecnico-existente")
+        with patch.dict(os.environ, self.credentials):
+            call_command("bootstrap_admin", stdout=StringIO())
+        self.assertEqual(
+            list(Usuario.objects.values_list("pk", flat=True)), [usuario.pk]
+        )
+
+
 class ApiDocumentationVisibilityTests(SimpleTestCase):
+    @override_settings(DEBUG=False, SERVE_API_DOCS=False)
     def test_documentacion_oculta_en_produccion(self):
         for nombre in ("api-schema", "api-docs", "api-redoc"):
             with self.subTest(nombre=nombre):
