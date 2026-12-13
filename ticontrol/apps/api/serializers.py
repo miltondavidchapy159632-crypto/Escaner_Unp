@@ -683,6 +683,7 @@ class AsignacionSerializer(serializers.ModelSerializer):
         source="equipo.facultad.nombre", read_only=True, default=""
     )
     activa = serializers.SerializerMethodField()
+    vencida = serializers.SerializerMethodField()
     creadoEn = serializers.DateTimeField(source="creado_en", read_only=True)
     actualizadoEn = serializers.DateTimeField(source="actualizado_en", read_only=True)
 
@@ -708,6 +709,7 @@ class AsignacionSerializer(serializers.ModelSerializer):
             "facultadId",
             "facultadNombre",
             "activa",
+            "vencida",
             "creadoEn",
             "actualizadoEn",
         ]
@@ -863,6 +865,14 @@ class AsignacionSerializer(serializers.ModelSerializer):
 
     def get_activa(self, obj) -> bool:
         return obj.fecha_devolucion is None
+
+    def get_vencida(self, obj) -> bool:
+        fecha_prevista = obj.fecha_devolucion_prevista
+        return (
+            obj.activa
+            and fecha_prevista is not None
+            and fecha_prevista < timezone.localdate()
+        )
 
 
 class DevolucionSerializer(serializers.Serializer):
