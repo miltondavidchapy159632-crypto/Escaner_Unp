@@ -1383,6 +1383,12 @@ class EstadisticasApiTests(ApiBaseTests):
         self.assertEqual(response.data["asignaciones"]["vencidas"], 3)
         self.assertEqual(response.data["asignaciones"]["porVencer"], 0)
 
+        listado = self.client.get(reverse("api:asignaciones"))
+        self.assertEqual(listado.status_code, 200)
+        self.assertEqual(sum(fila["vencida"] for fila in listado.data), 3)
+        for fila in listado.data:
+            self.assertEqual(fila["vencida"], fila["activa"])
+
     def test_tecnico_recibe_solo_sus_indicadores(self):
         self.login("tecnico", "tec123")
         response = self.client.get(reverse("api:estadisticas"))
