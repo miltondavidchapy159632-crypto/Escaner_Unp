@@ -133,7 +133,10 @@
       return `<span class="${mapa[estado] || 'pill pill-gris'}">${utils.escapeHtml(etiqueta)}</span>`;
     },
 
-    asignacionBadge(activa) {
+    asignacionBadge(activa, vencida) {
+      if (activa && vencida) {
+        return '<span class="pill pill-coral">Vencida</span>';
+      }
       return activa
         ? '<span class="pill pill-iris">Activa</span>'
         : '<span class="pill pill-gris">Devuelta</span>';
