@@ -1685,9 +1685,12 @@
                 <option value="Pendiente">Pendiente</option>
                 <option value="En proceso">En proceso</option>
               </select>
-              <div class="form-text">
-                Para resolver la solicitud, registre la intervención desde Mantenimiento.
-              </div>
+            </div>
+            <div class="mb-3 d-none" id="solGestionIntervencionGroup">
+              <label for="solGestionIntervencion" class="form-label">Intervención final *</label>
+              <select class="form-select" id="solGestionIntervencion"
+                      aria-describedby="solGestionIntervencionAyuda" required disabled></select>
+              <div class="form-text" id="solGestionIntervencionAyuda" role="status"></div>
             </div>
           </div>
           <div class="modal-footer">
@@ -1811,7 +1814,7 @@
   <script src="{% static 'js/mantenimiento.js' %}?v=20261203"></script>
   <script src="{% static 'js/escaner.js' %}?v=20261128"></script>
   <script src="{% static 'js/usuarios.js' %}?v=20261128"></script>
-  <script src="{% static 'js/solicitudes.js' %}?v=20261128"></script>
+  <script src="{% static 'js/solicitudes.js' %}?v=20261212"></script>
   <script src="{% static 'js/auditoria.js' %}?v=20261204-audit"></script>
 </body>
 </html>

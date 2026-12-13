@@ -23,7 +23,8 @@
   let tablaMisEquipos = null;
   let tablaSolicitudes = null;
   let solicitudes = [];
-  let solicitudActualId = null;
+  let solicitudEnGestion = null;
+  let consultaIntervenciones = 0;
   let conectado = false;
 
   const solModalEl = document.getElementById('solModal');
@@ -34,6 +35,12 @@
   const gestModalEl = document.getElementById('solModalGestion');
   const gestModal = gestModalEl ? new bootstrap.Modal(gestModalEl) : null;
   const gestForm = document.getElementById('solGestionForm');
+  const gestEstado = document.getElementById('solGestionEstado');
+  const gestTecnico = document.getElementById('solGestionTecnico');
+  const gestIntervencionGroup = document.getElementById('solGestionIntervencionGroup');
+  const gestIntervencion = document.getElementById('solGestionIntervencion');
+  const gestIntervencionAyuda = document.getElementById('solGestionIntervencionAyuda');
+  const gestSubmit = gestForm?.querySelector('button[type="submit"]');
 
   function prioridadBadge(label) {
     if (label === 'Alta') return '<span class="pill pill-coral">Alta</span>';
@@ -223,31 +230,77 @@
     }
   }
 
+  async function cargarIntervencionesParaResolver() {
+    const consulta = ++consultaIntervenciones;
+    const solicitud = solicitudEnGestion;
+    const resolviendo = gestEstado.value === 'Resuelta';
+    gestIntervencionGroup.classList.toggle('d-none', !resolviendo);
+    gestIntervencion.disabled = true;
+    gestIntervencion.replaceChildren(new Option('Seleccione una intervención…', ''));
+    gestIntervencionAyuda.textContent = '';
+    if (!resolviendo || !solicitud) return;
+
+    gestIntervencionAyuda.textContent = 'Cargando intervenciones…';
+    try {
+      const registros = await TI.data.listMantenimientos({
+        search: solicitud.equipoCodigo,
+        tecnico: esAdmin ? gestTecnico.value : sesion.username,
+      });
+      if (consulta !== consultaIntervenciones) return;
+
+      const opciones = registros.filter((registro) => {
+        if (registro.equipoCodigo !== solicitud.equipoCodigo || registro.resultadoCodigo === 'EN_REPARACION') {
+          return false;
+        }
+        if (registro.solicitudOrigenId) return registro.solicitudOrigenId === solicitud.id;
+        // Si hubo un ingreso vinculado, la reparación final se registra después.
+        return !solicitud.mantenimientoId || registro.id > solicitud.mantenimientoId;
+      });
+      for (const registro of opciones) {
+        const fecha = TI.utils.formatDate(registro.fecha);
+        const tecnico = registro.tecnicoNombre || registro.tecnico;
+        const etiqueta = `#${registro.id} · ${fecha} · ${registro.tipo} · ${registro.resultado} · ${tecnico}`;
+        gestIntervencion.add(new Option(etiqueta, registro.id));
+      }
+      gestIntervencion.disabled = opciones.length === 0;
+      gestIntervencionAyuda.textContent = opciones.length
+        ? ''
+        : 'Registre la intervención final en Mantenimiento y vuelva a abrir la solicitud.';
+    } catch (_) {
+      if (consulta !== consultaIntervenciones) return;
+      gestIntervencionAyuda.textContent = 'No se pudieron cargar las intervenciones. Vuelva a abrir la solicitud para reintentar.';
+    }
+  }
+
   async function abrirGestion(id) {
     const sol = solicitudes.find((s) => Number(s.id) === Number(id));
-    if (!sol || !gestModal) return;
-    solicitudActualId = sol.id;
+    if (!sol || !gestModal || gestSubmit.disabled) return;
+    solicitudEnGestion = sol;
     TI.ui.hideAlert('solGestionAlert');
     document.getElementById('solGestionInfo').textContent =
       `#${sol.id} · ${sol.equipoCodigo} — ${sol.descripcion} · Facultad: ${sol.facultadNombre || '—'}`;
-    const selectEstado = document.getElementById('solGestionEstado');
     const opcionesEstado = [`<option value="${esc(sol.estado)}">${esc(sol.estado)}</option>`];
     if (sol.estadoCodigo === 'PENDIENTE') {
       opcionesEstado.push('<option value="En proceso">En proceso</option>');
     }
+    if (sol.estadoCodigo === 'EN_PROCESO' || (esAdmin && sol.estadoCodigo === 'PENDIENTE')) {
+      opcionesEstado.push('<option value="Resuelta">Resuelta</option>');
+    }
     if (esAdmin && sol.estadoCodigo !== 'CANCELADA') {
       opcionesEstado.push('<option value="Cancelada">Cancelada</option>');
     }
-    selectEstado.innerHTML = opcionesEstado.join('');
-    selectEstado.value = sol.estado;
+    gestEstado.innerHTML = opcionesEstado.join('');
+    gestEstado.value = sol.estado;
+    cargarIntervencionesParaResolver();
 
     const grupoTec = document.getElementById('solGestionTecnicoGroup');
-    const selectTec = document.getElementById('solGestionTecnico');
-    if (esAdmin && grupoTec && selectTec) {
+    if (esAdmin && grupoTec && gestTecnico) {
       grupoTec.classList.remove('d-none');
-      const tecnicos = sol.facultadId
+      const tecnicoFijo = Boolean(sol.mantenimientoId && sol.tecnicoAsignado);
+      const tecnicos = sol.facultadId && !tecnicoFijo
         ? await TI.data.listTecnicos({ facultad: sol.facultadId })
         : [];
+      if (solicitudEnGestion !== sol) return;
       const opcionesTecnicos = [...tecnicos];
       if (
         sol.tecnicoAsignado &&
@@ -262,10 +315,10 @@
       opcionesTecnicos.forEach((t) => {
         opts.push(`<option value="${esc(t.username)}">${esc(t.nombre || t.username)}</option>`);
       });
-      selectTec.innerHTML = opts.join('');
-      selectTec.value = sol.tecnicoAsignado || '';
-      selectTec.dataset.inicial = sol.tecnicoAsignado || '';
-      selectTec.disabled = false;
+      gestTecnico.innerHTML = opts.join('');
+      gestTecnico.value = sol.tecnicoAsignado || '';
+      gestTecnico.dataset.inicial = sol.tecnicoAsignado || '';
+      gestTecnico.disabled = tecnicoFijo;
     } else if (grupoTec) {
       grupoTec.classList.add('d-none');
     }
@@ -274,25 +327,37 @@
 
   async function guardarGestion(event) {
     event.preventDefault();
-    if (!solicitudActualId) return;
+    if (!solicitudEnGestion || gestSubmit.disabled) return;
     TI.ui.hideAlert('solGestionAlert');
 
-    const payload = {
-      estado: document.getElementById('solGestionEstado').value,
-    };
-    const selectTec = document.getElementById('solGestionTecnico');
-    if (esAdmin && selectTec && selectTec.value !== (selectTec.dataset.inicial || '')) {
-      payload.tecnicoAsignado = selectTec.value || null;
+    const id = solicitudEnGestion.id;
+    const payload = { estado: gestEstado.value };
+    if (esAdmin && gestTecnico.value !== (gestTecnico.dataset.inicial || '')) {
+      payload.tecnicoAsignado = gestTecnico.value || null;
+    }
+    if (payload.estado === 'Resuelta') {
+      if (!gestIntervencion.value) {
+        TI.ui.showAlert('solGestionAlert', 'Seleccione una intervención final.', 'warning', { timeout: 0 });
+        return;
+      }
+      payload.mantenimientoId = Number(gestIntervencion.value);
     }
 
+    gestSubmit.disabled = true;
     try {
-      await TI.data.updateSolicitud(solicitudActualId, payload);
-      gestModal.hide();
-      TI.ui.showAlert('solAlert', `Solicitud #${solicitudActualId} actualizada.`, 'success');
-      await cargarSolicitudes();
+      await TI.data.updateSolicitud(id, payload);
     } catch (err) {
       TI.ui.showAlert('solGestionAlert', err.message, 'danger', { timeout: 0, scroll: false });
+      return;
+    } finally {
+      gestSubmit.disabled = false;
     }
+
+    gestModal.hide();
+    TI.ui.showAlert('solAlert', `Solicitud #${id} actualizada.`, 'success');
+    await cargarSolicitudes().catch((err) => {
+      TI.ui.showAlert('solAlert', `Solicitud #${id} actualizada. No se pudo recargar la lista: ${err.message}`, 'warning');
+    });
   }
 
   function conectarEventos() {
@@ -304,7 +369,11 @@
       btnNueva.addEventListener('click', () => abrirModalNuevaSolicitud(''));
     }
     if (solForm) solForm.addEventListener('submit', guardarSolicitud);
-    if (gestForm) gestForm.addEventListener('submit', guardarGestion);
+    if (gestForm) {
+      gestForm.addEventListener('submit', guardarGestion);
+      gestEstado.addEventListener('change', cargarIntervencionesParaResolver);
+      gestTecnico.addEventListener('change', cargarIntervencionesParaResolver);
+    }
 
     const meqTbody = document.querySelector('#meqTabla tbody');
     if (meqTbody) {
