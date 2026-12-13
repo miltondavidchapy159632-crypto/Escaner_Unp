@@ -105,7 +105,15 @@ if not DEBUG:
         )
 
 SERVE_API_DOCS = env_bool("DJANGO_SERVE_API_DOCS", DEBUG)
-ANDROID_APK_URL = os.getenv("DJANGO_ANDROID_APK_URL", "").strip()
+ANDROID_APK_URL = os.getenv(
+    "DJANGO_ANDROID_APK_URL",
+    (
+        "https://github.com/miltondavidchapy159632-crypto/Escaner_Unp/"
+        "releases/download/v3.0.0-demo.1/Control-TI-UNP-3.0.0-demo.apk"
+        if RENDER_EXTERNAL_HOSTNAME == "ticontrol.onrender.com"
+        else ""
+    ),
+).strip()
 if ANDROID_APK_URL:
     try:
         URLValidator(schemes=["https"])(ANDROID_APK_URL)
